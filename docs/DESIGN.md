@@ -62,6 +62,10 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 - **A download with IBrowse:** the installer and the `.lha` arrive unchanged, and both start.
 - **2.35 GB again:** about 6 minutes to install and 2 to uninstall, with another machine busy on the same PC.
 
+**After licences, templates, repair and AlpacaTrace were added, on QEMU:** all of the tests again, with the program on SFS:
+2,931 crash cases, now with repair, and 18 power cuts, none wrong. The tests on the X5000, on other file systems and over
+2 GB weren't repeated.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
