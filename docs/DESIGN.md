@@ -55,13 +55,15 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 
 - **Other file systems:** `actions.txt`, `script.txt` and `sample.txt` with the program on FFS, FFS with long names, and
   JXFS. All 2,629 crash cases also came out right with the program on FFS with long names.
-- **Screens with 256 colours**, 800 x 600 and 640 x 480: every page. Texts and pictures were invisible at first, because
+  `SYS:`, where Alpaca keeps its records and the plan for undoing, was always SFS.
+- **Screens with 256 colours**, 800 x 600 and 640 x 480: every page except the short-lived "Installing". Texts and pictures were invisible at first, because
   such a screen needs a pen for each colour. Pictures are now made of 125 colours in a pattern.
 - **Other alphabets:** Polish (ISO 8859-2) and Russian (Amiga-1251) in pages, lists, forms and buttons.
 - **A download with IBrowse:** the installer and the `.lha` arrive unchanged, and both start.
 - **2.35 GB again:** about 6 minutes to install and 2 to uninstall, with another machine busy on the same PC.
 
-**Not tried yet:** power cuts on other file systems than SFS, disks that can't keep protection bits or comments (FAT), and
+**Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
+Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
 
 ## The parts
