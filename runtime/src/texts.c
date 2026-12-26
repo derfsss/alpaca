@@ -15,7 +15,7 @@ char own_texts[] =
     ", optional\0" ", optional\0"
     ", optional, not chosen at first\0" ", optional, zun\303\244chst nicht ausgew\303\244hlt\0"
     "A file name is too long.\0" "Ein Dateiname ist zu lang.\0"
-    "A newer version is installed. Add OLDER to replace it.\0" "Eine neuere Version ist installiert. Mit OLDER wird sie ersetzt.\0"
+    "A newer version is installed. Add OLDER to replace it.\0" "Eine neuere Version ist installiert. Geben Sie OLDER an, um sie zu ersetzen.\0"
     "A report for the author is in %s\0" "Ein Bericht f\303\274r den Autor liegt in %s\0"
     "Alpaca has installed nothing.\0" "Alpaca hat nichts installiert.\0"
     "Alpaca has not installed this\0" "Alpaca hat dies nicht installiert\0"
