@@ -5,7 +5,7 @@ DATE    ?= 26.12.2026
 B       := ../build/runtime
 XZ      := ../third_party/xz-embedded
 LUA     := ../third_party/lua
-CFLAGS  := -mcrt=newlib -O2 -g -Wall -Wextra -Wno-pointer-sign -fstack-protector-strong \
+CFLAGS  := -mcrt=newlib -O2 -g -Wall -Wextra -Wno-pointer-sign -Wno-discarded-qualifiers -fstack-protector-strong \
            -DVERSION='"$(VERSION)"' -DDATE='"$(DATE)"' -DXZ_DEC_POWERPC -I$(XZ)
 SRC     := $(wildcard src/*.c) $(wildcard $(XZ)/*.c)
 LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))

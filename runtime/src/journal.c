@@ -170,7 +170,7 @@ void journal_free(Journal *j)
     memset(j, 0, sizeof *j);
 }
 
-static const char *recover_one(const char *file, int quiet)
+static const char *recover_one(const char *file)
 {
     Journal j = {0};
     size_t k = strlen(file);
@@ -202,14 +202,14 @@ static const char *recover_one(const char *file, int quiet)
         if (!look(v, NULL)) err = fail("An unfinished installation can't be undone, because this disk is missing.\nInsert it, or add FORGET to give up undoing it. Missing", v);
     }
     if (!err) {
-        if (!quiet && !done) puts("An earlier installation was interrupted. Undoing it.");
+        if (!done) say("An earlier installation was interrupted, so it was undone first.");
         err = done ? finish(&j) : journal_undo(&j);
     }
     journal_free(&j);
     return err;
 }
 
-const char *journal_recover(int quiet, int forget)
+const char *journal_recover(int forget)
 {
     const char *err = NULL;
     char name[32];
@@ -222,10 +222,10 @@ const char *journal_recover(int quiet, int forget)
         if (d) IDOS->ReleaseDirContext(d);
         if (name[0]) {
             char p[64];
-            err = recover_one(name, quiet);
+            err = recover_one(name);
             snprintf(p, sizeof p, JOURNALS "/%s", name);
             if (err && forget) {
-                printf("%s\nGiven up. Files named alpaca-old-... may be left over.\n", err);
+                tell("%s\nGiven up. Files named alpaca-old-... may be left over.", err);
                 err = IDOS->Delete(p) ? NULL : fail("Could not remove", p);
             }
             if (!err && look(p, NULL)) err = fail("This file doesn't belong here", p);

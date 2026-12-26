@@ -1,7 +1,25 @@
+/* Works out what an installation changes, and does it. The same for the Shell and the window. */
 #ifndef ALPACA_INSTALL_H
 #define ALPACA_INSTALL_H
+#include "journal.h"
 #include "package.h"
-typedef struct { const char *to; int dry, older, quiet; } Options;
-const char *install(Package *p, const Options *o);
-const char *uninstall(const char *id, const Options *o);
+#include "record.h"
+typedef struct {
+    Package *p;                  /* NULL when uninstalling */
+    Record old;                  /* the installed version, if there is one */
+    Journal j;
+    Text record;
+    uint8_t *todo, *runtime;     /* which files to write; the new shared copy, if it needs one */
+    uint64_t bytes;
+    uint32_t fresh, replaced, removed;
+    char drawer[PATHLEN], record_file[256];
+} Job;
+extern const char IS_OLDER[];
+void default_selection(const Package *p, const Record *old, uint8_t *selected);
+/* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
+const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int older);
+const char *job_uninstall(Job *o, const char *id);
+void job_show(const Job *o);
+const char *job_run(Job *o);     /* on an error everything was put back */
+void job_free(Job *o);
 #endif

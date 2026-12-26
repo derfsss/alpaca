@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 globset = "0.4"
 liblzma = { version = "0.4", features = ["static"] }
+png = "0.18"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 toml = "0.9"

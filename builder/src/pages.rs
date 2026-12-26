@@ -1,0 +1,186 @@
+//! Turns page texts and pictures into the simple form that the runtime draws (docs/FORMAT.md, "Page text").
+use crate::files::amiga_text;
+use crate::settings::{PageKind, Settings};
+use std::path::Path;
+
+/// What the runtime loads by number: a page text or a picture.
+#[derive(Debug, PartialEq)]
+pub struct Resource {
+    pub picture: Option<(u16, u16)>,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub struct Page {
+    pub kind: PageKind,
+    pub title: Vec<u8>,
+    pub text: u32,
+}
+
+#[derive(Debug, Default)]
+pub struct Look {
+    pub banner: Option<u32>,
+    pub pages: Vec<Page>,
+    pub resources: Vec<Resource>,
+}
+
+impl Look {
+    fn picture(&mut self, file: &Path) -> Result<u32, String> {
+        let r = picture(file)?;
+        self.add(r)
+    }
+    fn add(&mut self, r: Resource) -> Result<u32, String> {
+        let i = self.resources.iter().position(|o| *o == r).unwrap_or_else(|| { self.resources.push(r); self.resources.len() - 1 });
+        Ok(i as u32)
+    }
+}
+
+pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
+    let mut look = Look::default();
+    if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.join(b))?) }
+    for p in &s.pages {
+        let path = root.join(&p.file);
+        let whom = |e: String| format!("page {}: {e}", path.display());
+        let text = std::fs::read(&path).map_err(|e| whom(e.to_string()))?;
+        // Licences are often old text files.
+        let text = String::from_utf8(text).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
+        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
+        let folder = path.parent().unwrap_or(root).to_path_buf();
+        let data = if markdown { self::markdown(&text, &mut |f| look.picture(&folder.join(f))) } else { plain(&text) }.map_err(whom)?;
+        let title = p.title.clone().unwrap_or_else(|| match p.kind {
+            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished",
+        }.into());
+        let text = look.add(Resource { picture: None, data })?;
+        look.pages.push(Page { kind: p.kind, title: amiga_text(&title)?, text });
+    }
+    Ok(look)
+}
+
+/// The same signs in the form that every AmigaOS font has.
+fn simple(s: &str) -> Result<Vec<u8>, String> {
+    let mut t = String::new();
+    for c in s.chars() {
+        match c {
+            '\u{2018}' | '\u{2019}' => t.push('\''),
+            '\u{201c}' | '\u{201d}' | '\u{201e}' => t.push('"'),
+            '\u{2010}'..='\u{2015}' => t.push('-'),
+            '\u{2026}' => t.push_str("..."),
+            '\u{2022}' => t.push('\u{b7}'),
+            '\t' => t.push_str("    "),
+            '\u{c}' => {}
+            _ => t.push(c),
+        }
+    }
+    amiga_text(&t)
+}
+
+/// A text without Markdown keeps its lines.
+pub fn plain(text: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    for line in text.trim_end().lines() {
+        let line = simple(line.trim_end())?;
+        out.push(if line.is_empty() { b'b' } else { b'v' });
+        out.extend(line);
+        out.push(b'\n');
+    }
+    Ok(out)
+}
+
+pub fn markdown(text: &str, picture: &mut dyn FnMut(&str) -> Result<u32, String>) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut open: Option<(u8, String)> = None; // the paragraph or list item that may go on in the next line
+    let close = |open: &mut Option<(u8, String)>, out: &mut Vec<u8>| -> Result<(), String> {
+        if let Some((kind, s)) = open.take() {
+            out.push(kind);
+            out.extend(inline(&s)?);
+            out.push(b'\n');
+        }
+        Ok(())
+    };
+    for line in text.lines() {
+        let t = line.trim();
+        let start = if t.is_empty() {
+            close(&mut open, &mut out)?;
+            continue;
+        } else if let Some(f) = t.strip_prefix("![").and_then(|r| r.split_once("](")).and_then(|(_, r)| r.strip_suffix(')')) {
+            close(&mut open, &mut out)?;
+            out.extend(format!("i{}\n", picture(f)?).bytes());
+            continue;
+        } else if let Some(r) = t.strip_prefix("# ") { Some((b'h', r)) }
+        else if let Some(r) = t.trim_start_matches('#').strip_prefix(' ').filter(|_| t.starts_with("##")) { Some((b'H', r)) }
+        else { t.strip_prefix("- ").or(t.strip_prefix("* ")).map(|r| (b'l', r)) };
+        match start {
+            Some((kind, r)) => {
+                close(&mut open, &mut out)?;
+                open = Some((kind, r.trim_end_matches([' ', '#']).into()));
+                if kind != b'l' { close(&mut open, &mut out)? }
+            }
+            None => match &mut open {
+                Some((_, s)) => { s.push(' '); s.push_str(t) }
+                None => open = Some((b'p', t.into())),
+            },
+        }
+    }
+    close(&mut open, &mut out)?;
+    Ok(out)
+}
+
+/// 1 switches bold, 2 switches italic, and a link is 3, address, 4, text, 5.
+fn inline(s: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let (mut bold, mut italic) = (false, false);
+    let mut rest = s;
+    while let Some(c) = rest.chars().next() {
+        if let Some(r) = rest.strip_prefix('\\').filter(|r| r.starts_with(|c: char| c.is_ascii_punctuation())) {
+            out.extend(simple(&r[..1])?);
+            rest = &r[1..];
+        } else if let Some(r) = rest.strip_prefix("**").filter(|r| bold || r.contains("**")) {
+            bold = !bold;
+            out.push(1);
+            rest = r;
+        } else if let Some(r) = rest.strip_prefix("**") {
+            out.extend(b"**");
+            rest = r;
+        } else if let Some(r) = rest.strip_prefix('*').filter(|r| italic || r.contains('*') && !r.starts_with(' ')) {
+            italic = !italic;
+            out.push(2);
+            rest = r;
+        } else if let Some((text, (url, r))) = rest.strip_prefix('[').and_then(|r| r.split_once("](")).and_then(|(t, r)| Some((t, r.split_once(')')?))) {
+            if !["https://", "http://", "mailto:"].iter().any(|p| url.starts_with(p)) || !url.bytes().all(|b| (33..127).contains(&b)) {
+                return Err(format!("the link \"{url}\" has to start with https://, http:// or mailto:, without spaces"));
+            }
+            out.push(3);
+            out.extend(url.bytes());
+            out.push(4);
+            out.extend(simple(text)?);
+            out.push(5);
+            rest = r;
+        } else {
+            out.extend(simple(&rest[..c.len_utf8()])?);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    if bold { out.push(1) }
+    if italic { out.push(2) }
+    Ok(out)
+}
+
+/// A PNG as rows of alpha, red, green and blue.
+fn picture(file: &Path) -> Result<Resource, String> {
+    let err = |e: &dyn std::fmt::Display| format!("picture {}: {e}", file.display());
+    let f = std::fs::File::open(file).map_err(|e| err(&e))?;
+    let mut d = png::Decoder::new(std::io::BufReader::new(f));
+    d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut r = d.read_info().map_err(|e| err(&e))?;
+    let (w, h) = r.info().size();
+    if w > 1200 || h > 1200 { return Err(err(&"it can't be larger than 1200 x 1200")) }
+    let mut buf = vec![0; r.output_buffer_size().ok_or_else(|| err(&"it is too large"))?];
+    let info = r.next_frame(&mut buf).map_err(|e| err(&e))?;
+    let data = match info.color_type {
+        png::ColorType::Rgba => buf[..info.buffer_size()].chunks(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect(),
+        png::ColorType::GrayscaleAlpha => buf[..info.buffer_size()].chunks(2).flat_map(|p| [p[1], p[0], p[0], p[0]]).collect(),
+        c => return Err(err(&format!("its kind of colours can't be used: {c:?}"))),
+    };
+    Ok(Resource { picture: Some((w as u16, h as u16)), data })
+}

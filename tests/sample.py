@@ -19,7 +19,7 @@ version = "1.1"
 drawer = "Sample"
 date = 2026-12-26T10:20:30
 [[component]]
-id = "all"
+id = "files"
 name = "Everything"
 files = [
   { from = "src/*[!d]" },

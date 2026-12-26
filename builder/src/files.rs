@@ -7,6 +7,8 @@ use std::time::UNIX_EPOCH;
 
 #[derive(Debug)]
 pub struct Entry {
+    /// The number of its component.
+    pub component: usize,
     pub from: PathBuf,
     pub name: Vec<u8>,
     pub comment: Vec<u8>,
@@ -64,7 +66,7 @@ fn fold(name: &[u8]) -> Vec<u8> {
 pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
     let date = s.package.date.as_ref().map(amiga_date).transpose()?;
     let mut all: BTreeMap<Vec<u8>, Entry> = BTreeMap::new();
-    for c in &s.components {
+    for (component, c) in s.components.iter().enumerate() {
         for f in &c.files {
             let whom = |e: String| format!("component \"{}\": {e}", c.id);
             let rest = f.to.strip_prefix("{drawer}").ok_or_else(|| whom(format!("to = \"{}\": only places inside {{drawer}} work so far", f.to)))?;
@@ -99,7 +101,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 };
                 let protection = given.unwrap_or_else(|| default_protection(&name, &data));
                 let key = fold(&name);
-                let e = Entry { from: from.clone(), name, comment: comment.clone(), protection, date, data };
+                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, data };
                 if let Some(old) = all.insert(key, e) {
                     return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.display(), from.display())));
                 }

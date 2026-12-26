@@ -20,7 +20,8 @@ int record_read(const char *id, Record *r)
     for (char *s = r->text; *s; s++) lines += *s == '\n';
     r->files = calloc(lines, sizeof *r->files);
     r->drawers = calloc(lines, sizeof *r->drawers);
-    int ok = r->files && r->drawers;
+    r->parts = calloc(lines, sizeof *r->parts);
+    int ok = r->files && r->drawers && r->parts;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -31,11 +32,19 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "version")) r->version = v;
         else if (!strcmp(line, "drawer")) r->drawer = v;
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
+        else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
         else if (!strcmp(line, "file") && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) r->files[r->nfiles++].name = v + 65;
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;
     record_free(r);
+    return -1;
+}
+
+int record_part(const Record *r, const char *id)
+{
+    for (uint32_t i = 0; i < r->nparts; i++)
+        if (!strcmp(r->parts[i] + 2, id)) return r->parts[i][0] == '1';
     return -1;
 }
 
@@ -48,7 +57,7 @@ const Had *record_find(const Record *r, const char *name)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->files); free(r->drawers);
+    free(r->text); free(r->files); free(r->drawers); free(r->parts);
     memset(r, 0, sizeof *r);
 }
 

@@ -25,10 +25,13 @@ def hub(*a, ok=True):
     if ok and r.returncode: raise SystemExit(f'devhub {a}: {r.stdout}{r.stderr}')
     return r.stdout + r.stderr
 
+LEFT = []
 def script(lines, wait=True):
     with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, newline='\n') as f: f.write('\n'.join(['FailAt 100', *lines]) + '\n')
     try: return hub('script', machine, '--ok', '99', '--limit', '300', *([] if wait else ['--no-wait']), f.name, ok=wait)
-    finally: os.unlink(f.name)
+    finally:
+        if wait: os.unlink(f.name)                 # otherwise the hub may not have read it yet
+        else: LEFT.append(f.name)
 
 def process():
     """The machine's own QEMU, and never another one."""
@@ -108,4 +111,5 @@ for case in sys.argv[4:]:
     t0 = time.time(); ok, text = one(case)
     bad += not ok
     print(f'{case}: {"right" if ok else "WRONG"}, {text if len(text) < 60 or not ok and case[:7] != "noflush" else "ok"} ({time.time() - t0:.0f} s)', flush=True)
+for f in LEFT: os.unlink(f)
 print(f'{len(sys.argv) - 4} cuts, {bad} wrong (noflush is meant to be)')

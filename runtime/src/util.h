@@ -21,7 +21,16 @@ int same_name(const char *a, const char *b);               /* as AmigaOS compare
 int hash_file(const char *path, uint8_t out[32]);          /* 1 if it could be read */
 int make_drawer(const char *path);                        /* with all drawers on the way. 1 if it is there now */
 int full_path(const char *path, char *out, int size);      /* works if the end of the path doesn't exist yet */
-int stopped(void);                                         /* Ctrl-C */
+int stopped(void);                                         /* Ctrl-C, or the Cancel button */
+
+/* How the work talks to the user. The Shell and the window each set their own. */
+extern void (*say)(const char *text);                      /* one line */
+extern void (*progress)(const char *what, uint64_t done, uint64_t total);
+extern int (*poll_user)(void);                             /* called often; 1 to stop */
+void tell_nobody(const char *);
+void progress_nobody(const char *, uint64_t, uint64_t);
+int poll_nobody(void);
+void tell(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 /* Text that grows. After a failed allocation bad is set and adding does nothing. */
 typedef struct { char *s; size_t len, room; int bad; } Text;

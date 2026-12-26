@@ -9,5 +9,5 @@
 
 ## In the Windows builder
 
-globset, liblzma, serde, sha2, toml, walkdir, and what they use (see `Cargo.lock`), each under its own licence. The full
+globset, liblzma, png, serde, sha2, toml, walkdir, and what they use (see `Cargo.lock`), each under its own licence. The full
 list has to be written before the first release.

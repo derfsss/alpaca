@@ -1,4 +1,4 @@
-use alpaca::{files, settings};
+use alpaca::{files, pages, settings};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -69,9 +69,34 @@ fn everything_is_where_the_format_says() {
         all.extend(un);
         p += 49;
     }
+    assert_eq!(n(p, 4), 1);
+    p += 4;
+    for _ in 0..3 { p += n(p, 2) + 3 }
+    assert_eq!(out[p], 3); // the only component is required, and chosen
+    assert_eq!((n(p + 1, 4), n(p + 5, 4), n(p + 9, 4)), (0, 0, 0)); // no texts or pictures, no banner, no pages
+    p += 13;
     assert_eq!(n(p, 4), 3);
     assert_eq!(all.len(), noise.len() + 11);
     assert!(all.starts_with(b"\x7fELFprogram"));
+}
+
+#[test]
+fn page_texts() {
+    let mut asked = Vec::new();
+    let mut md = |t: &str| {
+        let r = pages::markdown(t, &mut |f| { asked.push(f.to_string()); Ok(7) });
+        r.map(|b| b.iter().map(|b| *b as char).collect::<String>())
+    };
+    let link = "a [link](https://x.org/a) b";
+    assert_eq!(md("# Title\nline *one*\nline **two**\n\n- item\n  goes on\n- next\n").unwrap(),
+        "hTitle\npline \x02one\x02 line \x01two\x01\nlitem goes on\nlnext\n");
+    assert_eq!(md(link).unwrap(), "pa \x03https://x.org/a\x04link\x05 b\n");
+    assert_eq!(md("## Part ##\n![x](a.png)\n2 * 3 \\*no\\*").unwrap(), "HPart\ni7\np2 * 3 *no*\n");
+    assert_eq!(md("\u{201c}caf\u{e9}\u{201d} \u{2013} **open").unwrap(), "p\"caf\u{e9}\" - **open\n");
+    assert!(md("[x](file:RAM:)").unwrap_err().contains("https://"));
+    assert!(md("\u{4e2d}").is_err());
+    assert_eq!(asked, ["a.png"]);
+    assert_eq!(pages::plain("  one\n\ntwo\n\n").unwrap(), b"v  one\nb\nvtwo\n");
 }
 
 #[test]
@@ -107,6 +132,11 @@ fn mistakes_are_reported() {
     error(&d, &one("{ from = \"b/*\", to = \"LIBS:\" }"), "inside {drawer}");
     error(&d, &one("{ from = \"b/*\", to = \"{drawer}/a:b\" }"), "valid file or drawer name");
     error(&d, &one("{ from = \"b/*\", protect = \"rwx\" }"), "hsparwed");
+    let files = one("{ from = \"b/*\" }");
+    error(&d, &format!("[[page]]\ntype = \"text\"\nfile = \"none.md\"\n{files}"), "none.md");
+    error(&d, &format!("[[page]]\ntype = \"other\"\nfile = \"b/x\"\n{files}"), "unknown variant");
+    error(&d, &format!("[look]\nbanner = \"b/x\"\n{files}"), "picture");
+    error(&d, &files.replace("\"a\"", "\"all\""), "component id");
     for id in ["alpaca-old-1".into(), "a".repeat(101)] {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("org.test.a", &id);
         assert!(settings::parse(&t).unwrap_err().contains("longer than 100"), "{id}");

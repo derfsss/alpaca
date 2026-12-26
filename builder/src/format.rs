@@ -1,6 +1,7 @@
 //! Writes the package. The layout is in docs/FORMAT.md, and runtime/src/package.c reads it.
 use crate::files::{Entry, amiga_text};
-use crate::settings::Package;
+use crate::pages::Look;
+use crate::settings::Settings;
 use liblzma::stream::{Check, Filters, LzmaOptions, Stream};
 use sha2::{Digest, Sha256};
 use std::sync::{OnceLock, atomic::{AtomicUsize, Ordering::Relaxed}};
@@ -69,18 +70,20 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     done.into_iter().map(|r| r.into_inner().unwrap()).collect()
 }
 
-pub fn write(runtime: &[u8], p: &Package, mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
+pub fn write(runtime: &[u8], s: &Settings, look: &Look, mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
     // Similar files next to each other compress better: programs first, then by the end of the name.
     files.sort_by_cached_key(|f| {
         let dot = f.name.iter().rposition(|b| *b == b'.').map_or(f.name.len(), |i| i);
         (!f.data.starts_with(b"\x7fELF"), f.name[dot..].to_ascii_lowercase(), f.name.clone())
     });
-    let all: Vec<u8> = files.iter().flat_map(|f| f.data.iter().copied()).collect();
+    let mut all: Vec<u8> = look.resources.iter().flat_map(|r| r.data.iter().copied()).collect();
+    all.extend(files.iter().flat_map(|f| f.data.iter().copied()));
     let mut out = runtime.to_vec();
     let start = out.len() as u64;
     let mut ix = Out(Vec::new());
     ix.n(8, start);
     ix.sha(runtime);
+    let p = &s.package;
     for s in [&p.id, &p.name, &p.version, &p.drawer] { ix.str(&amiga_text(s)?) }
     ix.n(4, all.chunks(BLOCK).count() as u64);
     for (data, (method, packed)) in all.chunks(BLOCK).zip(pack_all(&all)?) {
@@ -92,10 +95,33 @@ pub fn write(runtime: &[u8], p: &Package, mut files: Vec<Entry>) -> Result<(Vec<
         out.extend(packed);
     }
     let summary = Summary { files: files.len(), unpacked: all.len() as u64, packed: out.len() as u64 - start };
+    // With a single component there is nothing to choose.
+    let only = s.components.len() == 1;
+    ix.n(4, s.components.len() as u64);
+    for c in &s.components {
+        for t in [&c.id, &c.name, &c.description] { ix.str(&amiga_text(t)?) }
+        ix.n(1, (c.required || only) as u64 | (c.selected as u64) << 1);
+    }
+    ix.n(4, look.resources.len() as u64);
+    for r in &look.resources {
+        let (w, h) = r.picture.unwrap_or_default();
+        ix.n(1, r.picture.is_some() as u64);
+        ix.n(2, w as u64);
+        ix.n(2, h as u64);
+        ix.n(4, r.data.len() as u64);
+    }
+    ix.n(4, look.banner.map_or(0, |b| b as u64 + 1));
+    ix.n(4, look.pages.len() as u64);
+    for p in &look.pages {
+        ix.n(1, p.kind as u64);
+        ix.str(&p.title);
+        ix.n(4, p.text as u64);
+    }
     ix.n(4, files.len() as u64);
     for f in &files {
         ix.str(&f.name);
         ix.str(&f.comment);
+        ix.n(2, f.component as u64);
         ix.n(8, f.data.len() as u64);
         ix.n(4, f.protection as u64);
         ix.n(4, f.date as u64);

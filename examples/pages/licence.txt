@@ -1,0 +1,9 @@
+Llama Racer, an example that doesn't exist
+
+Permission is granted to look at this text, to scroll it, and to press
+the button below it.
+
+  1. The llama is not included.
+  2. Neither is the race.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

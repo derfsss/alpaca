@@ -1,0 +1,42 @@
+# An example with every kind of page. Build it with: alpaca build examples/pages/alpaca.toml
+[package]
+id = "org.alpaca.example.pages"
+name = "Llama Racer"
+version = "1.1"
+drawer = "LlamaRacer"
+date = 2026-12-26
+
+[look]
+banner = "art/banner.png"
+
+[[page]]
+type = "text"
+file = "welcome.md"
+
+[[page]]
+type = "licence"
+file = "licence.txt"
+
+[[page]]
+type = "finish"
+file = "finish.md"
+
+[[component]]
+id = "game"
+name = "The game"
+description = "Always installed"
+required = true
+files = [{ from = "files/game/*" }]
+
+[[component]]
+id = "music"
+name = "Music"
+description = "Three songs for the race"
+files = [{ from = "files/music/*", to = "{drawer}/music" }]
+
+[[component]]
+id = "docs"
+name = "Track guide"
+description = "For the curious"
+selected = false
+files = [{ from = "files/docs/*", to = "{drawer}/docs" }]

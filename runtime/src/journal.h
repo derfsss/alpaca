@@ -19,5 +19,5 @@ const char *journal_commit(Journal *j);                      /* after this it ca
 const char *journal_undo(Journal *j);
 void journal_free(Journal *j);
 /* Undoes or finishes what an earlier start left behind. With forget, what can't be undone is given up. */
-const char *journal_recover(int quiet, int forget);
+const char *journal_recover(int forget);
 #endif

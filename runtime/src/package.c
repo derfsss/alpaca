@@ -1,5 +1,6 @@
 #include "package.h"
 #include "sha256.h"
+#include "util.h"
 #include "xz.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -13,7 +14,7 @@
 #define CHUNK (256u << 10)
 
 static const char DAMAGED[] = "This installer is damaged or incomplete. Please download it again.";
-static const char MEMORY[] = "There is not enough free memory.";
+#define MEMORY NO_MEMORY
 static const char READING[] = "The installer file could not be read.";
 
 typedef struct { uint8_t *p, *end; int bad; } In;
@@ -95,14 +96,43 @@ const char *package_open(Package *p, const char *path)
     }
     if (pos != at) return DAMAGED;
     p->total = total;
+    p->ncomponents = (uint32_t)num(&in, 4);
+    if (in.bad || !p->ncomponents || p->ncomponents > len / 10) return DAMAGED;
+    if (!(p->components = calloc(p->ncomponents, sizeof *p->components))) return MEMORY;
+    for (uint32_t i = 0; i < p->ncomponents; i++) {
+        Component *c = &p->components[i];
+        c->id = str(&in); c->name = str(&in); c->about = str(&in);
+        int flags = (int)num(&in, 1);
+        c->required = flags & 1; c->selected = flags != 0;
+    }
+    p->nresources = (uint32_t)num(&in, 4);
+    if (in.bad || p->nresources > len / 9) return DAMAGED;
+    if (!(p->resources = calloc(p->nresources + 1, sizeof *p->resources))) return MEMORY;
+    for (uint32_t i = 0; i < p->nresources; i++) {
+        Resource *r = &p->resources[i];
+        r->picture = num(&in, 1) != 0; r->w = (uint32_t)num(&in, 2); r->h = (uint32_t)num(&in, 2); r->size = (uint32_t)num(&in, 4);
+        r->at = p->files_at;
+        if (in.bad || r->size > total || (r->picture && (!r->w || !r->h || r->size != r->w * r->h * 4))) return DAMAGED;
+        p->files_at += r->size; total -= r->size;
+    }
+    p->banner = (uint32_t)num(&in, 4);
+    if (p->banner > p->nresources || (p->banner && !p->resources[p->banner - 1].picture)) return DAMAGED;
+    p->npages = (uint32_t)num(&in, 4);
+    if (in.bad || p->npages > len / 8) return DAMAGED;
+    if (!(p->pages = calloc(p->npages + 1, sizeof *p->pages))) return MEMORY;
+    for (uint32_t i = 0; i < p->npages; i++) {
+        Page *g = &p->pages[i];
+        g->kind = (int)num(&in, 1); g->title = str(&in); g->text = (uint32_t)num(&in, 4);
+        if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_FINISH || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
+    }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 54) return DAMAGED;
     if (!(p->files = calloc(p->nfiles + 1, sizeof *p->files))) return MEMORY;
     for (uint32_t i = 0; i < p->nfiles; i++) {
         File *f = &p->files[i];
-        f->name = str(&in); f->comment = str(&in); f->size = num(&in, 8);
+        f->name = str(&in); f->comment = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
         f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); sha(&in, f->sha);
-        if (in.bad || !safe_name(f->name) || f->size > total) return DAMAGED;
+        if (in.bad || !safe_name(f->name) || f->component >= p->ncomponents || f->size > total) return DAMAGED;
         total -= f->size;
     }
     if (total || in.p != in.end) return DAMAGED;
@@ -116,7 +146,7 @@ static const char *hash_range(BPTR fh, uint64_t n, const uint8_t want[32], uint8
     sha256_init(&h);
     while (n) {
         uint32_t k = n < CHUNK ? (uint32_t)n : CHUNK;
-        if (IDOS->CheckSignal(SIGBREAKF_CTRL_C)) return "Stopped.";
+        if (stopped()) return STOPPED;
         if (IDOS->Read(fh, buf, (int32)k) != (int32)k) return READING;
         sha256_add(&h, buf, k);
         n -= k;
@@ -125,7 +155,7 @@ static const char *hash_range(BPTR fh, uint64_t n, const uint8_t want[32], uint8
     return memcmp(want, got, 32) ? DAMAGED : NULL;
 }
 
-const char *package_check(Package *p, int quiet)
+const char *package_check(Package *p)
 {
     uint8_t *buf = malloc(CHUNK);
     const char *err = buf ? NULL : MEMORY;
@@ -133,12 +163,8 @@ const char *package_check(Package *p, int quiet)
     if (!err) err = hash_range(p->fh, p->start, p->runtime_sha, buf);
     for (uint32_t i = 0; !err && i < p->nblocks; i++) {          /* the blocks follow each other */
         err = hash_range(p->fh, p->blocks[i].packed, p->blocks[i].sha, buf);
-        if (!quiet && (i % 16 == 15 || i + 1 == p->nblocks)) {
-            printf("\rChecking: %lu%%", (unsigned long)((uint64_t)(i + 1) * 100 / p->nblocks));
-            fflush(stdout);
-        }
+        progress("Checking the installer", i + 1, p->nblocks);
     }
-    if (!quiet && p->nblocks) puts("");
     free(buf);
     return err;
 }
@@ -163,9 +189,54 @@ const char *package_block(Package *p, uint32_t n, uint8_t *in, uint8_t *out)
     return r == XZ_STREAM_END && x.out_pos == b->size && x.in_pos == b->packed ? NULL : DAMAGED;
 }
 
+const char *stream_open(Stream *s, Package *p)
+{
+    memset(s, 0, sizeof *s);
+    s->p = p;
+    s->in = malloc(p->largest_packed + 1);
+    s->out = malloc(p->largest_size + 1);
+    return s->in && s->out ? NULL : MEMORY;
+}
+
+const char *stream_get(Stream *s, uint64_t at, const uint8_t **data, uint32_t *n)
+{
+    while (at >= s->begin + s->p->blocks[s->block].size) { s->begin += s->p->blocks[s->block++].size; s->ready = 0; }
+    if (!s->ready) {
+        const char *err = package_block(s->p, s->block, s->in, s->out);
+        if (err) return err;
+        s->ready = 1;
+    }
+    uint32_t skip = (uint32_t)(at - s->begin);
+    *data = s->out + skip;
+    *n = s->p->blocks[s->block].size - skip;
+    return NULL;
+}
+
+void stream_close(Stream *s) { free(s->in); free(s->out); memset(s, 0, sizeof *s); }
+
+uint8_t *package_resource(Package *p, uint32_t n)
+{
+    Resource *r = &p->resources[n];
+    Stream s;
+    uint8_t *b = malloc(r->size + 1);
+    const char *err = stream_open(&s, p);
+    for (uint32_t done = 0; b && !err && done < r->size;) {
+        const uint8_t *d;
+        uint32_t k;
+        if ((err = stream_get(&s, r->at + done, &d, &k))) break;
+        if (k > r->size - done) k = r->size - done;
+        memcpy(b + done, d, k);
+        done += k;
+    }
+    stream_close(&s);
+    if (err) { free(b); b = NULL; }
+    if (b) b[r->size] = 0;
+    return b;
+}
+
 void package_close(Package *p)
 {
     if (p->fh) IDOS->Close(p->fh);
-    free(p->files); free(p->blocks); free(p->index);
+    free(p->components); free(p->resources); free(p->pages); free(p->files); free(p->blocks); free(p->index);
     memset(p, 0, sizeof *p);
 }

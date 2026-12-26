@@ -33,7 +33,7 @@ version = "1.{v}"
 drawer = "App"
 date = 2026-01-0{v}
 [[component]]
-id = "all"
+id = "files"
 name = "All"
 files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/docs" }},
   {{ from = "src{v}/ro/*", to = "{{drawer}}/ro", protect = "r" }},

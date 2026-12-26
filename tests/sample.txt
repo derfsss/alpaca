@@ -10,7 +10,7 @@ Execute Test:out/start hello
 Test:s/good QUIET
 Test:u/treesum -t "again rc $RC, expected 0"
 Test:s/newer DRYRUN
-Test:s/newer
+Test:s/newer QUIET
 Test:u/treesum -t "update rc $RC, expected 0"
 Test:u/treesum -v Test:out
 Type Test:out/set/locked

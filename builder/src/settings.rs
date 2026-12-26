@@ -7,6 +7,10 @@ use std::path::Path;
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub package: Package,
+    #[serde(default)]
+    pub look: Look,
+    #[serde(default, rename = "page")]
+    pub pages: Vec<Page>,
     #[serde(default, rename = "component")]
     pub components: Vec<Component>,
 }
@@ -22,11 +26,43 @@ pub struct Package {
     pub date: Option<toml::value::Datetime>,
 }
 
+#[derive(Deserialize, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub banner: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum PageKind {
+    Text = 1,
+    Licence = 2,
+    /// Shown at the end, when everything is installed.
+    Finish = 3,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    #[serde(rename = "type")]
+    pub kind: PageKind,
+    pub file: String,
+    pub title: Option<String>,
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Component {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// The user can't leave it out.
+    #[serde(default)]
+    pub required: bool,
+    /// Whether an optional component is chosen at first.
+    #[serde(default = "yes")]
+    pub selected: bool,
     pub files: Vec<Files>,
 }
 
@@ -39,6 +75,10 @@ pub struct Files {
     pub protect: Option<String>,
     #[serde(default)]
     pub comment: String,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn drawer() -> String {
@@ -71,11 +111,19 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if s.components.is_empty() {
         return Err("there is no [[component]], so nothing would be installed".into());
     }
+    if s.pages.iter().filter(|p| p.kind == PageKind::Finish).count() > 1 {
+        return Err("there can be only one page of type \"finish\"".into());
+    }
     let mut seen = std::collections::HashSet::new();
     for c in &s.components {
         if !seen.insert(&c.id) {
             return Err(format!("two components have the id \"{}\"", c.id));
         }
+        if c.id.is_empty() || !c.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') || c.id == "all" {
+            return Err(format!("component id \"{}\": use only a-z, 0-9 and hyphens, and not \"all\"", c.id));
+        }
+        amiga_text(&c.name)?;
+        amiga_text(&c.description)?;
         if c.files.is_empty() {
             return Err(format!("component \"{}\" has no files", c.id));
         }

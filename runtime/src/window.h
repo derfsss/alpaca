@@ -1,0 +1,7 @@
+#ifndef ALPACA_WINDOW_H
+#define ALPACA_WINDOW_H
+#include "package.h"
+/* The installer with a window. Returns the exit code. */
+int window_install(Package *p);
+void window_message(const char *text);
+#endif

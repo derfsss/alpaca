@@ -52,7 +52,7 @@ int hash_file(const char *path, uint8_t out[32])
     Sha256 h;
     if (fh) {
         sha256_init(&h);
-        while ((n = IDOS->Read(fh, buf, SIZE)) > 0) sha256_add(&h, buf, (size_t)n);
+        while ((n = IDOS->Read(fh, buf, SIZE)) > 0) { sha256_add(&h, buf, (size_t)n); poll_user(); }
         IDOS->Close(fh);
         sha256_end(&h, out);
     }
@@ -88,7 +88,24 @@ int full_path(const char *path, char *out, int size)
     return full_path(part, out, size) && IDOS->AddPart(out, last, size);
 }
 
-int stopped(void) { return IDOS->CheckSignal(SIGBREAKF_CTRL_C) != 0; }
+void tell_nobody(const char *t) { (void)t; }
+void progress_nobody(const char *w, uint64_t d, uint64_t t) { (void)w; (void)d; (void)t; }
+int poll_nobody(void) { return 0; }
+void (*say)(const char *) = tell_nobody;
+void (*progress)(const char *, uint64_t, uint64_t) = progress_nobody;
+int (*poll_user)(void) = poll_nobody;
+
+int stopped(void) { return poll_user() || IDOS->CheckSignal(SIGBREAKF_CTRL_C) != 0; }
+
+void tell(const char *format, ...)
+{
+    static char line[PATHLEN + 300];
+    va_list a;
+    va_start(a, format);
+    vsnprintf(line, sizeof line, format, a);
+    va_end(a);
+    say(line);
+}
 
 void text_add(Text *t, const char *format, ...)
 {
