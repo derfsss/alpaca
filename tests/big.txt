@@ -1,0 +1,11 @@
+FailAt 30
+Join Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk Test:g/chunk AS Test:g/ten
+Join Test:g/head Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/ten Test:g/tail AS Test:g/big
+Delete Test:g/ten Test:g/chunk
+List Test:g
+Date
+Test:g/big TO Test:g/out QUIET
+Echo "big rc $RC"
+Date
+List Test:g/out
+Avail

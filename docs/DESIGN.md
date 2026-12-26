@@ -144,8 +144,15 @@ The runtime comes first, then the package, then a short trailer at the very end,
   package: that needs signing, which comes later.
 - The same input gives the same file, byte for byte. Dates come from the settings or the source files, never the clock.
 
-**Compression** isn't chosen. The SDK has only zlib and bzip2 for newlib. Zstandard and LZMA are the candidates, and stage 1
-measures size and unpacking speed on a real package.
+**Compression is XZ (LZMA2)**, measured on 26 December 2026 with 33 MB of shared objects, documentation and game files:
+
+| | Packed size | Unpacking on QEMU's AmigaOne |
+|---|---|---|
+| gzip | 12.5 MB | not measured |
+| Zstandard, level 19 | 9.8 MB | 35 MB/s |
+| **XZ, level 9 extreme, PowerPC filter** | **8.5 MB** | **10 MB/s** |
+
+XZ is slower, but still unpacks this in about 3 seconds, and every user downloads less.
 
 ## Protection bits, names and dates
 

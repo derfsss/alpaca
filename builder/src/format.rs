@@ -1,0 +1,116 @@
+//! Writes the package. The layout is in docs/FORMAT.md, and runtime/src/package.c reads it.
+use crate::files::{Entry, amiga_text};
+use crate::settings::Package;
+use liblzma::stream::{Check, Filters, LzmaOptions, Stream};
+use sha2::{Digest, Sha256};
+use std::sync::{OnceLock, atomic::{AtomicUsize, Ordering::Relaxed}};
+
+pub const BLOCK: usize = 4 << 20;
+
+#[derive(Debug, Default)]
+pub struct Summary {
+    pub files: usize,
+    pub unpacked: u64,
+    pub packed: u64,
+}
+
+struct Out(Vec<u8>);
+impl Out {
+    fn n(&mut self, bytes: usize, v: u64) { self.0.extend(&v.to_be_bytes()[8 - bytes..]) }
+    fn str(&mut self, s: &[u8]) {
+        self.n(2, s.len() as u64);
+        self.0.extend(s);
+        self.0.push(0);
+    }
+    fn sha(&mut self, data: &[u8]) { self.0.extend(Sha256::digest(data)) }
+}
+
+fn xz(data: &[u8], program: bool) -> Result<Vec<u8>, String> {
+    let err = |e| format!("compression failed: {e}");
+    let mut o = LzmaOptions::new_preset(9 | liblzma::stream::PRESET_EXTREME).map_err(err)?;
+    o.dict_size(BLOCK as u32);
+    let mut f = Filters::new();
+    if program { f.powerpc(); }
+    f.lzma2(&o);
+    let mut s = Stream::new_stream_encoder(&f, Check::None).map_err(err)?;
+    let mut out = Vec::with_capacity(data.len() + data.len() / 2 + 4096);
+    match s.process_vec(data, &mut out, liblzma::stream::Action::Finish) {
+        Ok(liblzma::stream::Status::StreamEnd) => Ok(out),
+        r => Err(format!("compression failed: {r:?}")),
+    }
+}
+
+/// The smallest of: stored, compressed, and compressed as PowerPC code.
+fn pack(data: &[u8]) -> Packed {
+    let (a, b) = (xz(data, true)?, xz(data, false)?);
+    let best = if a.len() < b.len() { a } else { b };
+    Ok(if best.len() < data.len() { (1, best) } else { (0, data.to_vec()) })
+}
+
+type Packed = Result<(u8, Vec<u8>), String>;
+
+/// Packs the blocks on half of the processor cores. The order, and so the result, stays the same.
+fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
+    let blocks: Vec<&[u8]> = all.chunks(BLOCK).collect();
+    let next = AtomicUsize::new(0);
+    let done: Vec<OnceLock<Packed>> = blocks.iter().map(|_| OnceLock::new()).collect();
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2));
+    std::thread::scope(|s| {
+        for _ in 0..cores.min(blocks.len()) {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Relaxed);
+                    let Some(b) = blocks.get(i) else { break };
+                    let _ = done[i].set(pack(b));
+                }
+            });
+        }
+    });
+    done.into_iter().map(|r| r.into_inner().unwrap()).collect()
+}
+
+pub fn write(runtime: &[u8], p: &Package, mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
+    // Similar files next to each other compress better: programs first, then by the end of the name.
+    files.sort_by_cached_key(|f| {
+        let dot = f.name.iter().rposition(|b| *b == b'.').map_or(f.name.len(), |i| i);
+        (!f.data.starts_with(b"\x7fELF"), f.name[dot..].to_ascii_lowercase(), f.name.clone())
+    });
+    let all: Vec<u8> = files.iter().flat_map(|f| f.data.iter().copied()).collect();
+    let mut out = runtime.to_vec();
+    let start = out.len() as u64;
+    let mut ix = Out(Vec::new());
+    ix.n(8, start);
+    ix.sha(runtime);
+    for s in [&p.id, &p.name, &p.version, &p.drawer] { ix.str(&amiga_text(s)?) }
+    ix.n(4, all.chunks(BLOCK).count() as u64);
+    for (data, (method, packed)) in all.chunks(BLOCK).zip(pack_all(&all)?) {
+        ix.n(8, out.len() as u64);
+        ix.n(4, packed.len() as u64);
+        ix.n(4, data.len() as u64);
+        ix.n(1, method as u64);
+        ix.sha(&packed);
+        out.extend(packed);
+    }
+    let summary = Summary { files: files.len(), unpacked: all.len() as u64, packed: out.len() as u64 - start };
+    ix.n(4, files.len() as u64);
+    for f in &files {
+        ix.str(&f.name);
+        ix.str(&f.comment);
+        ix.n(8, f.data.len() as u64);
+        ix.n(4, f.protection as u64);
+        ix.n(4, f.date as u64);
+        ix.sha(&f.data);
+    }
+    seal(&mut out, start, &ix.0);
+    Ok((out, summary))
+}
+
+/// Adds the index and the trailer.
+pub fn seal(out: &mut Vec<u8>, start: u64, index: &[u8]) {
+    let at = out.len() as u64;
+    out.extend(index);
+    out.extend(b"ALPACA01");
+    for v in [start, at, index.len() as u64] { out.extend(v.to_be_bytes()) }
+    out.extend(Sha256::digest(index));
+    out.extend(b"ALPACEND");
+}

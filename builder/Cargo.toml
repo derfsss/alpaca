@@ -1,0 +1,15 @@
+[package]
+name = "alpaca"
+description = "Makes self-running installers for AmigaOS 4"
+version = "1.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+globset = "0.4"
+liblzma = { version = "0.4", features = ["static"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = "0.9"
+walkdir = "2"

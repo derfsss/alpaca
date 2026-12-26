@@ -1,0 +1,20 @@
+FailAt 30
+Test:s/good LIST
+Test:s/good TO Test:out
+Echo "rc $RC"
+List Test:out ALL
+Test:out/prog
+Execute Test:out/start hello
+Test:s/good TO Test:out QUIET
+Echo "again rc $RC"
+Test:s/bad-runtime CHECK QUIET
+Echo "runtime rc $RC"
+Test:s/bad-block TO Test:out2 QUIET
+Echo "block rc $RC"
+Test:s/bad-index TO Test:out2 QUIET
+Echo "index rc $RC"
+Test:s/bad-trailer TO Test:out2 QUIET
+Echo "trailer rc $RC"
+Test:s/cut TO Test:out2 QUIET
+Echo "cut rc $RC"
+List Test:out2

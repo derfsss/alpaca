@@ -1,0 +1,171 @@
+#include "package.h"
+#include "sha256.h"
+#include "xz.h"
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TRAILER 72
+#define MAX_INDEX (64u << 20)
+#define MAX_BLOCK (16u << 20)
+#define CHUNK (256u << 10)
+
+static const char DAMAGED[] = "This installer is damaged or incomplete. Please download it again.";
+static const char MEMORY[] = "There is not enough free memory.";
+static const char READING[] = "The installer file could not be read.";
+
+typedef struct { uint8_t *p, *end; int bad; } In;
+
+static uint64_t num(In *in, int bytes)
+{
+    uint64_t v = 0;
+    if (in->end - in->p < bytes) { in->bad = 1; return 0; }
+    while (bytes--) v = v << 8 | *in->p++;
+    return v;
+}
+
+/* A string is a 16-bit length, the characters, and a zero byte that isn't counted. */
+static const char *str(In *in)
+{
+    uint32_t n = (uint32_t)num(in, 2);
+    const char *s = (const char *)in->p;
+    if (in->bad || (size_t)(in->end - in->p) < n + 1 || in->p[n] || memchr(s, 0, n)) { in->bad = 1; return ""; }
+    in->p += n + 1;
+    return s;
+}
+
+static void sha(In *in, uint8_t out[32])
+{
+    if (in->end - in->p < 32) { in->bad = 1; return; }
+    memcpy(out, in->p, 32);
+    in->p += 32;
+}
+
+static int read_at(BPTR fh, uint64_t pos, void *buf, uint32_t n)
+{
+    return IDOS->ChangeFilePosition(fh, (int64)pos, OFFSET_BEGINNING) && IDOS->Read(fh, buf, (int32)n) == (int32)n;
+}
+
+/* Only names inside the chosen drawer: no volume, no leading or double slash. */
+static int safe_name(const char *s)
+{
+    if (!*s || *s == '/') return 0;
+    for (; *s; s++)
+        if (*s == ':' || (unsigned char)*s < 32 || (*s == '/' && (s[1] == '/' || !s[1]))) return 0;
+    return 1;
+}
+
+const char *package_open(Package *p, const char *path)
+{
+    uint8_t t[TRAILER], want[32], got[32];
+    Sha256 h;
+    memset(p, 0, sizeof *p);
+    if (!(p->fh = IDOS->Open(path, MODE_OLDFILE))) return READING;
+    int64 size = IDOS->GetFileSize(p->fh);
+    if (size < TRAILER || !read_at(p->fh, size - TRAILER, t, TRAILER)) return DAMAGED;
+    if (memcmp(t, "ALPACA01", 8) || memcmp(t + 64, "ALPACEND", 8)) return DAMAGED;
+    In in = {t + 8, t + 64, 0};
+    p->start = num(&in, 8);
+    uint64_t at = num(&in, 8), len = num(&in, 8);
+    sha(&in, want);
+    if (!len || len > MAX_INDEX || at > (uint64_t)size || at + len + TRAILER != (uint64_t)size || p->start > at) return DAMAGED;
+    if (!(p->index = malloc(len))) return MEMORY;
+    if (!read_at(p->fh, at, p->index, (uint32_t)len)) return READING;
+    sha256_init(&h); sha256_add(&h, p->index, len); sha256_end(&h, got);
+    if (memcmp(want, got, 32)) return DAMAGED;
+
+    in = (In){p->index, p->index + len, 0};
+    if (num(&in, 8) != p->start) return DAMAGED;
+    sha(&in, p->runtime_sha);
+    p->id = str(&in); p->name = str(&in); p->version = str(&in); p->drawer = str(&in);
+    p->nblocks = (uint32_t)num(&in, 4);
+    if (in.bad || p->nblocks > len / 49) return DAMAGED;
+    if (!(p->blocks = calloc(p->nblocks + 1, sizeof *p->blocks))) return MEMORY;
+    uint64_t pos = p->start, total = 0;
+    for (uint32_t i = 0; i < p->nblocks; i++) {
+        Block *b = &p->blocks[i];
+        b->offset = num(&in, 8); b->packed = (uint32_t)num(&in, 4); b->size = (uint32_t)num(&in, 4);
+        b->method = (uint8_t)num(&in, 1); sha(&in, b->sha);
+        if (in.bad || b->offset != pos || !b->packed || !b->size || b->packed > MAX_BLOCK || b->size > MAX_BLOCK) return DAMAGED;
+        pos += b->packed; total += b->size;
+        if (b->packed > p->largest_packed) p->largest_packed = b->packed;
+        if (b->size > p->largest_size) p->largest_size = b->size;
+    }
+    if (pos != at) return DAMAGED;
+    p->total = total;
+    p->nfiles = (uint32_t)num(&in, 4);
+    if (in.bad || p->nfiles > len / 54) return DAMAGED;
+    if (!(p->files = calloc(p->nfiles + 1, sizeof *p->files))) return MEMORY;
+    for (uint32_t i = 0; i < p->nfiles; i++) {
+        File *f = &p->files[i];
+        f->name = str(&in); f->comment = str(&in); f->size = num(&in, 8);
+        f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); sha(&in, f->sha);
+        if (in.bad || !safe_name(f->name) || f->size > total) return DAMAGED;
+        total -= f->size;
+    }
+    if (total || in.p != in.end) return DAMAGED;
+    return NULL;
+}
+
+static const char *hash_range(BPTR fh, uint64_t n, const uint8_t want[32], uint8_t *buf)
+{
+    Sha256 h;
+    uint8_t got[32];
+    sha256_init(&h);
+    while (n) {
+        uint32_t k = n < CHUNK ? (uint32_t)n : CHUNK;
+        if (IDOS->CheckSignal(SIGBREAKF_CTRL_C)) return "Stopped.";
+        if (IDOS->Read(fh, buf, (int32)k) != (int32)k) return READING;
+        sha256_add(&h, buf, k);
+        n -= k;
+    }
+    sha256_end(&h, got);
+    return memcmp(want, got, 32) ? DAMAGED : NULL;
+}
+
+const char *package_check(Package *p, int quiet)
+{
+    uint8_t *buf = malloc(CHUNK);
+    const char *err = buf ? NULL : MEMORY;
+    if (!err && !IDOS->ChangeFilePosition(p->fh, 0, OFFSET_BEGINNING)) err = READING;
+    if (!err) err = hash_range(p->fh, p->start, p->runtime_sha, buf);
+    for (uint32_t i = 0; !err && i < p->nblocks; i++) {          /* the blocks follow each other */
+        err = hash_range(p->fh, p->blocks[i].packed, p->blocks[i].sha, buf);
+        if (!quiet && (i % 16 == 15 || i + 1 == p->nblocks)) {
+            printf("\rChecking: %lu%%", (unsigned long)((uint64_t)(i + 1) * 100 / p->nblocks));
+            fflush(stdout);
+        }
+    }
+    if (!quiet && p->nblocks) puts("");
+    free(buf);
+    return err;
+}
+
+const char *package_block(Package *p, uint32_t n, uint8_t *in, uint8_t *out)
+{
+    Block *b = &p->blocks[n];
+    if (!read_at(p->fh, b->offset, in, b->packed)) return READING;
+    if (b->method == 0) {
+        if (b->packed != b->size) return DAMAGED;
+        memcpy(out, in, b->size);
+        return NULL;
+    }
+    if (b->method != 1) return DAMAGED;
+    static int ready;
+    if (!ready) { xz_crc32_init(); ready = 1; }
+    struct xz_dec *d = xz_dec_init(XZ_SINGLE, 0);                /* the output is its own dictionary */
+    if (!d) return MEMORY;
+    struct xz_buf x = {in, 0, b->packed, out, 0, b->size};
+    enum xz_ret r = xz_dec_run(d, &x);
+    xz_dec_end(d);
+    return r == XZ_STREAM_END && x.out_pos == b->size && x.in_pos == b->packed ? NULL : DAMAGED;
+}
+
+void package_close(Package *p)
+{
+    if (p->fh) IDOS->Close(p->fh);
+    free(p->files); free(p->blocks); free(p->index);
+    memset(p, 0, sizeof *p);
+}
