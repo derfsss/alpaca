@@ -1,10 +1,11 @@
 """Crashes and fails the installer at every step, and checks that the Amiga ends up exactly as before or exactly as after.
   undo.py make <folder> <alpaca.exe> <test runtime> <newer test runtime> <treesum>   two versions of a package, and base.txt
-  undo.py script <folder> <base output> [<output>...]     cases1-*.txt: one failure or crash. With their outputs, cases2-*.txt:
+  undo.py script <folder> <base output> [<output>...]     cases1-*.txt: one failure or crash, or a crash and
+                                                          then the same command again. With their outputs, cases2-*.txt:
                                                           a second crash while undoing. Run the scripts one after another
   undo.py judge <base output> <output>...
 Files go to Test:u on the Amiga, and the program is installed in Test:t."""
-import os, re, shutil, subprocess, sys
+import hashlib, os, re, shutil, subprocess, sys
 U, CLEAN = 'Test:u/', 'Delete >NIL: Test:t SYS:Alpaca ALL FORCE QUIET'
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
 SUM = U + 'treesum Test:t -n SYS:Alpaca'
@@ -41,6 +42,10 @@ files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/
         subprocess.run([alpaca, 'build', os.path.join(d, f'v{v}.toml'), '-o', os.path.join(d, f'v{v}'), '--runtime', runtime if v == 1 else newer], check=True)
     noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')
     subprocess.run([alpaca, 'build', os.path.join(d, 'v2.toml'), '-o', os.path.join(d, 'v2-noflush'), '--runtime', noflush], check=True)
+    def seal(text): text = text.encode(); return text + b'end ' + hashlib.sha256(text).hexdigest().encode() + b'\n'
+    put('lost.undo', seal('ALPACA-JOURNAL 1\nn 00000000 Nowhere:file\t\n'))     # for sample.txt: a disk that isn't there,
+    put('future.undo', seal('ALPACA-JOURNAL 2\nsomething new\n'))                # a plan of a newer Alpaca,
+    put('half.undo', seal('ALPACA-JOURNAL 1\nn 00000000 Test:u/user\t\n')[:-9])  # and one that was never finished
     put('user', b'the user wrote this\n')
     shutil.copy(treesum, os.path.join(d, 'treesum'))
     lines = ['FailAt 100', OFF + ' >NIL:']
@@ -67,6 +72,7 @@ def cases(b, first=None):
             for how in ('fail', 'crash'):
                 if first is None:
                     yield k, f'{how} {n}', ''
+                    if how == 'crash': yield k, f'{how} {n}', 'again'
                     continue
                 # How many steps undoing took: counted on from n after a failure, from 1 in a new start.
                 last = int(re.findall(r'^steps (\d+)', first[f'{k} {how} {n}'].split('TEST:')[1], re.M)[0])
@@ -86,7 +92,8 @@ def script(d, base_out, *outs):
         for c in cs[f:f + per]:
             k, one, two = c
             lines += [f'{U}treesum -t "## {title(c)}"', OFF + ' >NIL:', CLEAN, *SETUP[k][0], SUM, f'SetEnv ALPACA_TEST "{one}"', SETUP[k][1]]
-            if two: lines += [f'SetEnv ALPACA_TEST "{two}"', RECOVER]
+            if two == 'again': lines += [OFF + ' >NIL:', SETUP[k][1]]    # what a user would do
+            elif two: lines += [f'SetEnv ALPACA_TEST "{two}"', RECOVER]
             lines += [OFF + ' >NIL:', SUM, RECOVER, SUM]
         name = f'cases{2 if outs else 1}-{f // per}.txt'
         open(os.path.join(d, name), 'w', newline='\n').write('\n'.join(lines + [CLEAN]) + '\n')
@@ -97,11 +104,14 @@ def judge(base_out, *outs):
     for name, body in bodies(read(outs)).items():
         t = re.findall(r'^tree .*', body, re.M)
         words = name.split()
+        again = words[-1] == 'again'
+        if again: words.pop()
         want = [f'TEST: {h} at step {n}' for h, n in zip(words[1::2], words[2::2])]
         before, at_once, after = t[-6:-4], t[-4:-2], t[-2:]
         good = len(t) >= 6 and all(w in body for w in want)
         # After a failure without a crash, everything must be right already, without another start.
-        if good and after == before and ('crash' in name or at_once == before): back += 1
+        if again and after != b[words[0]][1]: good = False
+        if good and not again and after == before and ('crash' in name or at_once == before): back += 1
         elif good and after == b[words[0]][1]: forward += 1
         else: bad += 1; bad < 6 and print('BAD', name, body[:1500])
     print(f'{back} put back, {forward} finished, {bad} wrong')

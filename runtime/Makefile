@@ -27,7 +27,7 @@ $(B)/alpaca-runtime-test2: $(SRC) $(wildcard src/*.h) Makefile
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/alpaca-runtime-noflush: $(SRC) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) -o $@.debug -lauto
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.2"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) -o $@.debug -lauto
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/luatest: tests/luatest.c $(LUASRC) Makefile
 	@mkdir -p $(B)

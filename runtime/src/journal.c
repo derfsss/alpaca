@@ -60,9 +60,7 @@ const char *journal_begin(Journal *j)
 {
     Text t = {0};
     if (j->bad) return NO_MEMORY;
-    BPTR l = IDOS->CreateDirTree(JOURNALS);
-    if (!l) return fail("Could not make the drawer", JOURNALS);
-    IDOS->UnLock(l);
+    if (!make_drawer(JOURNALS)) return fail("Could not make the drawer", JOURNALS);
     char done[64];
     int n = 0;
     do {

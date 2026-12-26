@@ -60,6 +60,14 @@ int hash_file(const char *path, uint8_t out[32])
     return n == 0;
 }
 
+int make_drawer(const char *path)
+{
+    if (look(path, NULL) == IS_DRAWER) return 1;                 /* CreateDirTree() fails then */
+    BPTR l = IDOS->CreateDirTree(path);
+    if (l) IDOS->UnLock(l);
+    return l != 0;
+}
+
 int full_path(const char *path, char *out, int size)
 {
     char part[PATHLEN];
@@ -180,8 +188,7 @@ int flush_volume(const char *name)
 static BPTR home;
 int lock_home(void)
 {
-    BPTR l = IDOS->CreateDirTree(HOME);
-    if (l) IDOS->UnLock(l);
+    make_drawer(HOME);
     home = IDOS->Open(HOME "/busy", MODE_NEWFILE);               /* nobody else can open it now */
     return home != 0;
 }
@@ -197,7 +204,8 @@ void unlock_home(void)
 }
 
 #ifdef ALPACA_TEST
-/* setenv ALPACA_TEST "fail 5", "crash 5" or "pause 5": what to do at the fifth step. Or two: "fail 5 crash 9". */
+/* setenv ALPACA_TEST "fail 5", "crash 5" or "pause 5": what to do at the fifth step. Or two: "fail 5 crash 9".
+   "pause 5 Test:" first puts everything on that volume onto the disk, as the file system itself may do at any moment. */
 int test_steps;
 int step(const char *where)
 {
@@ -211,6 +219,7 @@ int step(const char *where)
     fflush(stdout);
     if (*what == 'f') return 1;
     if (*what == 'p') {
+        if (*what2) IDOS->FlushVolume(what2);
         IExec->DebugPrintF("alpaca-test: waiting at step %ld\n", (long)at);
         IExec->Wait(SIGBREAKF_CTRL_C);
     }

@@ -1,8 +1,9 @@
 FailAt 30
+UnSetEnv >NIL: ALPACA_TEST
 Delete >NIL: Test:out Test:out2 RAM:out SYS:Alpaca ALL FORCE QUIET
 Test:s/good LIST
 Test:s/good TO Test:out
-Test:u/treesum -t "rc $RC, expected 0"
+Test:u/treesum -t "install rc $RC, expected 0"
 Test:u/treesum -v Test:out SYS:Alpaca
 Test:out/prog
 Execute Test:out/start hello
@@ -31,7 +32,7 @@ Test:u/treesum -t "cut rc $RC, expected 20"
 SYS:Alpaca/Alpaca INSTALLED
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.sample DRYRUN
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.sample
-Test:u/treesum -t "shared copy uninstalls, rc $RC, expected 0"
+Test:u/treesum -t "shared copy uninstalls rc $RC, expected 0"
 Test:u/treesum -v Test:out Test:out2 SYS:Alpaca
 Test:s/good TO RAM:out QUIET
 Test:u/treesum -t "RAM rc $RC, expected 0"
@@ -45,3 +46,22 @@ Test:u/treesum -t "stranger's file rc $RC, expected 20"
 Type Test:out/prog
 Delete Test:out ALL FORCE QUIET
 Test:u/treesum SYS:Alpaca
+MakeDir ALL SYS:Alpaca/journals
+Copy Test:u/lost.undo SYS:Alpaca/journals/7.undo
+Test:s/good TO RAM:out QUIET
+Test:u/treesum -t "missing disk rc $RC, expected 20"
+Test:s/good TO RAM:out FORGET QUIET
+Test:u/treesum -t "missing disk given up rc $RC, expected 0"
+MakeDir ALL SYS:Alpaca/journals
+Copy Test:u/future.undo SYS:Alpaca/journals/7.undo
+Test:s/good QUIET
+Test:u/treesum -t "newer plan rc $RC, expected 20"
+Test:s/good FORGET QUIET
+Test:u/treesum -t "newer plan given up rc $RC, expected 0"
+MakeDir ALL SYS:Alpaca/journals
+Copy Test:u/half.undo SYS:Alpaca/journals/7.undo
+Test:s/good QUIET
+Test:u/treesum -t "unfinished plan rc $RC, expected 0"
+List Test:u/user LFORMAT "unfinished plan touched nothing rc 0, expected 0"
+Test:s/good UNINSTALL org.alpaca.sample QUIET
+Test:u/treesum RAM:out SYS:Alpaca

@@ -19,6 +19,7 @@ int look(const char *path, uint32_t *protection);          /* one of the above *
 int delete_it(const char *path);                           /* also if it is protected; 1 if it is gone */
 int same_name(const char *a, const char *b);               /* as AmigaOS compares names */
 int hash_file(const char *path, uint8_t out[32]);          /* 1 if it could be read */
+int make_drawer(const char *path);                        /* with all drawers on the way. 1 if it is there now */
 int full_path(const char *path, char *out, int size);      /* works if the end of the path doesn't exist yet */
 int stopped(void);                                         /* Ctrl-C */
 
