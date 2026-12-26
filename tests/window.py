@@ -55,7 +55,9 @@ devhub('run', '--no-wait', machine, 'C:WBRun Test:win/WeatherWindow'); time.slee
 click(123, 119, 2)
 check('the Uninstall icon opens Alpaca', soon('Status', 'SYS:Alpaca/Alpaca'))
 time.sleep(2); picture('7-uninstall')
-click(835, 593)
+click(1072, 630)                                                 # Remove them too
+picture('7b-sure')
+click(700, 583)                                                  # Remove them
 check('the program is removed', soon('List SYS:Alpaca/records', 'org.alpaca.example.weather', False))
 time.sleep(2); picture('8-uninstalled'); key('return')
 check('Alpaca ends', soon('Status', 'SYS:Alpaca/Alpaca', False))

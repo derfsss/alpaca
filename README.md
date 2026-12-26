@@ -79,6 +79,11 @@ Copy `seen.txt` to the PC. `alpaca check --trace seen.txt` then lists what the p
 what it looked for in vain. WAIT 10 before the command goes on for 10 seconds after it ends. AlpacaTrace changes AmigaOS
 while it runs, so don't use it on an Amiga that matters, or together with a similar tool.
 
+`AlpacaTrace TO RAM:seen.txt WATCH` starts nothing. After it has said "AlpacaTrace watches", it notes what every program opens
+that starts from then on, until Ctrl-C (or 24 hours). This is for other tools that start the programs. The file begins with
+`ALPACA-WATCH 1`. Its lines have tabs between: what, `ok` or `no`, the name as asked for, the full name, the program, its
+process ID and that of its parent.
+
 The installer shows licences behind its "Licences..." button: first those of your package, then, under a heading of their own,
 those of Alpaca and what is in it. You don't have to do anything for the second kind.
 
