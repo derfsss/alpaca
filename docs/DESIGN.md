@@ -73,7 +73,7 @@ volume to another. Not repeated with this: the X5000, other file systems, and th
 **After restarting was added, on QEMU with SFS** (26 December 2026): the same again with 3,985 crash cases, 19 power cuts and
 17 checks of the rules for restarting, none wrong. Not repeated: the X5000, other file systems, and the installer over 2 GB.
 
-**Not tried yet:** a cold restart, which hangs QEMU, a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
+**Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
 
@@ -247,8 +247,10 @@ Devices are not opened, so if an old one was in memory, a restart is offered.
 
 **What it doesn't see:** handlers in `L:`, shared objects in `SOBJS:` and programs that are running. Use `restart` for those.
 
-**Tried on QEMU:** all rules, and a real warm restart. A cold restart stops QEMU for good, also without Alpaca. It is not
-tried on a real Amiga yet.
+**Tried on QEMU:** all rules, and a real warm restart. A cold restart stops QEMU for good, also without Alpaca.
+
+**Tried on an X5000** (26 December 2026): both restarts, with `RESTART` in the Shell. The cold one went through the firmware
+and the warm one didn't. After each, the installation was complete and could be uninstalled.
 
 ## Record and uninstall
 
