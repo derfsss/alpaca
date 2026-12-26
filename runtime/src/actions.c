@@ -139,3 +139,28 @@ void assign_path(const char *name, char *out, int size)
     if (!l || !IDOS->NameFromLock(l, out, size)) *out = 0;
     if (l) IDOS->UnLock(l);
 }
+
+void release_assigns(const char *drawer)
+{
+    static char path[PATHLEN], to[PATHLEN];
+    Text names = {0};
+    BPTR l = IDOS->Lock(drawer, SHARED_LOCK);
+    if (!l) return;
+    int ok = IDOS->NameFromLock(l, path, sizeof path);
+    IDOS->UnLock(l);
+    if (!ok) return;
+    /* Only names are taken here: no file system may be asked anything while the list is locked. */
+    struct DosList *d = IDOS->LockDosList(LDF_ASSIGNS | LDF_READ);
+    while ((d = IDOS->NextDosEntry(d, LDF_ASSIGNS))) {
+        char name[80];
+        if (d->dol_Type != DLT_LOCK || !d->dol_misc.dol_assign.dol_Lock || d->dol_misc.dol_assign.dol_MultiAssignList) continue;
+        if (IDOS->CopyStringBSTRToC(d->dol_Name, name, sizeof name) < (int32)sizeof name - 10) text_add(&names, "%s\n", name);
+    }
+    IDOS->UnLockDosList(LDF_ASSIGNS | LDF_READ);
+    for (char *n = names.bad ? NULL : names.s, *end; n && (end = strchr(n, '\n')); n = end + 1) {
+        *end = 0;
+        assign_path(n, to, sizeof to);
+        if (same_name(to, path)) assign_now(n, NULL);
+    }
+    text_free(&names);
+}

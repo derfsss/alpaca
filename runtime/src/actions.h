@@ -13,5 +13,6 @@ char *read_text(const char *path, int *problem);           /* NULL with problem 
 const char *check_requirements(const Package *p);
 int file_version(const char *path, char out[16]);          /* 1 if it has one */
 void assign_now(const char *name, const char *path);       /* path NULL removes it */
+void release_assigns(const char *drawer);                 /* removes the assigns to exactly this drawer */
 void assign_path(const char *name, char *out, int size);   /* where it points now, or "" */
 #endif

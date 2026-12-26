@@ -1,4 +1,5 @@
 #include "journal.h"
+#include "actions.h"
 #include <proto/dos.h>
 #include <proto/wb.h>
 #include <proto/exec.h>
@@ -107,6 +108,25 @@ const char *journal_swap(const Change *c, const char *ready)
     return step("edit: new file in place") ? TESTED : NULL;
 }
 
+static int is_empty(const char *path)
+{
+    APTR dir = IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
+    if (!dir) return 0;
+    int empty = !IDOS->ExamineDir(dir) && IDOS->IoErr() == ERROR_NO_MORE_ENTRIES;
+    IDOS->ReleaseDirContext(dir);
+    return empty;
+}
+
+/* An empty drawer can still be in use. After a power cut, S:User-Startup has made the assigns of an unfinished installation,
+   and Workbench keeps a drawer in use while its window is open. If it isn't empty, somebody put something in it, and it stays. */
+static void drop_drawer(const char *path)
+{
+    if (look(path, NULL) != IS_DRAWER || IDOS->Delete(path) || IDOS->IoErr() != ERROR_OBJECT_IN_USE || !is_empty(path)) return;
+    release_assigns(path);
+    if (IDOS->Delete(path) || !IWorkbench->CloseWorkbenchObject(path, TAG_DONE)) return;
+    for (int i = 0; i < 10 && !IDOS->Delete(path); i++) IDOS->Delay(10);   /* it closes a moment later */
+}
+
 /* Everything here can be repeated, because a crash may also happen while undoing or finishing. */
 static const char *undo_one(const Change *c)
 {
@@ -115,7 +135,7 @@ static const char *undo_one(const Change *c)
         if (!delete_it(c->path)) return fail("Could not remove", c->path);
         break;
     case MAKE_DRAWER:
-        if (look(c->path, NULL) == IS_DRAWER) IDOS->Delete(c->path); /* stays if somebody put something in it */
+        drop_drawer(c->path);
         break;
     case MOVE_AWAY:
     case EDIT_FILE:
@@ -130,23 +150,6 @@ static const char *undo_one(const Change *c)
         break;
     }
     return step("undo: one change") ? TESTED : NULL;
-}
-
-static int is_empty(const char *path)
-{
-    APTR dir = IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
-    if (!dir) return 0;
-    int empty = !IDOS->ExamineDir(dir) && IDOS->IoErr() == ERROR_NO_MORE_ENTRIES;
-    IDOS->ReleaseDirContext(dir);
-    return empty;
-}
-
-/* Workbench keeps a drawer in use while its window is open. Only the window of an empty drawer is closed. */
-static void drop_drawer(const char *path)
-{
-    if (IDOS->Delete(path) || IDOS->IoErr() != ERROR_OBJECT_IN_USE || !is_empty(path)) return;
-    if (!IWorkbench->CloseWorkbenchObject(path, TAG_DONE)) return;
-    for (int i = 0; i < 10 && !IDOS->Delete(path); i++) IDOS->Delay(10);   /* it closes a moment later */
 }
 
 static const char *finish(Journal *j)

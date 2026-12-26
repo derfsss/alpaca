@@ -1,4 +1,4 @@
-FailAt 30
+FailAt 100
 UnSetEnv >NIL: ALPACA_TEST
 Delete >NIL: Test:out Test:out2 RAM:out SYS:Alpaca ALL FORCE QUIET
 Test:s/good LIST
@@ -65,3 +65,19 @@ Test:u/treesum -t "unfinished plan rc $RC, expected 0"
 List Test:u/user LFORMAT "unfinished plan touched nothing rc 0, expected 0"
 Test:s/good UNINSTALL org.alpaca.sample QUIET
 Test:u/treesum RAM:out SYS:Alpaca
+Delete >NIL: Test:t ALL FORCE QUIET
+SetEnv ALPACA_TEST "crash 40"
+Test:u/v1 TO Test:t/App QUIET
+UnSetEnv ALPACA_TEST
+Assign ALPTEST: Test:t/App/old
+Assign ALPSTAYS: Test:u
+Assign >NIL: ALPTEST: EXISTS
+Test:u/treesum -t "assign as after a power cut rc $RC, expected 0"
+Test:u/v1 UNINSTALL nothing QUIET
+Assign >NIL: ALPTEST: EXISTS
+Test:u/treesum -t "assign to an undone drawer is gone rc $RC, expected 5"
+List >NIL: Test:t
+Test:u/treesum -t "drawer with an assign is undone rc $RC, expected 20"
+Assign >NIL: ALPSTAYS: EXISTS
+Test:u/treesum -t "other assign stays rc $RC, expected 0"
+Assign ALPSTAYS: REMOVE

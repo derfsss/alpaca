@@ -45,4 +45,11 @@ there are lines in `S:User-Startup`. Those lines stand between `;BEGIN <package 
 - If the power fails in the short moment in which `S:User-Startup` is being replaced, the Amiga starts without it once. The
   next start of an Alpaca installer puts it back.
 
+## A drawer that is in use
+
+After a power cut just before step 5, `S:User-Startup` already has the new lines, so the Amiga makes the assigns of an
+installation that then has to be undone, and AmigaOS doesn't delete a drawer with an assign to it. An open Workbench window
+does the same. So if a drawer that Alpaca made is empty but in use, Alpaca removes the assigns to exactly that drawer, and
+then asks Workbench to close its window. A drawer with something in it stays.
+
 `SYS:Alpaca/busy` is held open while Alpaca works, so that only one installation runs at a time.
