@@ -7,10 +7,10 @@
 Files go to Test:u on the Amiga, and the program is installed in Test:t."""
 import hashlib, os, re, shutil, subprocess, sys
 U = 'Test:u/'
-KEEP = f'If NOT EXISTS {U}keep\nCopy S:User-Startup {U}keep CLONE QUIET\nEndIf'      # the machine's own one
+KEEP = f'If NOT EXISTS {U}keep\nCopy S:User-Startup {U}keep CLONE QUIET\nEndIf\nSetDate {U}user 01-Jan-26 12:00:00'      # the machine's own one
 CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ALL FORCE QUIET\nCopy {U}keep S:User-Startup CLONE QUIET'
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
-SUM = U + 'treesum Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
+SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
 N = 5   # drawers in SUM
 SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App QUIET'),

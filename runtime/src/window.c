@@ -134,8 +134,17 @@ static void scroll_to(int top)
 
 static int ask(const char *text, const char *buttons)
 {
+    static char lines[PATHLEN + 5000];                           /* a requester doesn't break long lines itself */
+    strlcpy(lines, tr(text), sizeof lines);
+    char *space = NULL;
+    int n = 0;
+    for (char *c = lines; *c; c++) {
+        if (*c == '\n') { n = 0; space = NULL; continue; }
+        if (*c == ' ') space = c;
+        if (++n > 64 && space) { *space = '\n'; n = (int)(c - space); space = NULL; }
+    }
     struct EasyStruct es = {.es_StructSize = sizeof es, .es_Title = (STRPTR)"Alpaca", .es_TextFormat = (STRPTR)"%s", .es_GadgetFormat = (STRPTR)tr(buttons)};
-    return IIntuition->EasyRequest(win, &es, NULL, tr(text));
+    return IIntuition->EasyRequest(win, &es, NULL, lines);
 }
 void window_message(const char *text) { ask(text, "OK"); }
 
@@ -607,7 +616,7 @@ static int walk(int update)
             done = !err;
             now++;
             continue;
-        case S_END: show_text(end_text(err)); buttons("_Close", 0, 1, 0); answer(); free(text); return done ? RETURN_OK : RETURN_FAIL;
+        case S_END: show_text(end_text(err)); buttons("C_lose", 0, 1, 0); answer(); free(text); return done ? RETURN_OK : RETURN_FAIL;
         }
         buttons(next_text, now > 0, can_next, 1);
         switch (answer()) {
@@ -711,7 +720,7 @@ int window_uninstall(const char *id)
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &programs, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE, LAYOUT_AddChild, list,
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
-            LAYOUT_AddChild, button(NEXT, "_Uninstall..."), LAYOUT_AddChild, button(CANCEL, "_Close"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
+            LAYOUT_AddChild, button(NEXT, "_Uninstall..."), LAYOUT_AddChild, button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
     window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
         WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 560, WA_Height, 320,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_RAWKEY, WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_Layout, all, TAG_DONE);

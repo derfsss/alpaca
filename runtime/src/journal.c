@@ -1,5 +1,6 @@
 #include "journal.h"
 #include <proto/dos.h>
+#include <proto/wb.h>
 #include <proto/exec.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -131,6 +132,23 @@ static const char *undo_one(const Change *c)
     return step("undo: one change") ? TESTED : NULL;
 }
 
+static int is_empty(const char *path)
+{
+    APTR dir = IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
+    if (!dir) return 0;
+    int empty = !IDOS->ExamineDir(dir) && IDOS->IoErr() == ERROR_NO_MORE_ENTRIES;
+    IDOS->ReleaseDirContext(dir);
+    return empty;
+}
+
+/* Workbench keeps a drawer in use while its window is open. Only the window of an empty drawer is closed. */
+static void drop_drawer(const char *path)
+{
+    if (IDOS->Delete(path) || IDOS->IoErr() != ERROR_OBJECT_IN_USE || !is_empty(path)) return;
+    if (!IWorkbench->CloseWorkbenchObject(path, TAG_DONE)) return;
+    for (int i = 0; i < 10 && !IDOS->Delete(path); i++) IDOS->Delay(10);   /* it closes a moment later */
+}
+
 static const char *finish(Journal *j)
 {
     const char *err = NULL;
@@ -140,7 +158,7 @@ static const char *finish(Journal *j)
         if (step("finish: old file removed")) return TESTED;
     }
     for (uint32_t i = 0; i < j->n; i++)
-        if (j->list[i].kind == DROP_DRAWER) IDOS->Delete(j->list[i].path);
+        if (j->list[i].kind == DROP_DRAWER) drop_drawer(j->list[i].path);
     if (err) return err;                                         /* the next start tries again */
     if (!flush_volumes(j)) return fail("Could not save the changes", "");
     if (step("finish: before the plan is removed")) return TESTED;

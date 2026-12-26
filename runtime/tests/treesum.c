@@ -8,6 +8,7 @@
 #include <string.h>
 static uint8_t sum[32];
 static int count, verbose, nodates;
+static const char *written = "";
 static void tree(const char *path)
 {
     struct ExamineData *x;
@@ -16,12 +17,12 @@ static void tree(const char *path)
         char p[PATHLEN], line[PATHLEN + 200], h[65] = "drawer";
         uint8_t sha[32];
         Sha256 s;
-        int dir = EXD_IS_DIRECTORY(x);
+        int dir = EXD_IS_DIRECTORY(x), nodate = dir || nodates || !strcmp(x->Name, written);
         strlcpy(p, path, sizeof p);
         IDOS->AddPart(p, x->Name, sizeof p);
         if (!dir) { if (hash_file(p, sha)) hex(sha, h); else strlcpy(h, "UNREADABLE", sizeof h); }
         snprintf(line, sizeof line, "%s %lld %02lx %ld.%ld.%ld \"%s\" %.16s", p, dir ? 0LL : (long long)x->FileSize, (unsigned long)(x->Protection & 0xff),
-                 dir || nodates ? 0L : (long)x->Date.ds_Days, dir || nodates ? 0L : (long)x->Date.ds_Minute, dir || nodates ? 0L : (long)x->Date.ds_Tick, x->Comment ? x->Comment : "", h);
+                 nodate ? 0L : (long)x->Date.ds_Days, nodate ? 0L : (long)x->Date.ds_Minute, nodate ? 0L : (long)x->Date.ds_Tick, x->Comment ? x->Comment : "", h);
         if (verbose) puts(line);
         sha256_init(&s); sha256_add(&s, line, strlen(line)); sha256_end(&s, sha);
         for (int i = 0; i < 32; i++) sum[i] ^= sha[i];
@@ -35,6 +36,7 @@ int main(int c, char **v)
     for (int i = 1; i < c; i++) {
         if (!strcmp(v[i], "-v")) { verbose = 1; continue; }
         if (!strcmp(v[i], "-n")) { nodates = 1; continue; }      /* for the drawers after it */
+        if (!strcmp(v[i], "-w") && i + 1 < c) { written = v[++i]; continue; }   /* written when installing, so its date changes */
         if (!strcmp(v[i], "-f")) {                               /* save these volumes to the disk, and nothing else */
             while (++i < c) printf("saved %s %d\n", v[i], IDOS->FlushVolume(v[i]) != 0);
             break;

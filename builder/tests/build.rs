@@ -222,7 +222,7 @@ fn translations_are_complete() {
     let plain = |s: &str| s.replace("\\n", "\n").replace("\\\"", "\"");
     let missing: Vec<_> = said.iter().filter(|t| !skip.contains(&t.as_str()) && !t.starts_with('$') && t.contains(' ') || t.starts_with('_')).map(|t| plain(t)).filter(|t| !german.contains_key(t)).collect();
     assert!(missing.is_empty(), "not in builder/texts/de.toml: {missing:#?}");
-    let source = plain(&lines);
+    let source = plain(&lines) + include_str!("../src/pages.rs"); // the usual titles of pages
     let unused: Vec<_> = german.keys().filter(|k| !source.contains(&format!("\"{k}\""))).collect();
     assert!(unused.is_empty(), "nothing says these any more: {unused:#?}");
     for (k, v) in &german { assert_eq!(alpaca::language::formats(k), alpaca::language::formats(v), "{k}") }
@@ -293,4 +293,17 @@ fn finds_missing_files() {
     let (t, n) = look(&all);
     assert!(n == 0 && !t.contains(" for ") && t.contains("nothing.so has no effect") && t.contains("licence"), "{t}");
     make(&d, &format!("{files}{all}")).unwrap();
+}
+
+/// Buttons that can be seen at the same time need different keys.
+#[test]
+fn button_keys_are_different() {
+    let german = alpaca::language::own("de");
+    let key = |s: &str| s.split_once('_').unwrap().1.chars().next().unwrap().to_ascii_lowercase();
+    for group in [vec!["_Back", "_Next", "_Cancel", "C_hoose..."], vec!["_Back", "I _agree", "_Cancel"], vec!["_Back", "_Install", "_Cancel"], vec!["_Back", "C_lose", "_Cancel"], vec!["_Uninstall...", "C_lose"]] {
+        for texts in [group.clone(), group.iter().map(|t| german[*t].as_str()).collect()] {
+            let keys: std::collections::BTreeSet<_> = texts.iter().map(|t| key(t)).collect();
+            assert!(keys.len() == texts.len() && keys.iter().all(char::is_ascii_alphanumeric), "{texts:?}");
+        }
+    }
 }
