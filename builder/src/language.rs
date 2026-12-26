@@ -68,6 +68,8 @@ pub fn texts(s: &Settings, l: &crate::settings::Language, root: &Path) -> Result
     let path = root.join(file);
     let whom = |e: String| format!("{}: {e}", path.display());
     let theirs: BTreeMap<String, String> = toml::from_str(&std::fs::read_to_string(&path).map_err(|e| whom(e.to_string()))?).map_err(|e| whom(e.to_string()))?;
+    // Alpaca's own words can be translated into any language. They are all in the German list.
+    let ours = own("de");
     let mut known: Vec<&str> = Vec::new();
     for c in &s.components { known.extend([c.name.as_str(), &c.description]) }
     for p in &s.pages {
@@ -77,10 +79,10 @@ pub fn texts(s: &Settings, l: &crate::settings::Language, root: &Path) -> Result
     }
     for (k, v) in theirs {
         // A script can show texts too, so an unknown one may be right.
-        if !known.contains(&k.as_str()) && !all.contains_key(&k) && s.scripts.file.is_none() {
+        if !known.contains(&k.as_str()) && !ours.contains_key(&k) && s.scripts.file.is_none() {
             return Err(whom(format!("nothing in the installer says \"{k}\"")));
         }
-        if formats(&k) != formats(&v) && all.contains_key(&k) { return Err(whom(format!("\"{v}\" needs the same % signs as \"{k}\""))) }
+        if formats(&k) != formats(&v) && ours.contains_key(&k) { return Err(whom(format!("\"{v}\" needs the same % signs as \"{k}\""))) }
         all.insert(k, v);
     }
     Ok(all)

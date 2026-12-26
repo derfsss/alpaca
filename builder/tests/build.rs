@@ -31,6 +31,17 @@ fn error(dir: &Path, body: &str, part: &str) {
 }
 
 #[test]
+fn a_package_can_translate_our_words_into_any_language() {
+    let d = folder("ours", &[("p", b"x"), ("s.lua", b"")]);
+    let body = format!("[scripts]\nfile = \"s.lua\"\n[[language]]\ncode = \"pl\"\ntexts = \"pl.toml\"\n{}", one("{ from = \"p\" }"));
+    std::fs::write(d.join("pl.toml"), "\"_Next\" = \"_Dalej\"\n\"%s %s is installed\" = \"Zainstalowano %s %s\"").unwrap();
+    make(&d, &body).unwrap();
+    make(&d, &body.replace("[scripts]\nfile = \"s.lua\"\n", "")).unwrap();
+    std::fs::write(d.join("pl.toml"), "\"%s %s is installed\" = \"Zainstalowano %s %s %s\"").unwrap();
+    error(&d, &body, "% signs");
+}
+
+#[test]
 fn works_inside_the_folder_of_the_package() {
     let d = folder("inside", &[("prog", b"hello")]);
     make(&d, &one("{ from = \"prog\" }")).unwrap();
