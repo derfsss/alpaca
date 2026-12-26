@@ -1,0 +1,111 @@
+"""Crashes and fails the installer at every step, and checks that the Amiga ends up exactly as before or exactly as after.
+  undo.py make <folder> <alpaca.exe> <test runtime> <newer test runtime> <treesum>   two versions of a package, and base.txt
+  undo.py script <folder> <base output> [<output>...]     cases1-*.txt: one failure or crash. With their outputs, cases2-*.txt:
+                                                          a second crash while undoing. Run the scripts one after another
+  undo.py judge <base output> <output>...
+Files go to Test:u on the Amiga, and the program is installed in Test:t."""
+import os, re, shutil, subprocess, sys
+U, CLEAN = 'Test:u/', 'Delete >NIL: Test:t SYS:Alpaca ALL FORCE QUIET'
+V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
+SUM = U + 'treesum Test:t -n SYS:Alpaca'
+SETUP = {   # what is there before, and the command that is interrupted
+    'install':   ([], V1 + ' TO Test:t/App QUIET'),
+    'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET'], V2 + ' QUIET'),
+    'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'remove':    ([V1 + ' TO Test:t/App QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+}
+RECOVER = V1 + ' UNINSTALL nothing QUIET'
+
+def make(d, alpaca, runtime, newer, treesum):
+    shutil.rmtree(d, ignore_errors=True)
+    def put(n, b):
+        p = os.path.join(d, n); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(b)
+    same = {'same': b'same in both\n', 'conf': b'default settings\n', 'docs/a/b/deep': b'deep\n', 'ro/locked': b'version 1\n'}
+    one = {**same, 'prog': b'\x7fELF one' + bytes(90000), 'old/gone': b'only in 1\n', 'docs/guide': b'1\n' * 999}
+    two = {**same, 'prog': b'\x7fELF two' + bytes(99000), 'new/fresh': b'only in 2\n', 'docs/guide': b'2\n' * 999, 'ro/locked': b'version 2\n', 'conf': b'new defaults\n'}
+    for v, files in ((1, one), (2, two)):
+        for n, b in files.items(): put(f'src{v}/{n}', b)
+        put(f'v{v}.toml', f'''[package]
+id = "org.alpaca.undo"
+name = "Undo test"
+version = "1.{v}"
+drawer = "App"
+date = 2026-01-0{v}
+[[component]]
+id = "all"
+name = "All"
+files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/docs" }},
+  {{ from = "src{v}/ro/*", to = "{{drawer}}/ro", protect = "r" }},
+  {{ from = "src{v}/{'old' if v == 1 else 'new'}/*", to = "{{drawer}}/{'old' if v == 1 else 'new'}" }} ]
+'''.encode())
+        subprocess.run([alpaca, 'build', os.path.join(d, f'v{v}.toml'), '-o', os.path.join(d, f'v{v}'), '--runtime', runtime if v == 1 else newer], check=True)
+    noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')
+    subprocess.run([alpaca, 'build', os.path.join(d, 'v2.toml'), '-o', os.path.join(d, 'v2-noflush'), '--runtime', noflush], check=True)
+    put('user', b'the user wrote this\n')
+    shutil.copy(treesum, os.path.join(d, 'treesum'))
+    lines = ['FailAt 100', OFF + ' >NIL:']
+    for k, (before, cmd) in SETUP.items():
+        lines += [f'{U}treesum -t "## {k} base"', CLEAN, *before, SUM, cmd, SUM]
+    lines += [f'{U}treesum -t "## contents"', CLEAN, *SETUP['update'][0], SETUP['update'][1], U + 'treesum -v Test:t SYS:Alpaca', CLEAN]
+    open(os.path.join(d, 'base.txt'), 'w', newline='\n').write('\n'.join(lines) + '\n')
+
+def base(text):
+    r = {}
+    for k in SETUP:
+        part = text.split(f'## {k} base')[1].split('##')[0]
+        t = re.findall(r'^tree .*', part, re.M)
+        r[k] = (t[-4:-2], t[-2:], int(re.findall(r'^steps (\d+)', part, re.M)[-1]))
+    return r
+
+def read(outs): return '\n'.join(open(o, encoding='latin-1').read() for o in outs)
+def bodies(text): return dict(re.findall(r'^## (\w+ (?:fail|crash) .*?)$(.*?)(?=^## |\Z)', text, re.M | re.S))
+
+def cases(b, first=None):
+    """(what is interrupted, ALPACA_TEST for it, ALPACA_TEST for the next start)"""
+    for k in SETUP:
+        for n in range(1, b[k][2] + 1):
+            for how in ('fail', 'crash'):
+                if first is None:
+                    yield k, f'{how} {n}', ''
+                    continue
+                # How many steps undoing took: counted on from n after a failure, from 1 in a new start.
+                last = int(re.findall(r'^steps (\d+)', first[f'{k} {how} {n}'].split('TEST:')[1], re.M)[0])
+                low = n + 1 if how == 'fail' else 1
+                if last < low: continue
+                for m in sorted({last, max(low, last - 1), low + n * 7 % (last - low + 1)}):
+                    yield (k, f'fail {n} crash {m}', '') if how == 'fail' else (k, f'crash {n}', f'crash {m}')
+
+def title(c): return ' '.join(c).strip()
+
+def script(d, base_out, *outs):
+    b = base(read([base_out])); cs = list(cases(b, bodies(read(outs)) if outs else None)); per = 150
+    if outs and not re.search(r'^## update crash (?:(?!^## ).)*shared runtime written', read(outs), re.M | re.S):
+        sys.exit('the update did not replace the older shared copy')
+    for f in range(0, len(cs), per):
+        lines = ['FailAt 100']
+        for c in cs[f:f + per]:
+            k, one, two = c
+            lines += [f'{U}treesum -t "## {title(c)}"', OFF + ' >NIL:', CLEAN, *SETUP[k][0], SUM, f'SetEnv ALPACA_TEST "{one}"', SETUP[k][1]]
+            if two: lines += [f'SetEnv ALPACA_TEST "{two}"', RECOVER]
+            lines += [OFF + ' >NIL:', SUM, RECOVER, SUM]
+        name = f'cases{2 if outs else 1}-{f // per}.txt'
+        open(os.path.join(d, name), 'w', newline='\n').write('\n'.join(lines + [CLEAN]) + '\n')
+        print(name, len(cs[f:f + per]))
+
+def judge(base_out, *outs):
+    b = base(read([base_out])); bad = back = forward = 0
+    for name, body in bodies(read(outs)).items():
+        t = re.findall(r'^tree .*', body, re.M)
+        words = name.split()
+        want = [f'TEST: {h} at step {n}' for h, n in zip(words[1::2], words[2::2])]
+        before, at_once, after = t[-6:-4], t[-4:-2], t[-2:]
+        good = len(t) >= 6 and all(w in body for w in want)
+        # After a failure without a crash, everything must be right already, without another start.
+        if good and after == before and ('crash' in name or at_once == before): back += 1
+        elif good and after == b[words[0]][1]: forward += 1
+        else: bad += 1; bad < 6 and print('BAD', name, body[:1500])
+    print(f'{back} put back, {forward} finished, {bad} wrong')
+    sys.exit(bad > 0)
+
+a = sys.argv[2:]
+{'make': lambda: make(*map(os.path.abspath, a)), 'script': lambda: script(*a), 'judge': lambda: judge(*a)}[sys.argv[1]]()

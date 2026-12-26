@@ -1,0 +1,21 @@
+/* What Alpaca installed: one file for each package in SYS:Alpaca/records. */
+#ifndef ALPACA_RECORD_H
+#define ALPACA_RECORD_H
+#include "util.h"
+typedef struct { const char *name; uint8_t sha[32]; } Had;
+typedef struct {
+    char *text;
+    const char *name, *version, *drawer;
+    Had *files;                  /* names inside the drawer */
+    const char **drawers;        /* full paths of the drawers Alpaca made, outer ones first */
+    uint32_t nfiles, ndrawers;
+} Record;
+void record_path(const char *id, char *out, int size);
+int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged */
+const Had *record_find(const Record *r, const char *name);
+void record_free(Record *r);
+void record_start(Text *t, const char *name, const char *version, const char *drawer);
+void record_list(void);
+int record_count(void);
+int version_compare(const char *a, const char *b);             /* major.minor, as numbers */
+#endif

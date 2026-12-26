@@ -3,10 +3,11 @@
 Alpaca makes installers for AmigaOS 4. You describe your program in a text file, and Alpaca turns it into one compressed
 program that installs it. The user needs nothing else.
 
-> **Status:** early development, stage 1 of 6. Installers unpack a program into a drawer from the Shell, with the right
-> protection bits, dates and comments. There are no windows, no undo and no uninstall yet. Don't use it for a release.
+> **Status:** early development, stage 2 of 6. Installers work from the Shell: they install, update, undo and uninstall.
+> There are no windows yet, and it hasn't been tried on a real Amiga. Don't use it for a release.
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
+How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## Using it
 
@@ -38,11 +39,18 @@ read, written and deleted.
 
 On AmigaOS 4.1 Final Edition Update 3 or newer:
 
-    MyGame-1.1-Install TO Work:MyGame
-    MyGame-1.1-Install LIST
-    MyGame-1.1-Install CHECK
+    MyGame-1.1-Install TO Work:MyGame          install
+    MyGame-1.2-Install                         update it where it is; add OLDER to go back to an older version
+    MyGame-1.2-Install DRYRUN                  show what would change
+    MyGame-1.2-Install LIST                    show the files
+    MyGame-1.2-Install CHECK                   check the installer itself
+    SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame
 
-It never replaces a file that is already there.
+- If anything goes wrong, or you press Ctrl-C, everything is put back as it was. After a crash or a power cut, the next
+  start of any Alpaca installer does that.
+- A file that was there before and isn't part of an earlier version is never replaced: the installer stops.
+- A file you changed is kept, both when updating and when uninstalling.
 
 ## Building
 
@@ -55,7 +63,7 @@ Needs Docker and Rust. In PowerShell:
 The first command builds the Amiga side, which the second puts inside `target\release\alpaca.exe`.
 
 `tests/` holds the tests that run on an Amiga: `sample.py` makes an awkward package and damaged copies of it, and
-`sample.txt` installs them. `big.py` and `big.txt` do the same for an installer over 2 GB.
+`sample.txt` installs them. `undo.py` makes an installer fail and crash at every step. `big.py` and `big.txt` do the same for an installer over 2 GB.
 
 ## Licence
 

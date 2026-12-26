@@ -1,0 +1,38 @@
+# Undoing changes
+
+Alpaca either makes all of a package's changes or none, also after a crash or a power cut.
+
+## In what order
+
+1. **Look.** The installer is checked, the files that are there are compared, and the plan is made. Nothing is changed.
+2. **Plan.** The complete plan is written to `SYS:Alpaca/journals/<number>.undo` and saved to the disk with `FlushVolume`.
+3. **Change.** New drawers are made. Files to be replaced or removed are renamed to `alpaca-old-<number>` in their own
+   drawer. New files are written, read back and compared. The record is written.
+4. **Save.** Every volume that was changed is flushed.
+5. **Decide.** The plan is renamed to `<number>.done`. This is the moment that counts.
+6. **Finish.** The old files are deleted, and then the plan.
+
+If something fails before step 5, the plan is undone backwards. If the computer stops, the next start of any Alpaca
+installer, or of `SYS:Alpaca/Alpaca`, looks for plans first: it undoes an `.undo` plan and finishes a `.done` plan. Both can
+be interrupted and started again. A plan whose checksum is wrong was never finished, so nothing had been changed yet, and it
+is deleted. A plan that can't be read for another reason is kept, and Alpaca stops.
+
+If a disk in the plan is missing, Alpaca stops and asks for it. `FORGET` gives up that plan.
+
+## Files
+
+A plan begins with `ALPACA-JOURNAL 1`, a record with `ALPACA-RECORD 1`. Both end with a line `end` and the SHA-256 of
+everything before it. Each line of a plan is a change: its kind, the protection bits, the path, a tab, and the new name of
+the old file.
+
+| Kind | Change | To undo it |
+|---|---|---|
+| `d` | Make a drawer | Delete it, if it is empty |
+| `n` | Make a file | Delete it |
+| `o` | Rename a file, and perhaps write a new one in its place | Delete the new one, rename the old one back, restore its bits |
+| `r` | At the end, delete a drawer Alpaca made, if it is empty | Nothing |
+
+A record, `SYS:Alpaca/records/<package id>`, has the name, version and drawer, the drawers that Alpaca made, and the SHA-256
+of every file.
+
+`SYS:Alpaca/busy` is held open while Alpaca works, so that only one installation runs at a time.

@@ -56,6 +56,10 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if p.id.is_empty() || !p.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b)) {
         return Err(format!("package.id \"{}\": use only a-z, 0-9, dots and hyphens, for example org.example.mygame", p.id));
     }
+    // The id is also the name of the record on the Amiga, next to the names Alpaca gives to old files.
+    if p.id.len() > 100 || p.id.starts_with("alpaca-old-") {
+        return Err(format!("package.id \"{}\": it can't be longer than 100 characters or start with alpaca-old-", p.id));
+    }
     if !is_version(&p.version) {
         return Err(format!("package.version \"{}\": AmigaOS versions are major.minor and start at 1.1", p.version));
     }

@@ -18,7 +18,7 @@ fn folder(name: &str, list: &[(&str, &[u8])]) -> PathBuf {
 
 fn make(dir: &Path, body: &str) -> Result<Vec<u8>, String> {
     std::fs::write(dir.join("alpaca.toml"), format!("{HEAD}{body}")).unwrap();
-    alpaca::build(&dir.join("alpaca.toml")).map(|r| r.1)
+    alpaca::build(&dir.join("alpaca.toml"), alpaca::RUNTIME).map(|r| r.1)
 }
 
 fn one(files: &str) -> String {
@@ -107,6 +107,10 @@ fn mistakes_are_reported() {
     error(&d, &one("{ from = \"b/*\", to = \"LIBS:\" }"), "inside {drawer}");
     error(&d, &one("{ from = \"b/*\", to = \"{drawer}/a:b\" }"), "valid file or drawer name");
     error(&d, &one("{ from = \"b/*\", protect = \"rwx\" }"), "hsparwed");
+    for id in ["alpaca-old-1".into(), "a".repeat(101)] {
+        let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("org.test.a", &id);
+        assert!(settings::parse(&t).unwrap_err().contains("longer than 100"), "{id}");
+    }
     for v in ["1", "0.1", "1.0", "1.01", "1.1.1", "v1.1"] {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("\"1.1\"", &format!("\"{v}\""));
         assert!(settings::parse(&t).unwrap_err().contains("major.minor"), "{v}");

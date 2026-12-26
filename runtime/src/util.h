@@ -1,0 +1,48 @@
+#ifndef ALPACA_UTIL_H
+#define ALPACA_UTIL_H
+#include <stddef.h>
+#include <stdint.h>
+#include <dos/dos.h>
+
+#define PATHLEN 2048
+#define HOME "SYS:Alpaca"
+#define RECORDS HOME "/records"
+#define JOURNALS HOME "/journals"
+#define SHARED HOME "/Alpaca"
+
+/* An error text with the path and AmigaOS's own reason. Valid until the next call. */
+const char *fail(const char *what, const char *path);
+extern const char NO_MEMORY[], STOPPED[];
+
+enum { NOTHING, IS_FILE, IS_DRAWER };
+int look(const char *path, uint32_t *protection);          /* one of the above */
+int delete_it(const char *path);                           /* also if it is protected; 1 if it is gone */
+int same_name(const char *a, const char *b);               /* as AmigaOS compares names */
+int hash_file(const char *path, uint8_t out[32]);          /* 1 if it could be read */
+int full_path(const char *path, char *out, int size);      /* works if the end of the path doesn't exist yet */
+int stopped(void);                                         /* Ctrl-C */
+
+/* Text that grows. After a failed allocation bad is set and adding does nothing. */
+typedef struct { char *s; size_t len, room; int bad; } Text;
+void text_add(Text *t, const char *format, ...) __attribute__((format(printf, 2, 3)));
+void text_free(Text *t);
+
+/* Small files that end with their own checksum, so an unfinished one is recognised. */
+const char *sealed_write(const char *path, Text *t);
+/* The lines after the first. NULL if there is a problem; then *unfinished is 1 only if the whole file was read and its
+   checksum is wrong or missing, so not when memory or the disk is the problem. */
+char *sealed_read(const char *path, const char *first_line, int *unfinished);
+int flush_volume(const char *name);                        /* what was written so far is on the disk */
+void hex(const uint8_t sha[32], char out[65]);
+int unhex(const char *s, uint8_t sha[32]);
+
+/* The places where tests make the program fail, crash or wait. 1 means: fail here. */
+#ifdef ALPACA_TEST
+int step(const char *where);
+extern int test_steps;
+#else
+#define step(where) 0
+#endif
+int lock_home(void);                                       /* one Alpaca at a time */
+void unlock_home(void);
+#endif
