@@ -50,6 +50,11 @@ Everything else is optional:
 Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text. A file can also go to a
 system place, with for example `to = "LIBS:"`. It replaces only an older version, and stays when the program is uninstalled.
 
+Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
+every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
+and `texts` files are UTF-8. The user sees them in the character set of their Amiga, so Russian, for example, needs an
+Amiga set up for Russian.
+
     alpaca check
 
 tells you which files are still missing: shared objects that your programs need, and libraries, classes and devices whose
