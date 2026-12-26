@@ -80,7 +80,7 @@ end
 
 - Look at what is in the file, as here, not only at `alpaca.installed()`. After uninstalling, old settings can still be there
   while nothing is installed. The user may also skip a version.
-- The old file stays beside the new one, for example as `game.cfg.1.1`, until the next update.
+- The old file stays beside the new one, for example as `game.cfg.1.1`, until another version is installed.
 - It is part of the plan: a dry run shows it, and if anything goes wrong the old file is back.
 - It is for text files. For others, let your program convert them when it starts, or use `[[run]]`, which can't be undone.
 

@@ -58,6 +58,14 @@ static int read_at(BPTR fh, uint64_t pos, void *buf, uint32_t n)
     return IDOS->ChangeFilePosition(fh, (int64)pos, OFFSET_BEGINNING) && IDOS->Read(fh, buf, (int32)n) == (int32)n;
 }
 
+static int safe_name(const char *s);
+/* The user's own files are in the drawer or in ENVARC:, but not those of AmigaOS. */
+static int safe_settings(const char *s)
+{
+    if (!safe_name(s) || !strchr(s, ':')) return safe_name(s);
+    return !strncmp(s, "ENVARC:", 7) && !(strlen(s) >= 10 && !strncasecmp(s + 7, "Sys", 3) && (!s[10] || s[10] == '/'));
+}
+
 /* Names inside the chosen drawer, without a leading or double slash, or in one of a few system places. */
 static int safe_name(const char *s)
 {
@@ -179,7 +187,7 @@ const char *package_open(Package *p, const char *path)
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
         a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = str(&in);
-        if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_SETTINGS) && !safe_name(a->a)) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
+        if (in.bad || a->kind < 1 || a->kind > DO_LAST || (a->kind == DO_FILE && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 54) return DAMAGED;

@@ -12,7 +12,7 @@ CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpa
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
 SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
 N = 5   # drawers in SUM
-OWN = ['MakeDir Test:t/App/own', 'MakeDir Test:t/App/own/deep', *(f'Copy {U}user Test:t/App/own/{n} CLONE QUIET' for n in ('conv', 'deep/two')), 'Protect Test:t/App/own/conv r']   # what the program made
+OWN = ['MakeDir Test:t/App/own', 'MakeDir Test:t/App/own/deep', *(f'Copy {U}user Test:t/App/own/{n} CLONE QUIET' for n in ('conv', 'deep/two')), 'Protect Test:t/App/own/conv r', f'Copy {U}user ENVARC:alpacatest/mine CLONE QUIET']   # what the program made
 SCRIPT = '[scripts]\nfile = "two.lua"\n'
 LUA = b'function plan()\n  local old = alpaca.read(alpaca.drawer() .. "/own/conv")\n  if old and not old:find("^FORMAT") then alpaca.convert("own/conv", "FORMAT=2\\n{drawer} " .. old) end\nend\n'
 SETUP = {   # what is there before, and the command that is interrupted
@@ -71,6 +71,8 @@ file = "{{drawer}}/settings"
 text = "version {v}\\n"
 [[settings]]
 path = "{{drawer}}/own"
+[[settings]]
+path = "ENVARC:alpacatest/mine"
 [[icon]]
 for = "{{drawer}}"
 picture = "icon{v}.png"

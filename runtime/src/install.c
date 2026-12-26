@@ -236,6 +236,25 @@ static int is_converted(const Package *p, const char *name)
     return 0;
 }
 
+/* Has the script converted this file? Then its record has no real sum, see plan_convert(). */
+static int was_converted(const Had *f)
+{
+    for (int i = 0; i < 32; i++) if (f->sha[i]) return 0;
+    return f->written;
+}
+/* Is this what a converted file was before, such as game.cfg.1.1? */
+static int is_before(const Record *r, const char *name)
+{
+    char part[PATHLEN];
+    for (uint32_t i = 0; i < r->nfiles; i++) {
+        size_t n = strlen(r->files[i].name);
+        if (!was_converted(&r->files[i]) || strlen(name) <= n || name[n] != '.') continue;
+        strlcpy(part, name, n + 1);
+        if (same_name(part, r->files[i].name)) return 1;
+    }
+    return 0;
+}
+
 /* The user's settings in a new form. The old file stays beside it until the next update, in case something got lost. */
 static const char *plan_convert(Job *o, const Action *a)
 {
@@ -620,6 +639,12 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         uint32_t v = 0;                                          /* or Alpaca writes it itself? */
         while (v < p->nactions && !(written_name(&p->actions[v]) && wanted(o, &p->actions[v]) && same_name(written_name(&p->actions[v]), o->old.files[i].name))) v++;
         if (k < p->nfiles || v < p->nactions || !place(path, o->drawer, o->old.files[i].name) || look(path, NULL) != IS_FILE) continue;
+        /* Installing the same version again isn't an update yet, so what was before the conversion stays. */
+        if (was_converted(&o->old.files[i]) || (!strcmp(o->old.version, p->version) && is_before(&o->old, o->old.files[i].name))) {
+            hex(o->old.files[i].sha, h);
+            text_add(&o->record, "written %s %s\n", h, o->old.files[i].name);
+            continue;
+        }
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
@@ -729,6 +754,15 @@ static const char *plan_settings(Job *o, int how, const char *path, const char *
     return err;
 }
 
+/* Does this name lead to another place? path is where it should be, and exists. */
+static int leads_away(const char *drawer, const char *name, const char *path)
+{
+    char here[PATHLEN], real[PATHLEN];
+    const char *rest = strchr(name, ':');
+    if (!full_path(rest ? "ENVARC:" : drawer, here, sizeof here) || !IDOS->AddPart(here, rest ? rest + 1 : name, sizeof here) || !full_path(path, real, sizeof real)) return 1;
+    return !same_name(here, real);
+}
+
 /* A new drawer that none of what is removed is around. */
 static const char *check_copy(Job *o, const char *to)
 {
@@ -778,6 +812,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
         for (uint32_t k = 0; k < r->nsettings && !twice; k++) twice = k != i && covers(r->settings[k], r->settings[i]) && (k < i || !covers(r->settings[i], r->settings[k]));
         if (twice) continue;
         if (!place(path, r->drawer, r->settings[i])) return LONG_NAME;
+        if (look(path, NULL) && leads_away(r->drawer, r->settings[i], path)) { tell("This is a link, so it stays: %s/%s", r->drawer, r->settings[i]); continue; }
         char *root = strdup(path);
         int drawer = look(path, NULL) == IS_DRAWER;
         if (!root) return NO_MEMORY;

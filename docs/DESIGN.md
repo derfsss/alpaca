@@ -234,8 +234,15 @@ Each installation leaves a record: its files with their checksums, assigns, star
   read such a record: delete `SYS:Alpaca` on test machines that have one.
 - Workbench keeps a drawer in use while its window is open. If the program's drawer is empty at the end, Alpaca asks
   Workbench to close the window, and then removes the drawer.
-- After uninstalling the last program with its icon, an empty `SYS:Alpaca` stays. Probably Workbench keeps the drawer of a
-  program it started in use until that program ends. The next installation uses it again.
+- A program that runs keeps its drawer in use, so Alpaca can't delete an empty `SYS:Alpaca` that it runs from. The command
+  that the "Uninstall" icon starts does it afterwards. In the Shell it stays until the next use.
+- **The user's own files** (decided by the user, 26 December 2026) are the settings that Alpaca wrote and what `[[settings]]`
+  names. Uninstalling keeps them, copies them to a new drawer and then removes them, or removes them, and asks which. Keeping
+  is the default. The record has their names (`settings`), also those that only an older version had. A copy is in the plan
+  like everything else: the originals are renamed, copied, and compared, and are only deleted after the decision. Links are never
+  followed. A variable that was there before the installation isn't ours, so it stays, unless `[[settings]]` names it.
+- **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
+  it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 
 ## Licences
 

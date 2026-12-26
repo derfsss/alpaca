@@ -49,7 +49,7 @@ static int start_uninstall(struct WBArg *of)
     char *t = read_text(path, &problem), *id = t && !strncmp(t, first, sizeof first - 1) ? t + sizeof first - 1 : NULL;
     if (id) id[strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789.-")] = 0;
     if (id && *id && strlen(id) <= 100) {
-        snprintf(line, sizeof line, SHARED " UNINSTALL %s WINDOW", id);
+        snprintf(line, sizeof line, SHARED " UNINSTALL %s WINDOW\nDelete >NIL: SYS:Alpaca", id);
         BPTR in = IDOS->Open("NIL:", MODE_OLDFILE), out = IDOS->Open("NIL:", MODE_NEWFILE);
         ok = IDOS->SystemTags(line, SYS_Input, in, SYS_Output, out, SYS_Asynch, TRUE, NP_CurrentDir, IDOS->Lock("SYS:", SHARED_LOCK), TAG_DONE) != -1;
     }
