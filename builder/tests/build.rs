@@ -311,16 +311,17 @@ fn compares_a_test_run() {
         alpaca::check(&d.join("alpaca.toml"), Some(&d.join("seen")))
     };
     let all = run(&[
-        "write\tok\tCONSOLE:\t", "library\tok\tdos.library\t", "library\tok\town.library\t", "library\tok\tFancy.library\t", "library\tno\tlost.library\t",
-        "library\tno\tPROGDIR:early.library\t", "library\tok\tearly.library\t",
-        "lock\tok\t\tWork:Test", "file\tok\tPROGDIR:data/a\tWork:Test/data/a", "lock\tok\tdata\tWork:Test/data", "file\tok\tPROGDIR:Forgotten\tWork:Test/Forgotten",
-        "lock\tno\tPROGDIR:made\t", "write\tok\tPROGDIR:made\tWork:Test/made", "file\tok\tPROGDIR:made\tWork:Test/made",
-        "file\tok\tS:Startup-Sequence\tAmigaOS:S/Startup-Sequence", "file\tok\tDH1:my/notes\tHome:my/notes", "file\tok\tRAM:x\tRAM Disk:x",
-        "lock\tno\tENVARC:ELF.debug\t", "file\tno\tELF.debug\t", "lock\tno\tPROGDIR:catalogs/german/p.catalog\t", "file\tno\tPROGDIR:theme\t", "lock\tno\tPROGDIR:p.info\t",
+        "write\tok\tCONSOLE:\t\t", "library\tok\tdos.library\t\t", "library\tok\town.library\t\t", "library\tok\tFancy.library\t\t", "library\tno\tlost.library\t\t",
+        "library\tno\tPROGDIR:early.library\t\t", "library\tok\tearly.library\t\t",
+        "lock\tok\t\tWork:Test\t", "file\tok\tPROGDIR:data/a\tWork:Test/data/a\t", "lock\tok\tdata\tWork:Test/data\t", "file\tok\tPROGDIR:Forgotten\tWork:Test/Forgotten\t",
+        "lock\tno\tPROGDIR:made\t\t", "write\tok\tPROGDIR:made\tWork:Test/made\t", "file\tok\tPROGDIR:made\tWork:Test/made\t",
+        "file\tok\tS:Startup-Sequence\tAmigaOS:S/Startup-Sequence\t", "file\tok\tDH1:my/notes\tHome:my/notes\t", "file\tok\tRAM:x\tRAM Disk:x\t",
+        "lock\tno\tENVARC:ELF.debug\t\t", "file\tno\tELF.debug\t\t", "lock\tno\tPROGDIR:catalogs/german/p.catalog\t\t", "file\tno\tPROGDIR:theme\t\t", "lock\tno\tPROGDIR:p.info\t\t",
+        "library\tok\tOther.library\t\tMCPd Client", "file\tok\tRAM:a\tWork:Test/Forgotten\tC:Type", "library\tok\tlost.library\t\tC:Type",
     ], "end\n").unwrap();
     use alpaca::check::Finding::{Opened, Sought};
     let names = |sought: bool| all.iter().filter_map(|f| match f { Opened(n) if !sought => Some(n.as_str()), Sought(n) if sought => Some(n.as_str()), _ => None }).collect::<Vec<_>>();
-    assert_eq!(names(false), ["early.library", "Fancy.library", "Home:my/notes", "Work:Test/Forgotten"]);
+    assert_eq!(names(false), ["early.library", "Fancy.library", "Home:my/notes", "lost.library   by C:Type, which your program didn't start itself", "Other.library   by MCPd Client, which your program didn't start itself", "Work:Test/Forgotten"]);
     assert_eq!(names(true), ["lost.library", "PROGDIR:theme"]);
     assert!(run(&[""], "").unwrap_err().contains("complete"));
     std::fs::write(d.join("seen"), "ALPACA-TRACE 1\nstarted\tC:List\nsystem\tAmigaOS:\nlost\t0\nend\n").unwrap();

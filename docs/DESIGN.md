@@ -268,7 +268,8 @@ only show in `alpaca check`, because a program may name a library that it can do
 **The test run.** `AlpacaTrace` is a separate Amiga program, never part of an installer. It replaces the functions that open
 things (Open, FOpen, Lock, LoadSeg, OpenLibrary, OpenDevice, OpenClass, DLOpen) while one command runs, and writes down
 what processes ask for that weren't there before. So it sees programs that the command starts, but also anything else
-that starts meanwhile. The builder compares its file with the package. Proved with a program whose opens we know
+that starts meanwhile. Those lines carry the program's name, and `alpaca check` shows it, because a program that Workbench
+started for yours looks the same. The builder compares its file with the package. Proved with a program whose opens we know
 (`runtime/tests/opens.c`), also when that program is stopped or crashes. After a crash in
 the middle of an open, the file is complete, but AlpacaTrace stays in memory until a restart. It doesn't see:
 

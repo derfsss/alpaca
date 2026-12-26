@@ -16,8 +16,9 @@ pub enum Finding {
     Sought(String),
 }
 
-/// The output of AlpacaTrace: what was opened, whether that worked, the name the program gave, and the full name.
-pub struct Trace { started: String, system: String, lost: u32, lines: Vec<(String, bool, String, String)> }
+/// The output of AlpacaTrace: what was opened, whether that worked, the name the program gave, the full name, and which
+/// other program did it. That is empty for the traced one and what it started, and those come first.
+pub struct Trace { started: String, system: String, lost: u32, lines: Vec<(String, bool, String, String, String)> }
 
 pub fn read_trace(b: &[u8]) -> Result<Trace, String> {
     let text: String = b.iter().map(|c| *c as char).collect();
@@ -26,7 +27,9 @@ pub fn read_trace(b: &[u8]) -> Result<Trace, String> {
     if !text.ends_with("\nend\n") { return Err("this file isn't complete".into()) }
     let mut head = |name: &str| lines.next().and_then(|l| l.strip_prefix(name)?.strip_prefix('\t')).map(str::to_string).ok_or(format!("its line \"{name}\" is missing"));
     let (started, system, lost) = (head("started")?, head("system")?, head("lost")?.parse().unwrap_or(1));
-    let lines = lines.filter_map(|l| { let mut p = l.split('\t').map(str::to_string); Some((p.next()?, p.next()? == "ok", p.next()?, p.next()?)) }).collect();
+    let lines = lines.filter_map(|l| { let mut p = l.split('\t').map(str::to_string); Some((p.next()?, p.next()? == "ok", p.next()?, p.next()?, p.next()?)) }).collect::<Vec<_>>();
+    let mut lines = lines;
+    lines.sort_by_key(|l| !l.4.is_empty());
     Ok(Trace { started, system, lost, lines })
 }
 
@@ -47,32 +50,33 @@ fn compare(t: &Trace, s: &Settings, files: &[Entry], have: &BTreeSet<String>) ->
     let mut made = BTreeSet::new(); // by the program itself
     let mut found = BTreeSet::new();
     let mut variables = BTreeSet::new();
-    for (what, ok, name, full) in &t.lines {
+    for (what, ok, name, full, _) in t.lines.iter().filter(|l| l.4.is_empty()) {
         let name = name.to_lowercase();
         if what == "write" { made.insert(name.clone()); if !full.is_empty() { made.insert(full.to_lowercase()); } }
         else if *ok { found.insert(last(&name).to_string()); }
         if name.starts_with("env:") || name.starts_with("envarc:") { variables.insert(last(&name).to_string()); }
     }
     let (mut opened, mut sought) = (BTreeMap::new(), BTreeMap::new());
-    for (what, ok, name, full) in &t.lines {
+    for (what, ok, name, full, who) in &t.lines {
+        let by = if who.is_empty() { String::new() } else { format!("   by {who}, which your program didn't start itself") };
         let (small, whole) = (name.to_lowercase(), full.to_lowercase());
         let base = last(&small);
         if what == "write" || base.is_empty() || base.ends_with(".info") || made.contains(&small) || made.contains(&whole) { continue }
         let module = is_module(base) || ["library", "device", "class", "object"].contains(&what.as_str());
         if *ok && module {
-            if !have.contains(base) { opened.entry(base.to_string()).or_insert(last(name).to_string()); }
+            if !have.contains(base) { opened.entry(base.to_string()).or_insert(last(name).to_string() + &by); }
         } else if *ok {
             let known = |rest: &str| rest.is_empty() || ours.contains(rest) || ours.range(format!("{rest}/")..).next().is_some_and(|n| n.starts_with(&format!("{rest}/")));
             let fine = match whole.strip_prefix(&drawer) {
                 Some(rest) => known(rest),
                 None => drawer.starts_with(&whole) || whole.starts_with(&system) || !whole.contains(':') || ["ram disk:", "ram:", "env:", "nil:", "con:", "console:"].iter().any(|v| whole.starts_with(v)),
             };
-            if !fine { opened.entry(whole).or_insert(full.clone()); }
+            if !fine { opened.entry(whole).or_insert(full.clone() + &by); }
         } else {
             // What failed in one place and then worked in another isn't missing. Nor are variables and translations.
             let noise = found.contains(base) || variables.contains(base) || base.ends_with(".catalog") || small.contains("catalogs");
             let there = small.strip_prefix("progdir:").is_some_and(|r| ours.contains(r)) || (module && have.contains(base) && !SYSTEM.lines().any(|l| l == base));
-            if !noise && !there { sought.entry(if module { base.to_string() } else { small.clone() }).or_insert(if module { last(name).to_string() } else { name.clone() }); }
+            if !noise && !there { sought.entry(if module { base.to_string() } else { small.clone() }).or_insert(if module { last(name) } else { name.as_str() }.to_string() + &by); }
         }
     }
     let ignored = |n: &str| s.ignore.iter().any(|i| i.name.to_lowercase() == last(n) || i.name.to_lowercase() == n);

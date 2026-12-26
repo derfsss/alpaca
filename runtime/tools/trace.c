@@ -21,8 +21,19 @@ enum { ROOM = 4 << 20, TASKS = 1000, NESTED = 64, NAME = 600 };
 static char *log_;                                               /* lines, filled from the front */
 static uint32 used, lost, inside;                                /* inside: how many calls are in our functions now */
 static volatile int on;
-static struct Task *before[TASKS], *noting[NESTED];              /* those that ran already; those that are in note() now */
-static int nbefore;
+static struct Task *noting[NESTED];                              /* those that are in note() now */
+static uint32 before[TASKS], ours[TASKS], myself;                /* process IDs, as addresses are used again: those that ran already, and the command with all it starts */
+static int nbefore, nours;
+
+static int is_in(const uint32 *list, int n, uint32 pid) { while (n > 0 && list[n - 1] != pid) n--; return n > 0; }
+/* Has the command started this process, directly or not? Call it in Forbid(). */
+static int is_ours(const struct Process *p)
+{
+    if (is_in(ours, nours, p->pr_ProcessID)) return 1;
+    if ((p->pr_ParentID != myself && !is_in(ours, nours, p->pr_ParentID)) || nours == TASKS) return 0;
+    ours[nours++] = p->pr_ProcessID;
+    return 1;
+}
 
 /* The start of an entry in note(): 0 if this task isn't ours, or this call comes from note() itself. */
 static int begin(void)
@@ -31,7 +42,7 @@ static int begin(void)
     int ok = on, slot = -1;
     if (me->tc_Node.ln_Type != NT_PROCESS) return 0;
     IExec->Forbid();
-    for (int i = 0; i < nbefore && ok; i++) if (before[i] == me) ok = 0;
+    if (ok && is_in(before, nbefore, ((struct Process *)me)->pr_ProcessID)) ok = 0;
     for (int i = 0; i < NESTED && ok; i++) { if (noting[i] == me) ok = 0; if (!noting[i] && slot < 0) slot = i; }
     if (ok && slot < 0) { lost++; ok = 0; }
     if (ok) noting[slot] = me;
@@ -50,11 +61,18 @@ static uint32 put(uint32 at, const char *s)                      /* only visible
     for (; *s; s++) log_[at++] = (unsigned char)*s < 32 ? '?' : *s;
     return at;
 }
-/* One line: what, "ok" or "no", name as the program gave it, full name if it is known. */
+/* One line: what, "ok" or "no", name as the program gave it, full name if it is known, and who did it if the command
+   has not started them: perhaps something else that began meanwhile, perhaps a program that Workbench started for it. */
 static void note(const char *what, int ok, const char *name, const char *full)
 {
     if (!name) name = "";
-    size_t n = strlen(what) + strlen(name) + strlen(full) + 8;
+    char who[100] = "";
+    struct Process *me = (struct Process *)IExec->FindTask(NULL);
+    IExec->Forbid();
+    int foreign = !is_ours(me);
+    IExec->Permit();
+    if (foreign && (!me->pr_CLI || !IDOS->GetCliProgramName(who, sizeof who) || !*who)) strlcpy(who, me->pr_Task.tc_Node.ln_Name ? me->pr_Task.tc_Node.ln_Name : "?", sizeof who);
+    size_t n = strlen(what) + strlen(name) + strlen(full) + strlen(who) + 9;
     IExec->Forbid();
     if (used + n > ROOM) lost++;
     else {
@@ -62,7 +80,8 @@ static void note(const char *what, int ok, const char *name, const char *full)
         log_[at++] = '\t';
         at = put(at, ok ? "ok" : "no"); log_[at++] = '\t';
         at = put(at, name); log_[at++] = '\t';
-        at = put(at, full); log_[at++] = '\n';
+        at = put(at, full); log_[at++] = '\t';
+        at = put(at, who); log_[at++] = '\n';
         used = at;
     }
     IExec->Permit();
@@ -207,7 +226,7 @@ static int replace(void)
 static int32 remember(struct Hook *h, APTR data, struct Process *p)
 {
     (void)h; (void)data;
-    if (nbefore < TASKS) before[nbefore] = &p->pr_Task;
+    if (nbefore < TASKS) before[nbefore] = p->pr_ProcessID;
     nbefore++;
     return 0;
 }
@@ -258,6 +277,7 @@ int main(void)
     }
     if ((l = IDOS->Lock("SYS:", SHARED_LOCK))) { IDOS->NameFromLock(l, home, sizeof home); IDOS->UnLock(l); }
     struct Hook h = {.h_Entry = (HOOKFUNC)remember};
+    myself = IDOS->GetPID(NULL, GPID_PROCESS);
     log_ = IExec->AllocVecTags(ROOM, AVT_Type, MEMF_SHARED, TAG_DONE);
     BPTR in = IDOS->Open("NIL:", MODE_OLDFILE);
     IExec->Forbid();
