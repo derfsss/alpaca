@@ -95,3 +95,10 @@ scripts. `cut.py` cuts the power of a QEMU machine. `undo.py` makes an installer
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Other people's code is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Gifts
+
+Alpaca is free. If you would like to send a gift, please use
+[paypal.me/derfsss](https://paypal.me/derfsss).
+
+Thank you.
