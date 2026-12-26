@@ -7,6 +7,7 @@
 #include "language.h"
 #include "script.h"
 #include "record.h"
+#include "report.h"
 #include "window.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -134,6 +135,10 @@ static const char *work(Package *p, LONG *a)
     }
     if (!err && a[DRYRUN]) { job_show(&job); say("Nothing was changed."); }
     else if (!err && !(err = job_run(&job))) say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
+    else if (job.p && job.started && err != STOPPED) {
+        const char *where = report_write(p, &job, err);
+        if (where) tell("A report for the author is in %s", where);
+    }
     job_free(&job);
     script_close();
     form_end();

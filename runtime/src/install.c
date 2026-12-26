@@ -355,6 +355,7 @@ static const char *carry_out(Job *o)
             if (!o->todo[i]) continue;
             if (!place(path, o->drawer, p->files[i].name)) { err = LONG_NAME; break; }
             progress(p->files[i].name, written, to_write);
+            log_line(path);
             err = write_file(&s, &p->files[i], at, path);
         }
         stream_close(&s);
@@ -371,6 +372,7 @@ static const char *carry_out(Job *o)
 const char *job_run(Job *o)
 {
     static char why[PATHLEN + 400], points[16][256];
+    o->started = 1;
     const char *err = journal_begin(&o->j);
     if (!err) err = carry_out(o);
     /* An assign keeps its drawer in use, so it has to go before the drawer can be deleted. */

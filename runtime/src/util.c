@@ -12,6 +12,21 @@
 const char NO_MEMORY[] = "There is not enough free memory.";
 const char STOPPED[] = "Stopped.";
 
+static char log_lines[8192];
+void log_line(const char *text)
+{
+    size_t have = strlen(log_lines), n = strnlen(text, 500);
+    if (have + n + 2 > sizeof log_lines) {                       /* forget the older half, at the end of a line */
+        const char *from = strchr(log_lines + sizeof log_lines / 2, '\n');
+        from = from ? from + 1 : log_lines + have;
+        memmove(log_lines, from, strlen(from) + 1);
+        have = strlen(log_lines);
+    }
+    memcpy(log_lines + have, text, n);
+    strcpy(log_lines + have + n, "\n");
+}
+const char *log_text(void) { return log_lines; }
+
 static const char *same(const char *s) { return s; }
 const char *(*translate)(const char *) = same;
 
@@ -23,6 +38,7 @@ const char *fail(const char *what, const char *path)
     if (e) IDOS->Fault(e, NULL, why, sizeof why);
     snprintf(message, sizeof message, "%s: %s%s%s%s", translate(what), path, *why ? " (" : "", why, *why ? ")" : "");
     IDOS->SetIoErr(0);
+    log_line(message);
     return message;
 }
 
@@ -116,6 +132,7 @@ void tell(const char *format, ...)
     va_start(a, format);
     vsnprintf(line, sizeof line, translate(format), a);
     va_end(a);
+    log_line(line);
     say(line);
 }
 

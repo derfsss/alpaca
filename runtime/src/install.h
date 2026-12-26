@@ -14,6 +14,7 @@ typedef struct {
     Text record;
     uint8_t *todo, *runtime;     /* which files to write; the new shared copy, if it needs one */
     uint64_t bytes;
+    int started;                 /* job_run() was called */
     uint32_t fresh, replaced, removed, nedits;
     Edit *edits;
     const uint8_t *selected;

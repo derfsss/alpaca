@@ -14,6 +14,7 @@
 "\"%.100s\" can't be used for %.60s." = "\"%.100s\" ist für %.60s nicht möglich."
 "A file name is too long." = "Ein Dateiname ist zu lang."
 "A newer version is installed. Add OLDER to replace it." = "Eine neuere Version ist installiert. Mit OLDER wird sie ersetzt."
+"A report for the author is in %s" = "Ein Bericht für den Autor liegt in %s"
 "Alpaca has installed nothing." = "Alpaca hat nichts installiert."
 "Alpaca has not installed this" = "Alpaca hat dies nicht installiert"
 "Always installed" = "Wird immer installiert"

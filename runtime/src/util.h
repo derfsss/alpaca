@@ -35,6 +35,10 @@ void progress_nobody(const char *, uint64_t, uint64_t);
 int poll_nobody(void);
 void tell(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
+/* The last lines of what was done, for the problem report. tell() and fail() add to it. */
+void log_line(const char *text);
+const char *log_text(void);
+
 /* Text that grows. After a failed allocation bad is set and adding does nothing. */
 typedef struct { char *s; size_t len, room; int bad; } Text;
 void text_add(Text *t, const char *format, ...) __attribute__((format(printf, 2, 3)));

@@ -3,6 +3,7 @@
 #include "form.h"
 #include "language.h"
 #include "script.h"
+#include "report.h"
 #include "view.h"
 #include <classes/window.h>
 #include <gadgets/button.h>
@@ -366,6 +367,8 @@ static const char *end_text(const char *err)
     if (err) {
         view_add(&page_text, 'h', tr("Not installed"));
         view_add(&page_text, 'p', tr(err));
+        const char *where = job.started && !aborted ? report_write(pkg, &job, err) : NULL;
+        if (where) { snprintf(t, sizeof t, tr("A report for the author is in %s"), where); view_add(&page_text, 'p', t); }
     } else {
         for (uint32_t i = 0; i < pkg->npages && !own; i++) if (pkg->pages[i].kind == PAGE_FINISH) own = package_resource(pkg, pkg->pages[i].text);
         if (own) { to_local((char *)own); text_add(&page_text, "%s", (char *)own); }
