@@ -21,7 +21,8 @@ SETUP = {   # what is there before, and the command that is interrupted
     'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
     'repair':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/prog CLONE QUIET', f'Copy {U}user Test:t/App/settings CLONE QUIET', 'Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET'], V1 + ' REPAIR QUIET'),
     'remove':    ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE QUIET'),
-    'copy':      ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App QUIET'),
+    'copy':      ([V1 + ' TO Test:t/App QUIET', *OWN, *(f'SetDate ENVARC:alpacatest/{n} 01-Jan-26 12:00:00' for n in ('both', 'only1'))],   # a copy keeps the date
+                  V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'
 

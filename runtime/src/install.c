@@ -255,6 +255,13 @@ static int is_before(const Record *r, const char *name)
     return 0;
 }
 
+/* Settings that this package doesn't have, and that stay in the record. Installing the same version again isn't an update
+   yet, so what was before the conversion stays too. */
+static int stays_ours(const Job *o, const Had *f)
+{
+    return was_converted(f) || (!strcmp(o->old.version, o->p->version) && is_before(&o->old, f->name));
+}
+
 /* The user's settings in a new form. The old file stays beside it until the next update, in case something got lost. */
 static const char *plan_convert(Job *o, const Action *a)
 {
@@ -352,6 +359,17 @@ static const char *plan_actions(Job *o, int had)
             text_free(&v);
             text_add(&o->record, "written %s %s\n", h, name);
         }
+    }
+    for (uint32_t i = 0; had && i < o->old.nfiles; i++) {        /* here, so that a record has the same order each time */
+        const Had *f = &o->old.files[i];
+        char h[65];
+        uint32_t k = 0;
+        while (k < o->p->nactions && !(written_name(&o->p->actions[k]) && wanted(o, &o->p->actions[k]) && same_name(written_name(&o->p->actions[k]), f->name))) k++;
+        if (k < o->p->nactions || !stays_ours(o, f) || !place(path, o->drawer, f->name) || look(path, NULL) != IS_FILE) continue;
+        for (k = 0; k < o->p->nfiles && !(is_chosen(o->selected, o->p->files[k].component) && same_name(o->p->files[k].name, f->name)); k++) ;
+        if (k < o->p->nfiles) continue;
+        hex(f->sha, h);
+        text_add(&o->record, "written %s %s\n", h, f->name);
     }
     for (uint32_t i = 0; had && i < o->old.nsettings; i++)       /* where an older version kept them */
         if (!is_settings(o->p, o->old.settings[i])) text_add(&o->record, "settings %s\n", o->old.settings[i]);
@@ -639,12 +657,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         uint32_t v = 0;                                          /* or Alpaca writes it itself? */
         while (v < p->nactions && !(written_name(&p->actions[v]) && wanted(o, &p->actions[v]) && same_name(written_name(&p->actions[v]), o->old.files[i].name))) v++;
         if (k < p->nfiles || v < p->nactions || !place(path, o->drawer, o->old.files[i].name) || look(path, NULL) != IS_FILE) continue;
-        /* Installing the same version again isn't an update yet, so what was before the conversion stays. */
-        if (was_converted(&o->old.files[i]) || (!strcmp(o->old.version, p->version) && is_before(&o->old, o->old.files[i].name))) {
-            hex(o->old.files[i].sha, h);
-            text_add(&o->record, "written %s %s\n", h, o->old.files[i].name);
-            continue;
-        }
+        if (stays_ours(o, &o->old.files[i])) continue;
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
