@@ -82,6 +82,9 @@ NAME={name}
 SIZE={size}
 """
 
+[[settings]]                    # what is the user's own. Uninstalling asks whether to keep, copy or remove it
+path = "{drawer}/saves"         # a file or drawer that your program makes. Files from [[write]] count without this
+
 [[assign]]                      # @ASSIGN@: is the drawer, also after a restart
 name = "@ASSIGN@"
 

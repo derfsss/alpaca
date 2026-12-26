@@ -67,8 +67,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -102,6 +102,7 @@ static const char *work(Package *p, LONG *a)
     int quiet = a[QUIET] != 0;
     if (a[INSTALLED]) { record_list(); return NULL; }
     if (a[VERIFY]) return verify((const char *)a[VERIFY]);
+    if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
     if (a[REPAIR] && (a[TO] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
     if (!a[UNINSTALL]) {                                         /* nothing at all happens before the package is known to be good */
         if (!quiet) printf("%s %s\n", p->name, p->version);
@@ -124,7 +125,11 @@ static const char *work(Package *p, LONG *a)
     uint8_t *selected = calloc(p->ncomponents + 1, 1);
     if (!selected) err = NO_MEMORY;
     if (!err) err = journal_recover(a[FORGET] != 0);
-    if (!err && a[UNINSTALL]) err = job_uninstall(&job, (const char *)a[UNINSTALL]);
+    if (!err && a[UNINSTALL]) {
+        const char *s = a[SETTINGS] ? (const char *)a[SETTINGS] : "KEEP";
+        err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s);
+        if (!err) tell("Uninstalling %s %s", job.old.name, job.old.version);
+    }
     else if (!err) {
         int had = record_read(p->id, &old);
         default_selection(p, had == 1 ? &old : NULL, selected);

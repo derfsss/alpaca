@@ -39,7 +39,7 @@ Test:a/weather SET "units=Fahrenheit" LANGUAGE deutsch
 Test:u/treesum -t "settings changed by the user rc $RC, expected 0"
 Search >NIL: Test:out/settings "mine" QUIET
 Test:u/treesum -t "kept rc $RC, expected 0"
-SYS:Alpaca/Alpaca UNINSTALL org.alpaca.example.weather
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.example.weather SETTINGS REMOVE
 Test:u/treesum -t "uninstall rc $RC, expected 0"
 Search >NIL: SYS:S/User-Startup "org.alpaca" QUIET
 Test:u/treesum -t "startup as before rc $RC, expected 5"

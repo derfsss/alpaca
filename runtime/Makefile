@@ -7,7 +7,8 @@ XZ      := ../third_party/xz-embedded
 LUA     := ../third_party/lua
 CFLAGS  := -mcrt=newlib -O2 -g -Wall -Wextra -Wno-pointer-sign -Wno-discarded-qualifiers -fstack-protector-strong \
            -DVERSION='"$(VERSION)"' -DDATE='"$(DATE)"' -DXZ_DEC_POWERPC -I$(XZ) -I$(LUA)
-SRC     := $(wildcard src/*.c) $(wildcard $(XZ)/*.c)
+# _version.c has to be the first, see there.
+SRC     := src/_version.c $(filter-out src/_version.c,$(wildcard src/*.c)) $(wildcard $(XZ)/*.c)
 LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 
 # Lua is the same for every runtime, so it is compiled once.

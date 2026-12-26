@@ -105,11 +105,11 @@ static int l_read(lua_State *L)
 static int add(lua_State *L, int kind, const char *a, const char *b)
 {
     if (when != PLANNING) return luaL_error(L, "this works only in plan()");
-    if (kind != DO_FILE && strpbrk(b, "\n\r")) return luaL_error(L, "this has to be a single line");
+    if (kind != DO_FILE && kind != DO_CONVERT && strpbrk(b, "\n\r")) return luaL_error(L, "this has to be a single line");
     if ((kind == DO_ASSIGN || kind == DO_VARIABLE) && (!*a || strlen(a) > 60 || strspn(a, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-/") != strlen(a)))
         return luaL_error(L, "the name \"%s\" can't be used", a);
     if (kind == DO_STARTUP && (!strncmp(b, ";BEGIN", 6) || !strncmp(b, ";END", 4))) return luaL_error(L, "this line can't be used");
-    if (kind == DO_FILE && !package_name_ok(a)) return luaL_error(L, "the file name \"%s\" can't be used", a);
+    if ((kind == DO_FILE || kind == DO_CONVERT) && !package_name_ok(a)) return luaL_error(L, "the file name \"%s\" can't be used", a);
     if (!package_add(pkg, kind, a, b)) return luaL_error(L, "not enough memory");
     return 0;
 }
@@ -117,13 +117,21 @@ static int l_assign(lua_State *L) { return add(L, DO_ASSIGN, luaL_checkstring(L,
 static int l_startup(lua_State *L) { return add(L, DO_STARTUP, "", luaL_checkstring(L, 1)); }
 static int l_variable(lua_State *L) { return add(L, DO_VARIABLE, luaL_checkstring(L, 1), luaL_checkstring(L, 2)); }
 static int l_write(lua_State *L) { return add(L, DO_FILE, luaL_checkstring(L, 1), luaL_checkstring(L, 2)); }
+/* Settings in the form of an older version. The file has to be there: a new one is made with write(). */
+static int l_convert(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1), *t = luaL_checkstring(L, 2);
+    for (uint32_t i = 0; i < pkg->nactions; i++)
+        if (pkg->actions[i].kind == DO_CONVERT && same_name(pkg->actions[i].a, name)) return luaL_error(L, "\"%s\" is converted twice", name);
+    return add(L, DO_CONVERT, name, t);
+}
 static int l_run(lua_State *L) { return add(L, DO_RUN, "", luaL_checkstring(L, 1)); }
 
 static const luaL_Reg functions[] = {
     {"stop", l_stop}, {"say", l_say}, {"value", l_value}, {"set", l_set}, {"selected", l_selected}, {"select", l_select}, {"drawer", l_drawer},
     {"installed", l_installed}, {"exists", l_exists}, {"file_version", l_file_version}, {"library", l_library}, {"compare", l_compare},
     {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
-    {"variable", l_variable}, {"write", l_write}, {"run", l_run}, {NULL, NULL}};
+    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {NULL, NULL}};
 
 static void watch(lua_State *L, lua_Debug *d) { (void)d; if (stopped()) { strlcpy(stop_text, STOPPED, sizeof stop_text); luaL_error(L, "stop"); } }
 

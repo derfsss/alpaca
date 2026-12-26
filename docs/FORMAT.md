@@ -7,6 +7,9 @@ A **string** is a 16-bit length, that many bytes, and a zero byte that the lengt
 UTF-8, and the runtime converts them to the character set of the user's Amiga. File names, comments, ids and lines for
 AmigaOS are ISO 8859-1.
 
+The first `$VER:` in the file is that of the package, for Workbench's Information window: the builder writes it into 128
+bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original text back.
+
 ## Trailer: the last 72 bytes
 
 | Bytes | Contents |
@@ -47,6 +50,7 @@ AmigaOS are ISO 8859-1.
     | 5 needs a library | Name | Oldest version |
     | 6 needs memory | | MB |
     | 7 text file | Name | Contents |
+    | 8 the user's own | Name of a file or drawer | |
 
     In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),

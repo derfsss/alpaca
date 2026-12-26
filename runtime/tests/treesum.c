@@ -17,7 +17,7 @@ static void tree(const char *path)
         char p[PATHLEN], line[PATHLEN + 200], h[65] = "drawer";
         uint8_t sha[32];
         Sha256 s;
-        int dir = EXD_IS_DIRECTORY(x), nodate = dir || nodates || !strcmp(x->Name, written);
+        int dir = EXD_IS_DIRECTORY(x), nodate = dir || nodates || !strcmp(x->Name, written) || !strncmp(x->Name, "conv", 4);   /* conv...: written while testing */
         strlcpy(p, path, sizeof p);
         IDOS->AddPart(p, x->Name, sizeof p);
         if (!dir) { if (hash_file(p, sha)) hex(sha, h); else strlcpy(h, "UNREADABLE", sizeof h); }

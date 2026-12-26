@@ -39,15 +39,16 @@ fn run() -> Result<(), String> {
     let settings = PathBuf::from(settings);
     let (s, data, sum) = alpaca::build(&settings, runtime.as_deref().unwrap_or(alpaca::RUNTIME))?;
     let name = format!("{}-{}-Install", s.package.name.replace([' ', '/', ':', '\\'], "-"), s.package.version);
+    let installer = alpaca::format::installer_name(&s);
     let folder = alpaca::folder_of(&settings);
     // With -o there is one file, and its name says what it is.
     let make = match out {
         Some(o) => vec![(if o.to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, PathBuf::from(o))],
-        None => s.output.make.iter().map(|k| (*k, folder.join(if *k == Kind::Lha { format!("{name}.lha") } else { name.clone() }))).collect(),
+        None => s.output.make.iter().map(|k| (*k, folder.join(if *k == Kind::Lha { format!("{name}.lha") } else { installer.clone() }))).collect(),
     };
     for (kind, file) in make {
         let archive;
-        let bytes = if kind == Kind::File { &data } else { archive = alpaca::archive(&s, folder, &name, &data)?; &archive };
+        let bytes = if kind == Kind::File { &data } else { archive = alpaca::archive(&s, folder, &installer, &data)?; &archive };
         std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         println!("{}: {} files, {} bytes, packed into {}", file.display(), sum.files, sum.unpacked, bytes.len());
     }

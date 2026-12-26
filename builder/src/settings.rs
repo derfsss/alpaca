@@ -32,6 +32,8 @@ pub struct Settings {
     #[serde(default)]
     pub write: Vec<Write>,
     #[serde(default)]
+    pub settings: Vec<Own>,
+    #[serde(default)]
     pub scripts: Scripts,
     #[serde(default, rename = "language")]
     pub languages: Vec<Language>,
@@ -151,6 +153,13 @@ pub struct Write {
     pub file: String,
     pub text: String,
     pub component: Option<String>,
+}
+
+/// A file or drawer that is the user's own: settings, saved games. Uninstalling asks whether to keep, copy or remove it.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Own {
+    pub path: String,
 }
 
 #[derive(Deserialize, Debug, Default)]

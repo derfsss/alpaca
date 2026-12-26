@@ -398,13 +398,17 @@ static const char *end_text(const char *err)
         if (where) { snprintf(t, sizeof t, tr("A report for the author is in %s"), where); view_add(&page_text, 'p', t); }
     } else {
         for (uint32_t i = 0; i < pkg->npages && !own; i++) if (pkg->pages[i].kind == PAGE_FINISH) own = package_resource(pkg, pkg->pages[i].text);
-        if (own) { to_local((char *)own); text_add(&page_text, "%s", (char *)own); }
-        else {
-            snprintf(t, sizeof t, tr("%s %s is installed"), pkg->name, pkg->version);
-            view_add(&page_text, 'h', t);
-        }
-        snprintf(t, sizeof t, tr("It is in %s"), job.drawer);
+        size_t head = 0;                                         /* where it is comes after the first heading, or at the top */
+        if (own) {
+            to_local((char *)own);
+            for (const char *s = (char *)own; *s && !head; s += strcspn(s, "\n"), s += *s != 0)
+                if (*s == 'h' || *s == 'H') head = (size_t)(s - (char *)own) + strcspn(s, "\n") + 1;
+            head = head > strlen((char *)own) ? strlen((char *)own) : head;
+            text_add(&page_text, "%.*s", (int)head, (char *)own);
+        } else view_add(&page_text, 'h', tr("Installation complete"));
+        snprintf(t, sizeof t, tr("%.200s has been installed in %.1800s"), pkg->name, job.drawer);
         view_add(&page_text, 'p', t);
+        if (own) text_add(&page_text, "%s", (char *)own + head);
         free(own);
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
@@ -763,6 +767,53 @@ static void list_programs(Object *list)
     show(SHOW_PARTS);                                            /* only this draws the new list */
 }
 
+/* A new drawer for the copy, in one that the user chooses. */
+static int choose_copy(char *out, size_t size)
+{
+    char name[120];
+    int ok = 0;
+    char beside[PATHLEN];                                        /* not RAM:, where a copy is gone after a restart */
+    const char *own = IDOS->FilePart(job.drawer);
+    strlcpy(beside, job.drawer, sizeof beside);
+    *IDOS->PathPart(beside) = 0;
+    snprintf(name, sizeof name, "%.90s settings", *own ? own : "Alpaca");
+    struct FileRequester *f = IAsl->AllocAslRequestTags(ASL_FileRequest, ASLFR_Window, win, ASLFR_SleepWindow, TRUE, ASLFR_DrawersOnly, TRUE,
+        ASLFR_TitleText, tr("Where should the copy go?"), ASLFR_InitialDrawer, beside, TAG_DONE);
+    if (f && IAsl->AslRequestTags(f, TAG_DONE)) for (int i = 1; i < 1000; i++) {
+        strlcpy(out, f->fr_Drawer, size);
+        char numbered[130];
+        if (i == 1) strlcpy(numbered, name, sizeof numbered); else snprintf(numbered, sizeof numbered, "%s %d", name, i);
+        if (!*out || !IDOS->AddPart(out, numbered, size)) break;
+        if (!look(out, NULL)) { ok = 1; break; }
+    }
+    if (f) IAsl->FreeAslRequest(f);
+    return ok;
+}
+
+/* The user decides about their own files. question says what is uninstalled. Plans it again that way, and returns 0 to cancel. */
+static int ask_settings(const char *id, char *question, size_t size, const char **err)
+{
+    static char to[PATHLEN], sure[200];
+    size_t k = strlen(question);
+    k += snprintf(question + k, size - k, tr("\n\nYour settings and your work are there too (files: %lu):"), (unsigned long)job.nsettings);
+    int lines = 0;
+    for (const char *s = job.where.s; *s && k < size; s += strcspn(s, "\n") + 1) {
+        if (++lines > 8) { snprintf(question + k, size - k, "\n..."); break; }
+        k += snprintf(question + k, size - k, "\n%.*s", (int)strcspn(s, "\n"), s);
+    }
+    for (;;) {
+        int how = ask(question, "Keep them|Copy them, then remove...|Remove them too|Cancel");
+        if (!how) return 0;
+        if (how == 2 && !choose_copy(to, sizeof to)) continue;
+        snprintf(sure, sizeof sure, tr("Remove your settings and your work too (files: %lu)? You can't get them back."), (unsigned long)job.nsettings);
+        if (how == 3 && !ask(sure, "Remove them|Back")) continue;
+        job_free(&job);
+        text_free(&notes);
+        *err = job_uninstall(&job, id, how == 1 ? KEEP_SETTINGS : how == 2 ? COPY_SETTINGS : REMOVE_SETTINGS, to);
+        return 1;
+    }
+}
+
 int window_uninstall(const char *id)
 {
     struct ColumnInfo columns[] = {{40, tr("Program"), CIF_WEIGHTED}, {15, tr("Version"), CIF_WEIGHTED}, {45, tr("Drawer"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
@@ -825,15 +876,18 @@ int window_uninstall(const char *id)
         }
         if (!n) continue;
         static char t[PATHLEN + 4000];
+        char *of = strdup(n->ln_Name);
+        if (!of) { window_message(NO_MEMORY); continue; }
         text_free(&notes);
         IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
-        err = job_uninstall(&job, n->ln_Name);
+        err = job_uninstall(&job, of, KEEP_SETTINGS, NULL);
         if (!err) {
             snprintf(t, sizeof t, tr("Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
-            if (!ask(t, "Uninstall|Cancel")) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); continue; }
-            text_free(&notes);
-            err = job_run(&job);
+            int go = job.nsettings ? ask_settings(of, t, sizeof t, &err) : ask(t, "Uninstall|Cancel");
+            if (!go) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
+            if (!err) err = job_run(&job);
         }
+        free(of);
         IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
         size_t k = snprintf(t, sizeof t, "%s", tr(err ? err : "It is uninstalled."));
         for (const char *c = notes.s ? notes.s : ""; *c && k + 2 < sizeof t;) {   /* without the letters for the kind of line */

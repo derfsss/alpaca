@@ -97,11 +97,11 @@ static const char *write_file(Stream *s, const File *f, uint64_t at, const char 
 /* The version in "$VER: Alpaca runtime 1.1 (...)", or "0.0". */
 static void runtime_version(const uint8_t *b, size_t n, char out[16])
 {
-    static const char mark[] = "$VER: Alpaca" " runtime ";
+    static const char mark[] = "VER: Alpaca runtime ";        /* without its $, or AmigaOS would find this one */
     strlcpy(out, "0.0", 16);
-    for (size_t i = 0; i + sizeof mark + 16 < n; i++)
-        if (b[i] == '$' && !memcmp(b + i, mark, sizeof mark - 1) && isdigit(b[i + sizeof mark - 1])) { /* not mark itself */
-            strlcpy(out, (const char *)b + i + sizeof mark - 1, 16);
+    for (size_t i = 0; i + sizeof mark + 17 < n; i++)
+        if (b[i] == '$' && !memcmp(b + i + 1, mark, sizeof mark - 1) && isdigit(b[i + sizeof mark])) {
+            strlcpy(out, (const char *)b + i + sizeof mark, 16);
             out[strcspn(out, " ")] = 0;
             return;
         }
@@ -120,6 +120,12 @@ static const char *plan_shared(Package *p, Journal *j, uint8_t **runtime)
 {
     char ours[16], theirs[16] = "";
     if (!(*runtime = load(p->fh, (uint32_t)p->start))) return NO_MEMORY;
+    for (size_t i = 0; i + VERSION_ROOM < p->start; i++) {       /* the shared copy belongs to no package */
+        if ((*runtime)[i] != (uint8_t)package_version[0] || memcmp(*runtime + i, package_version, VERSION_ROOM)) continue;
+        memset(*runtime + i, 0, VERSION_ROOM);
+        memcpy(*runtime + i, NO_VERSION, sizeof NO_VERSION);
+        break;
+    }
     runtime_version(*runtime, p->start, ours);
     int there = look(SHARED, NULL), same = 0;
     if (there) {
@@ -218,13 +224,67 @@ static int wanted(const Job *o, const Action *a) { return is_chosen(o->selected,
 static const char *written_name(const Action *a)
 {
     static char name[80];
-    if (a->kind == DO_FILE) return a->a;
+    if (a->kind == DO_FILE || a->kind == DO_CONVERT) return a->a;
     if (a->kind != DO_VARIABLE) return NULL;
     snprintf(name, sizeof name, "ENVARC:%s", a->a);
     return name;
 }
 
+static int is_converted(const Package *p, const char *name)
+{
+    for (uint32_t i = 0; i < p->nactions; i++) if (p->actions[i].kind == DO_CONVERT && same_name(p->actions[i].a, name)) return 1;
+    return 0;
+}
+
+/* The user's settings in a new form. The old file stays beside it until the next update, in case something got lost. */
+static const char *plan_convert(Job *o, const Action *a)
+{
+    static const char never[] = "0000000000000000000000000000000000000000000000000000000000000000";
+    static char path[PATHLEN], old_path[PATHLEN];
+    char name[PATHLEN], h[65];
+    uint8_t sha[32];
+    int problem;
+    if (!place(path, o->drawer, a->a)) return LONG_NAME;
+    if (look(path, NULL) != IS_FILE) return fail("The script converts a file that isn't there", path);
+    char *was = read_text(path, &problem);
+    if (!was) return fail("This file can't be read as a text", path);
+    /* It has the user's settings, so it must never count as unchanged: then an update could replace it with the usual ones. */
+    text_add(&o->record, "written %s %s\n", never, a->a);
+    if (strcmp(was, a->b)) {
+        snprintf(name, sizeof name, "%s.%s", a->a, o->old.version ? o->old.version : "old");
+        if (!place(old_path, o->drawer, name)) { free(was); return LONG_NAME; }
+        Text t = {0}, v = {0};
+        text_add(&t, "%s", a->b);
+        plan_text(o, path, &t);
+        if (!look(old_path, NULL) && hash_file(path, sha)) {
+            text_add(&v, "%s", was);
+            plan_text(o, old_path, &v);
+            hex(sha, h);
+            text_add(&o->record, "written %s %s\n", h, name);
+        }
+        tell("Your settings are converted for this version: %s", path);
+    }
+    free(was);
+    IDOS->SetIoErr(0);
+    return NULL;
+}
+
 static void kept(const char *path) { tell("You changed this file, so it is kept: %s", path); }
+
+/* Is this name the same as settings, or in the drawer settings? */
+static int covers(const char *settings, const char *name)
+{
+    char part[PATHLEN];
+    size_t n = strlen(settings);
+    if (n >= sizeof part || strlen(name) < n || (name[n] && name[n] != '/' && (!n || settings[n - 1] != ':'))) return 0;
+    memcpy(part, name, n); part[n] = 0;
+    return same_name(part, settings);
+}
+static int is_settings(const Package *p, const char *name)
+{
+    for (uint32_t i = 0; i < p->nactions; i++) if (p->actions[i].kind == DO_SETTINGS && covers(p->actions[i].a, name)) return 1;
+    return 0;
+}
 
 /* Assigns, startup lines, variables and small files. */
 static const char *plan_actions(Job *o, int had)
@@ -243,7 +303,11 @@ static const char *plan_actions(Job *o, int had)
         } else if (a->kind == DO_STARTUP) {
             fill_in(&lines, a, &o->fill);
             text_add(&lines, "\n");
-        } else if (written_name(a)) {
+        } else if (a->kind == DO_SETTINGS) {
+            text_add(&o->record, "settings %s\n", a->a);
+        } else if (a->kind == DO_CONVERT) {
+            err = plan_convert(o, a);
+        } else if (written_name(a) && !is_converted(o->p, written_name(a))) {
             Text v = {0};
             uint8_t sha[32], new_sha[32];
             const char *name = written_name(a);
@@ -255,16 +319,23 @@ static const char *plan_actions(Job *o, int had)
             sha256_init(&s); sha256_add(&s, v.s, v.len); sha256_end(&s, new_sha);
             hex(new_sha, h);
             const Had *was = had ? record_find(&o->old, name) : NULL;
+            int own = !strchr(name, ':') || is_settings(o->p, name);      /* in our drawer it's from an earlier installation */
             if (!place(path, o->drawer, name)) err = LONG_NAME;
             else if (!look(path, NULL)) plan_text(o, path, &v);
             else if (!hash_file(path, sha)) err = fail("Could not read", path);
-            else if (!memcmp(sha, new_sha, 32)) { if (!was) { text_free(&v); continue; } }
+            else if (!memcmp(sha, new_sha, 32)) { if (!was && !own) { text_free(&v); continue; } }
             else if (was && !memcmp(sha, was->sha, 32)) plan_text(o, path, &v);
-            else { kept(path); if (was) hex(was->sha, h); else { text_free(&v); continue; } }
+            else {
+                kept(path);
+                if (was) hex(was->sha, h);
+                else if (!own) { text_free(&v); continue; }   /* there before us, and perhaps not ours */
+            }
             text_free(&v);
             text_add(&o->record, "written %s %s\n", h, name);
         }
     }
+    for (uint32_t i = 0; had && i < o->old.nsettings; i++)       /* where an older version kept them */
+        if (!is_settings(o->p, o->old.settings[i])) text_add(&o->record, "settings %s\n", o->old.settings[i]);
     if (!err && had && o->old.startup && !lines.len) err = plan_startup(o, o->old.startup, NULL);
     if (!err && lines.len) {
         text_add(&o->record, "startup %s\n", o->p->id);           /* names aren't unique, ids are */
@@ -344,6 +415,40 @@ static void set_now(Job *o)
     }
 }
 
+/* Copies a file that was moved away, with its details, and compares the copy with it. */
+static const char *copy_file(const Change *from, const char *to)
+{
+    enum { SIZE = 256 << 10 };
+    const char *err = NULL;
+    uint8_t a[32], b[32];
+    int32 n = 0;
+    if (from->protection & EXDF_NO_READ) IDOS->SetProtection(from->backup, 0);
+    struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, from->backup, TAG_DONE);
+    uint8_t *buf = malloc(SIZE);
+    BPTR in = IDOS->Open(from->backup, MODE_OLDFILE), out = in ? IDOS->Open(to, MODE_NEWFILE) : 0;
+    if (!buf || !x) err = NO_MEMORY;
+    else if (!in) err = fail("Could not read", from->path);
+    else if (!out) err = fail("Could not make the file", to);
+    while (!err && (n = IDOS->Read(in, buf, SIZE)) > 0) {
+        if (stopped()) err = STOPPED;
+        else if (IDOS->Write(out, buf, n) != n) err = fail("Could not write", to);
+    }
+    if (!err && n < 0) err = fail("Could not read", from->path);
+    if (in) IDOS->Close(in);
+    if (out && !IDOS->Close(out) && !err) err = fail("Could not write", to);
+    free(buf);
+    if (!err && step("settings copied")) err = TESTED;
+    if (!err && (!hash_file(from->backup, a) || !hash_file(to, b) || memcmp(a, b, 32))) err = fail("This file was not written correctly", to);
+    if (!err) {
+        if (x->Comment && *x->Comment) IDOS->SetComment(to, x->Comment);
+        IDOS->SetDate(to, &x->Date);
+        IDOS->SetProtection(to, from->protection);
+        IDOS->SetIoErr(0);
+    }
+    if (x) IDOS->FreeDosObject(DOS_EXAMINEDATA, x);
+    return err;
+}
+
 /* Does the work once the plan is on the disk. */
 static const char *carry_out(Job *o)
 {
@@ -368,6 +473,12 @@ static const char *carry_out(Job *o)
         if (!err && o->runtime) err = write_shared(o->runtime, (uint32_t)p->start);
         for (uint32_t i = 0; !err && i < o->nedits; i++) err = write_text(o, &o->edits[i]);
         if (!err) err = sealed_write(o->record_file, &o->record);
+    }
+    written = 0;
+    for (uint32_t i = 0; !err && i < o->ncopies; i++) {
+        progress("Copying your settings", written, o->settings_size);
+        err = copy_file(&o->j.list[o->copies[i].from], o->j.list[o->copies[i].to].path);
+        written += o->copies[i].size;
     }
     for (uint32_t i = 0; !err && !p && i < o->nedits; i++) err = write_text(o, &o->edits[i]);
     if (!err && step("record written")) err = TESTED;
@@ -414,7 +525,7 @@ void job_free(Job *o)
 {
     for (uint32_t i = 0; i < o->nedits; i++) { free(o->edits[i].path); free(o->edits[i].ready); text_free(&o->edits[i].text); }
     free(o->edits);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime); free(o->copies); text_free(&o->where);
     memset(o, 0, sizeof *o);
 }
 
@@ -467,11 +578,13 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         const File *f = &p->files[i];
         if (!is_chosen(selected, f->component)) continue;
         if (stopped()) return STOPPED;
+        if (is_converted(p, f->name)) continue;                  /* the script has the new contents */
         if (!strcmp(f->name, OWN_ICON) && o->drawer[strlen(o->drawer) - 1] == ':') continue;
         if (!place(path, o->drawer, f->name)) return LONG_NAME;
         int shared = strchr(f->name, ':') != NULL, ours = 0;
         for (uint32_t k = 0; shared && k < o->old.nshared; k++) ours |= same_name(o->old.shared[k] + 65, f->name);
         const Had *was = had ? record_find(&o->old, f->name) : NULL;
+        int own = !shared && is_settings(p, f->name);            /* the user's from now on */
         IDOS->SetIoErr(0);
         hex(f->sha, h);
         if ((n = look(path, NULL)) == NOTHING) {
@@ -481,23 +594,24 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         } else if (n == IS_DRAWER) { IDOS->SetIoErr(0); return fail("There is a drawer with the name of a file", path); }
         else if (!hash_file(path, sha)) {                        /* a damaged disk, perhaps */
             o->unreadable = same && was && !shared;
-            if (!mend || !o->unreadable) { o->changed += o->unreadable; return fail("Could not read", path); }
+            if (!mend || own || !o->unreadable) { o->changed += o->unreadable; return fail("Could not read", path); }
             journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++;
             tell("Not as it was installed, so it is replaced: %s", path);
         }
-        else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours) continue; }  /* the same file; not ours if it was there first */
+        else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours && !own) continue; }  /* the same file; not ours if it was there first */
         else if (shared) {
             if (plan_shared_file(o, f, path, sha)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
             else if (!ours) continue;
         }
         else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
+        else if (!was && own) kept(path);                         /* from an earlier installation */
         else if (!was) { IDOS->SetIoErr(0); return fail("This file exists and doesn't belong to an earlier version, so nothing was changed", path); }
         else if (!memcmp(sha, was->sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
         else if (is_icon(f->name)) hex(was->sha, h);
-        else if (mend) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++; tell("Not as it was installed, so it is replaced: %s", path); }
-        else { hex(was->sha, h); kept(path); o->changed += same; }
+        else if (mend && !own) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++; tell("Not as it was installed, so it is replaced: %s", path); }
+        else { hex(was->sha, h); kept(path); o->changed += same && !own; }
         if (o->todo[i]) o->bytes += f->size;
-        text_add(&o->record, "%s %s %s\n", shared ? "shared" : "file", h, f->name);
+        text_add(&o->record, "%s %s %s\n", shared ? "shared" : own ? "written" : "file", h, f->name);
     }
     if ((err = plan_actions(o, had))) return err;
     for (uint32_t i = 0; i < o->old.nfiles; i++) {               /* files that are no longer wanted */
@@ -553,10 +667,87 @@ const char *verify(const char *id)
     return err;
 }
 
-const char *job_uninstall(Job *o, const char *id)
+/* One of the user's own files. In a copy it has the name it had in the drawer, or for example ENVARC/name. */
+static const char *plan_settings_file(Job *o, int how, const char *path, const char *name)
+{
+    char to[PATHLEN], flat[PATHLEN];
+    o->nsettings++;
+    if (how == KEEP_SETTINGS) return NULL;
+    struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE);
+    uint64_t size = x ? x->FileSize : 0;
+    if (!x) return fail("Could not read", path);
+    IDOS->FreeDosObject(DOS_EXAMINEDATA, x);
+    o->settings_size += size;
+    if (how == COPY_SETTINGS) {
+        const char *colon = strchr(name, ':');
+        if (snprintf(flat, sizeof flat, "%.*s%s%s", colon ? (int)(colon - name) : 0, name, colon ? "/" : "", colon ? colon + 1 : name) >= (int)sizeof flat) return LONG_NAME;
+        if (strlcpy(to, o->copy_to, sizeof to) >= sizeof to || !IDOS->AddPart(to, flat, sizeof to)) return LONG_NAME;
+        Copy *l = realloc(o->copies, (o->ncopies + 1) * sizeof *l);
+        if (!l) return NO_MEMORY;
+        o->copies = l;
+        plan_drawers(&o->j, to);
+        l[o->ncopies].to = o->j.n; journal_add(&o->j, MAKE_FILE, to);
+        l[o->ncopies].from = o->j.n;
+        l[o->ncopies++].size = size;
+    }
+    journal_add(&o->j, MOVE_AWAY, path);
+    return o->j.bad ? NO_MEMORY : NULL;
+}
+
+/* A file, or a drawer with everything in it. Links are left alone, since they lead to something else. */
+static const char *plan_settings(Job *o, int how, const char *path, const char *name, int depth)
+{
+    const char *err = NULL;
+    int kind = look(path, NULL);
+    if (kind == NOTHING) return NULL;
+    if (kind == IS_FILE) return plan_settings_file(o, how, path, name);
+    if (depth > 30) return LONG_NAME;
+    APTR d = IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
+    if (!d) return fail("Could not read", path);
+    struct ExamineData *x;
+    Text names = {0};                                            /* first all of them, so the drawer isn't kept open */
+    while ((x = IDOS->ExamineDir(d))) {
+        for (const char *c = x->Name; *c; c++) if ((unsigned char)*c < 32 && !err) err = fail("The name of this file has a character that can't be used", path);
+        if (EXD_IS_LINK(x)) tell("This is a link, so it stays: %s/%s", path, x->Name);
+        else text_add(&names, "%s\n", x->Name);
+    }
+    if (!err && IDOS->IoErr() != ERROR_NO_MORE_ENTRIES) err = fail("Could not read", path);
+    IDOS->ReleaseDirContext(d);
+    if (names.bad) err = NO_MEMORY;
+    for (char *s = names.s, *next; !err && s && *s; s = next) {
+        char *p = malloc(PATHLEN), *n = malloc(PATHLEN);
+        next = s + strcspn(s, "\n");
+        *next++ = 0;
+        if (stopped()) err = STOPPED;
+        else if (!p || !n) err = NO_MEMORY;
+        else if (strlcpy(p, path, PATHLEN) >= PATHLEN || !IDOS->AddPart(p, s, PATHLEN) || snprintf(n, PATHLEN, "%s/%s", name, s) >= PATHLEN) err = LONG_NAME;
+        else err = plan_settings(o, how, p, n, depth + 1);
+        free(p); free(n);
+    }
+    text_free(&names);
+    if (!err && how != KEEP_SETTINGS) journal_add(&o->j, DROP_DRAWER, path);
+    return err;
+}
+
+/* A new drawer that none of what is removed is around. */
+static const char *check_copy(Job *o, const char *to)
+{
+    static char path[PATHLEN];
+    if (!full_path(to, o->copy_to, sizeof o->copy_to)) return fail("This drawer can't be used", to);
+    for (const char *c = o->copy_to; *c; c++) if ((unsigned char)*c < 32) return "The name of this drawer has a character that can't be used.";
+    IDOS->SetIoErr(0);
+    if (look(o->copy_to, NULL)) return fail("The copy needs a new drawer, and this exists already", o->copy_to);
+    IDOS->SetIoErr(0);
+    int bad = covers(o->drawer, o->copy_to);
+    for (uint32_t i = 0; i < o->old.nsettings && !bad; i++) bad = place(path, o->drawer, o->old.settings[i]) && covers(path, o->copy_to);
+    return bad ? fail("The copy can't be in the drawer that is uninstalled", o->copy_to) : NULL;
+}
+
+const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to)
 {
     static char path[PATHLEN];
     uint8_t sha[32];
+    const char *err;
     memset(o, 0, sizeof *o);
     int had = record_read(id, &o->old);
     const Record *r = &o->old;
@@ -565,21 +756,52 @@ const char *job_uninstall(Job *o, const char *id)
     if (!had) return fail("Alpaca has not installed this", id);
     if (had < 0) return fail("Its record is damaged", o->record_file);
     strlcpy(o->drawer, r->drawer, sizeof o->drawer);
-    tell("Uninstalling %s %s", r->name, r->version);
+    if (settings == COPY_SETTINGS && (err = check_copy(o, copy_to))) return err;
     for (uint32_t i = 0; i < r->nfiles; i++) {
+        const char *name = r->files[i].name;
+        int own = 0;
         if (stopped()) return STOPPED;
-        if (!place(path, r->drawer, r->files[i].name)) return LONG_NAME;
+        if (!place(path, r->drawer, name)) return LONG_NAME;
         if (look(path, NULL) != IS_FILE) continue;
-        if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, r->files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
+        for (uint32_t k = 0; k < r->nsettings && !own; k++) own = covers(r->settings[k], name);
+        if (own) continue;                                       /* below, with what the program put beside it */
+        if (r->files[i].written) {
+            if ((err = plan_settings_file(o, settings, path, name))) return err;
+            text_add(&o->where, "%s\n", path);
+        }
+        else if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, r->files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
-    for (uint32_t i = 0; i < r->nshared; i++) tell("Stays, because other programs may use it: %s", r->shared[i] + 65);
-    if (r->startup) {
-        const char *err = plan_startup(o, r->startup, NULL);
+    for (uint32_t i = 0; i < r->nsettings; i++) {
+        uint32_t before = o->nsettings;
+        int twice = 0;
+        for (uint32_t k = 0; k < r->nsettings && !twice; k++) twice = k != i && covers(r->settings[k], r->settings[i]) && (k < i || !covers(r->settings[i], r->settings[k]));
+        if (twice) continue;
+        if (!place(path, r->drawer, r->settings[i])) return LONG_NAME;
+        char *root = strdup(path);
+        int drawer = look(path, NULL) == IS_DRAWER;
+        if (!root) return NO_MEMORY;
+        if (!(err = plan_settings(o, settings, root, r->settings[i], 0)) && drawer && strlcat(path, ".info", sizeof path) < sizeof path && look(path, NULL) == IS_FILE) {
+            char name[PATHLEN];                                  /* the drawer's icon, which counts as part of it */
+            snprintf(name, sizeof name, "%s.info", r->settings[i]);
+            if (!record_find(r, name)) err = plan_settings_file(o, settings, path, name);
+        }
+        if (o->nsettings > before) text_add(&o->where, "%s\n", root);
+        free(root);
         if (err) return err;
     }
+    for (char *s = o->where.s, *e; s && settings == KEEP_SETTINGS && *s; s = e + 1) {
+        e = s + strcspn(s, "\n");
+        *e = 0; tell("Your settings stay: %s", s); *e = '\n';
+    }
+    if (o->ncopies) {
+        tell("Copy of your settings: %s", o->copy_to);
+        if ((err = check_space(o->copy_to, o->settings_size + o->ncopies * 2048ULL + (64 << 10)))) return err;
+    }
+    for (uint32_t i = 0; i < r->nshared; i++) tell("Stays, because other programs may use it: %s", r->shared[i] + 65);
+    if (r->startup && (err = plan_startup(o, r->startup, NULL))) return err;
     journal_add(&o->j, MOVE_AWAY, o->record_file);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);
     for (uint32_t i = r->ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);
-    return o->j.bad ? NO_MEMORY : NULL;
+    return o->j.bad || o->where.bad ? NO_MEMORY : NULL;
 }

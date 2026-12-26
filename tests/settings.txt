@@ -1,0 +1,76 @@
+; What happens to the user's own files. Needs v1, v2, user and treesum of undo.py in Test:u.
+FailAt 30
+If NOT EXISTS Test:u/keep
+Copy S:User-Startup Test:u/keep CLONE QUIET
+EndIf
+Delete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
+Test:u/v1 TO Test:t/App QUIET
+Test:u/v1 TO Test:t/App SETTINGS REMOVE QUIET
+Test:u/treesum -t "SETTINGS without UNINSTALL rc $RC, expected 20"
+MakeDir Test:t/App/own
+MakeDir Test:t/App/own/deep
+MakeDir Test:t/elsewhere
+Copy Test:u/user Test:t/App/own/conv CLONE QUIET
+Copy Test:u/user Test:t/App/own/deep/two CLONE QUIET
+Copy Test:u/user Test:t/elsewhere/other CLONE QUIET
+Copy Test:u/user Test:t/App/settings CLONE QUIET
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS Test:t/App/backup
+Test:u/treesum -t "copy inside the program's drawer rc $RC, expected 20"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS test:T/app
+Test:u/treesum -t "copy onto the program's drawer rc $RC, expected 20"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS Test:t/elsewhere
+Test:u/treesum -t "copy to a drawer that exists rc $RC, expected 20"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS REMOVE DRYRUN
+Test:u/treesum -t "dry run rc $RC, expected 0"
+List >NIL: Test:t/App/own/deep/two
+Test:u/treesum -t "dry run removes nothing rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo
+Test:u/treesum -t "uninstall keeps by default rc $RC, expected 0"
+List >NIL: Test:t/App/own/deep/two
+Test:u/treesum -t "saved work kept rc $RC, expected 0"
+List >NIL: Test:t/App/settings
+Test:u/treesum -t "settings kept rc $RC, expected 0"
+List >NIL: Test:t/App/prog
+Test:u/treesum -t "program gone rc $RC, expected 20"
+Test:u/v2 TO Test:t/App QUIET
+Test:u/treesum -t "install again rc $RC, expected 0"
+Search >NIL: Test:t/App/own/conv "FORMAT=2" QUIET
+Test:u/treesum -t "old settings converted rc $RC, expected 0"
+List >NIL: Test:t/App/own/conv.old
+Test:u/treesum -t "the old file is there too rc $RC, expected 0"
+Test:u/v2 TO Test:t/App QUIET
+Test:u/treesum -t "the same version again rc $RC, expected 0"
+Search >NIL: Test:t/App/own/conv "FORMAT=2" QUIET
+Test:u/treesum -t "still converted rc $RC, expected 0"
+List >NIL: Test:t/App/own/conv.old
+Test:u/treesum -t "the old file is gone at the next update rc $RC, expected 20"
+MakeLink Test:t/App/own/link Test:t/elsewhere SOFT
+Test:u/treesum -t "make a link rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS REMOVE
+Test:u/treesum -t "uninstall and remove rc $RC, expected 0"
+List >NIL: Test:t/App/settings
+Test:u/treesum -t "settings from before are removed too rc $RC, expected 20"
+List >NIL: Test:t/App/own/deep
+Test:u/treesum -t "saved work removed rc $RC, expected 20"
+List >NIL: Test:t/elsewhere/other
+Test:u/treesum -t "nothing behind the link is removed rc $RC, expected 0"
+Delete >NIL: Test:t/App/own/link FORCE QUIET
+List >NIL: ENVARC:alpacatest/both
+Test:u/treesum -t "a variable that was there before stays rc $RC, expected 0"
+Delete >NIL: Test:t/App ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
+Test:u/v1 TO Test:t/App QUIET
+Copy Test:u/user Test:t/App/settings CLONE QUIET
+Copy Test:u/user ENVARC:alpacatest/both CLONE QUIET
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS "Test:t/My copy"
+Test:u/treesum -t "uninstall with a copy rc $RC, expected 0"
+List >NIL: "Test:t/My copy/settings"
+Test:u/treesum -t "settings copied rc $RC, expected 0"
+List >NIL: "Test:t/My copy/ENVARC/alpacatest/both"
+Test:u/treesum -t "variable copied rc $RC, expected 0"
+List >NIL: Test:t/App
+Test:u/treesum -t "program's drawer gone rc $RC, expected 20"
+List >NIL: ENVARC:alpacatest/both
+Test:u/treesum -t "variable gone rc $RC, expected 20"
+Test:u/treesum -v Test:t
+Copy Test:u/keep S:User-Startup CLONE QUIET
+Delete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET

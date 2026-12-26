@@ -71,6 +71,38 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     done.into_iter().map(|r| r.into_inner().unwrap()).collect()
 }
 
+/// The name of the installer. Its version is in Workbench's Information window, not in its name.
+pub fn installer_name(s: &Settings) -> String {
+    format!("Install_{}", s.package.drawer.replace(' ', "_").chars().take(90).collect::<String>())
+}
+
+/// "12.12.2026" from the seconds since 1978 that AmigaOS uses.
+fn day(seconds: u32) -> String {
+    let z = i64::from(seconds / 86400) + 722_390;
+    // The reverse of settings::amiga_date: years begin in March, so the leap day is the last.
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    format!("{d}.{m}.{}", yoe + era * 400 + i64::from(m <= 2))
+}
+
+/// AmigaOS shows the first "$VER:" in a file, so the package's version goes into the room that runtime/src/_version.c has.
+fn with_version(runtime: &[u8], s: &Settings, date: u32) -> Result<Vec<u8>, String> {
+    const ROOM: usize = 128;
+    const NONE: &[u8] = b"alpaca: the version of the package\0";
+    let mut out = runtime.to_vec();
+    if let Some(at) = out.windows(ROOM).position(|w| w.starts_with(NONE) && w[NONE.len()..].iter().all(|b| *b == 0)) {
+        let mut text = amiga_text(&format!("$VER: {} {} ({})", installer_name(s), s.package.version, day(date)))?;
+        text.truncate(ROOM - 1);
+        out[at..at + ROOM].fill(0);
+        out[at..at + text.len()].copy_from_slice(&text);
+    }
+    Ok(out)
+}
+
 pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
     // Similar files next to each other compress better: programs first, then by the end of the name.
     files.sort_by_cached_key(|f| {
@@ -79,6 +111,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     });
     let mut all: Vec<u8> = look.resources.iter().flat_map(|r| r.data.iter().copied()).collect();
     all.extend(files.iter().flat_map(|f| f.data.iter().copied()));
+    let runtime = &with_version(runtime, s, files.iter().map(|f| f.date).max().unwrap_or(0))?[..];
     let mut out = runtime.to_vec();
     let start = out.len() as u64;
     let mut ix = Out(Vec::new());

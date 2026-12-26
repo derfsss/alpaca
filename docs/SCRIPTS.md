@@ -53,7 +53,36 @@ Only in `plan()`:
 | `alpaca.startup(line)` | A line in `S:User-Startup` |
 | `alpaca.variable(name, value)` | A variable in `ENV:` and `ENVARC:` |
 | `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings` |
+| `alpaca.convert(file, text)` | New contents for a settings file that is there, also if the user changed it. See below |
 | `alpaca.run(command)` | A command for after the installation. **Alpaca can't undo what it does** |
+
+## When a new version has other settings
+
+An update never replaces a settings file that the user changed. If your program can't read its old settings any more, convert
+them: read the old file, map each setting to its new one, and give the result to `alpaca.convert()`.
+
+```lua
+-- Version 1.1 had lines like "speed 2". Now it is SPEED=fast.
+local speeds = { ["1"] = "slow", ["2"] = "normal", ["3"] = "fast" }
+
+function plan()
+  local file = "settings/game.cfg"
+  local old = alpaca.read(alpaca.drawer() .. "/" .. file)
+  if not old or old:find("^FORMAT=2") then return end          -- none, or converted already
+  local new = "FORMAT=2\n"
+  for key, value in old:gmatch("(%S+) ([^\r\n]*)") do
+    if key == "speed" then new = new .. "SPEED=" .. (speeds[value] or "normal") .. "\n"
+    elseif key == "name" then new = new .. "PLAYER=" .. value .. "\n" end
+  end
+  alpaca.convert(file, new)
+end
+```
+
+- Look at what is in the file, as here, not only at `alpaca.installed()`. After uninstalling, old settings can still be there
+  while nothing is installed. The user may also skip a version.
+- The old file stays beside the new one, for example as `game.cfg.1.1`, until the next update.
+- It is part of the plan: a dry run shows it, and if anything goes wrong the old file is back.
+- It is for text files. For others, let your program convert them when it starts, or use `[[run]]`, which can't be undone.
 
 Lua's `string`, `table` and `math` are there. `io`, `os`, `package`, `debug`, `load` and similar functions are not.
 

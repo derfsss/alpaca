@@ -12,12 +12,16 @@ CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpa
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
 SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
 N = 5   # drawers in SUM
+OWN = ['MakeDir Test:t/App/own', 'MakeDir Test:t/App/own/deep', *(f'Copy {U}user Test:t/App/own/{n} CLONE QUIET' for n in ('conv', 'deep/two')), 'Protect Test:t/App/own/conv r']   # what the program made
+SCRIPT = '[scripts]\nfile = "two.lua"\n'
+LUA = b'function plan()\n  local old = alpaca.read(alpaca.drawer() .. "/own/conv")\n  if old and not old:find("^FORMAT") then alpaca.convert("own/conv", "FORMAT=2\\n{drawer} " .. old) end\nend\n'
 SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App QUIET'),
-    'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET'], V2 + ' QUIET'),
-    'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET', *OWN], V2 + ' QUIET'),
+    'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
     'repair':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/prog CLONE QUIET', f'Copy {U}user Test:t/App/settings CLONE QUIET', 'Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET'], V1 + ' REPAIR QUIET'),
-    'remove':    ([V1 + ' TO Test:t/App QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'remove':    ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE QUIET'),
+    'copy':      ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'
 
@@ -30,6 +34,7 @@ def make(d, alpaca, runtime, newer, treesum):
     two = {**same, 'prog': b'\x7fELF two' + bytes(99000), 'new/fresh': b'only in 2\n', 'docs/guide': b'2\n' * 999, 'ro/locked': b'version 2\n', 'conf': b'new defaults\n'}
     art = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'builder', 'art')
     for v, n in ((1, 'installer'), (2, 'uninstall')): put(f'icon{v}.png', open(os.path.join(art, n + '.png'), 'rb').read())
+    put('two.lua', LUA)
     put('zlib.txt', b'Words of the zlib test licence.\n')
     for v in (1, 2): put(f'src{v}/lib/x.library', b'\x7fELF $VER: x.library %d.0 (1.1.2026)\0' % v)
     for v, files in ((1, one), (2, two)):
@@ -43,7 +48,7 @@ date = 2026-01-0{v}
 [[licence]]
 name = "Zlib test"
 file = "zlib.txt"
-[[component]]
+{SCRIPT if v == 2 else ''}[[component]]
 id = "files"
 name = "All"
 files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/docs" }},
@@ -64,6 +69,8 @@ value = "{{drawer}}"
 [[write]]
 file = "{{drawer}}/settings"
 text = "version {v}\\n"
+[[settings]]
+path = "{{drawer}}/own"
 [[icon]]
 for = "{{drawer}}"
 picture = "icon{v}.png"

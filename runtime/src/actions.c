@@ -108,7 +108,7 @@ int file_version(const char *path, char out[16])
         int32 len = keep + n, last = n < SIZE;                   /* the text may cross the end of a piece */
         b[len] = 0;
         for (int32 i = 0; !found && i + 5 < (last ? len : len - OVER + 5); i++) {
-            if (memcmp(b + i, "$VER:", 5)) continue;
+            if (b[i] != '$' || memcmp(b + i + 1, "VER:", 4)) continue;
             for (const char *s = b + i + 5, *end = s + 200; s < end && (unsigned char)*s >= 32 && !found;) {
                 while (*s == ' ') s++;
                 size_t k = strcspn(s, " \r\n\t"), d1 = strspn(s, "0123456789"), d2 = d1 && s[d1] == '.' ? strspn(s + d1 + 1, "0123456789") : 0;

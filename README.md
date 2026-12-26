@@ -47,9 +47,14 @@ Everything else is optional:
 | Icons, and one that uninstalls | `[[icon]]` | [weather](examples/weather/alpaca.toml) |
 | An `.lha` with the installer and its icon | `[output]` | [weather](examples/weather/alpaca.toml) |
 | Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
+| Settings and saved work that stay the user's own | `[[settings]]` with `path` | [template](builder/templates/full/alpaca.toml) |
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
+| Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
+
+`alpaca build` makes `Install_<drawer>`. Its version is in Workbench's Information window, not in its name. The `.lha` has the
+version in its name.
 
 Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text, where lines that
 were only broken because they were full are joined. A file can also go to a
@@ -84,18 +89,20 @@ read, written and deleted.
 On AmigaOS 4.1 Final Edition Update 3 or newer, start the installer from Workbench, or without arguments from the Shell,
 to get the window. With arguments it works in the Shell:
 
-    MyGame-1.1-Install TO Work:MyGame          install
-    MyGame-1.1-Install TO Work:MyGame COMPONENTS game,music      or COMPONENTS all
-    MyGame-1.2-Install QUIET                   update it where it is; add OLDER to go back to an older version
-    MyGame-1.1-Install TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
-    MyGame-1.1-Install REPAIR                  replace changed or damaged files of the same version
-    MyGame-1.1-Install LICENCES                show all licences
-    MyGame-1.2-Install DRYRUN                  show what would change
-    MyGame-1.2-Install LIST                    show the files
-    MyGame-1.2-Install CHECK                   check the installer itself
+    Install_MyGame TO Work:MyGame          install
+    Install_MyGame TO Work:MyGame COMPONENTS game,music      or COMPONENTS all
+    Install_MyGame QUIET                   update it where it is; add OLDER to go back to an older version
+    Install_MyGame TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
+    Install_MyGame REPAIR                  replace changed or damaged files of the same version
+    Install_MyGame LICENCES                show all licences
+    Install_MyGame DRYRUN                  show what would change
+    Install_MyGame LIST                    show the files
+    Install_MyGame CHECK                   check the installer itself
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
-    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
 - If anything goes wrong, or you press Ctrl-C, everything is put back as it was. After a crash or a power cut, the next
   start of any Alpaca installer does that.
@@ -103,6 +110,11 @@ to get the window. With arguments it works in the Shell:
 - A file that was there before and isn't part of an earlier version is never replaced: the installer stops.
 - A file you changed is kept, both when updating and when uninstalling. Only repairing replaces it, and in the window you are
   asked first. Settings files that Alpaca wrote stay even then.
+- Uninstalling asks what to do with the user's settings: keep them, copy them to a new drawer first, or remove them too. In the
+  Shell they stay unless you add `SETTINGS`. They are the files Alpaca wrote (`[[write]]`, `[[variable]]`) and everything in the
+  files and drawers that `[[settings]]` names, such as saved games. A copy has the same drawers inside, so putting settings back
+  means copying them into the program's drawer. What was in `ENVARC:` is in its drawer `ENVARC`. A variable that was there
+  before the installation always stays, since it may belong to another program, unless `[[settings]]` names it.
 
 ## Building
 

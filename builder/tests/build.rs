@@ -34,10 +34,10 @@ fn error(dir: &Path, body: &str, part: &str) {
 fn a_package_can_translate_our_words_into_any_language() {
     let d = folder("ours", &[("p", b"x"), ("s.lua", b"")]);
     let body = format!("[scripts]\nfile = \"s.lua\"\n[[language]]\ncode = \"pl\"\ntexts = \"pl.toml\"\n{}", one("{ from = \"p\" }"));
-    std::fs::write(d.join("pl.toml"), "\"_Next\" = \"_Dalej\"\n\"%s %s is installed\" = \"Zainstalowano %s %s\"").unwrap();
+    std::fs::write(d.join("pl.toml"), "\"_Next\" = \"_Dalej\"\n\"%.200s has been installed in %.1800s\" = \"Zainstalowano %.200s w %.1800s\"").unwrap();
     make(&d, &body).unwrap();
     make(&d, &body.replace("[scripts]\nfile = \"s.lua\"\n", "")).unwrap();
-    std::fs::write(d.join("pl.toml"), "\"%s %s is installed\" = \"Zainstalowano %s %s %s\"").unwrap();
+    std::fs::write(d.join("pl.toml"), "\"%.200s has been installed in %.1800s\" = \"Zainstalowano %s %s %s\"").unwrap();
     error(&d, &body, "% signs");
 }
 
@@ -65,7 +65,12 @@ fn everything_is_where_the_format_says() {
     let noise: Vec<u8> = (0u32..(5 << 18)).flat_map(|i| Sha256::digest(i.to_be_bytes())[..4].to_vec()).collect();
     let d = folder("format", &[("b/x", b"\x7fELFprogram"), ("b/noise", &noise), ("b/empty", b"")]);
     let out = make(&d, &one("{ from = \"b/*\" }")).unwrap();
-    assert!(out.starts_with(alpaca::RUNTIME));
+    // The first version in the file is that of the package, with the date of its newest file. The rest is the runtime.
+    let first = out.windows(5).position(|w| w == b"$VER:").unwrap();
+    assert!(out[first..].starts_with(b"$VER: Install_Test 1.1 ("), "{}", String::from_utf8_lossy(&out[first..first + 60]));
+    let r = alpaca::RUNTIME;
+    assert!(out[..first] == r[..first] && out[first + 128..r.len()] == r[first + 128..]);
+    assert!(r[first..].starts_with(b"alpaca: the version of the package\0"));
     let n = |at: usize, len: usize| out[at..at + len].iter().fold(0u64, |v, b| v << 8 | *b as u64) as usize;
     let t = out.len() - 72;
     assert_eq!((&out[t..t + 8], &out[t + 64..]), (&b"ALPACA01"[..], &b"ALPACEND"[..]));
@@ -224,7 +229,7 @@ fn translations_are_complete() {
         if f.extension().is_some_and(|e| e == "c") && f.file_name().unwrap() != "notices.c" { source += &std::fs::read_to_string(f).unwrap() }
     }
     let mut said = std::collections::BTreeSet::new();
-    let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall "];
+    let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall ", "VER: Alpaca runtime "];
     let starts = ["tr(", "fail(", "tell(", "translate(", "say(", "button(", "ask(", "window_message(", "return ", "err = ", "progress(", "next_text = ", "NO_MEMORY[] = ", "STOPPED[] = ", "[] = ", "|| ask("];
     let lines = source.replace("\\\n", "");
     let bytes = lines.as_bytes();
@@ -350,7 +355,7 @@ fn icons_and_archive() {
     error(&d, &body("[[icon]]\nfor = \"C:p\"\npicture = \"a.png\""), "start with {drawer}");
     make(&d, &body("")).unwrap();
     let s = alpaca::settings::read(&d.join("alpaca.toml")).unwrap();
-    let a = alpaca::archive(&s, &d, "Test-Install", b"123456789").unwrap();
+    let a = alpaca::archive(&s, &d, "Install_Test", b"123456789").unwrap();
     assert_eq!(a[2..7], *b"-lh0-");
     assert_eq!((a[19], a[20], a[21]), (0, 1, 12));                 // rwed, level 1, length of the name
     assert_eq!(a[34..37], [0x3d, 0xbb, b'A']);                     // the well-known checksum of "123456789" is BB3D
@@ -380,6 +385,19 @@ fn elf(needed: &[&str], text: &[u8]) -> Vec<u8> {
     b[32..36].copy_from_slice(&at.to_be_bytes());
     b[46..52].copy_from_slice(&[0, 40, 0, 3, 0, 1]);
     b
+}
+
+#[test]
+fn the_users_own_files() {
+    let d = folder("own", &[("p", b"x")]);
+    let with = |p: &str| format!("{}\n[[settings]]\npath = \"{p}\"\n", one("{ from = \"p\" }"));
+    for (p, name) in [("{drawer}/saves", "saves"), ("{drawer}/a/b.cfg", "a/b.cfg"), ("{drawer}/saves/", "saves"), ("envarc:My Game", "ENVARC:My Game")] {
+        let out = make(&d, &with(p)).unwrap();
+        let want = [&[8, 0xff, 0xff, 0, name.len() as u8], name.as_bytes(), &[0, 0, 0, 0]].concat();
+        assert!(out.windows(want.len()).any(|w| w == want), "{p}");
+    }
+    for p in ["{drawer}", "{drawer}/", "saves", "SYS:Prefs", "{drawer}/a//b", "{drawer}/LIBS:x", "ENVARC:", "/x"] { assert!(make(&d, &with(p)).is_err(), "{p}") }
+    error(&d, &with("ENVARC:sys/x.prefs"), "belongs to AmigaOS");
 }
 
 #[test]

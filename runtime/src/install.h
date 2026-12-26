@@ -7,6 +7,8 @@
 #include "record.h"
 /* A small file that Alpaca writes itself. swap is its EDIT_FILE in the plan, or -1 if the file is new. */
 typedef struct { char *path, *ready; Text text; int swap; } Edit;
+/* A copy of the user's file, made when uninstalling. Both are numbers of changes in the plan. */
+typedef struct { uint32_t from, to; uint64_t size; } Copy;
 typedef struct {
     Package *p;                  /* NULL when uninstalling */
     Record old;                  /* the installed version, if there is one */
@@ -19,6 +21,11 @@ typedef struct {
     int unreadable;              /* a file of the same version can't be read. Repairing would replace it */
     uint32_t changed, mended;    /* files of the same version that are not as they were installed: kept, or to be put right */
     Edit *edits;
+    Copy *copies;
+    uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
+    uint64_t settings_size;
+    Text where;                  /* and where they are, a line for each place */
+    char copy_to[PATHLEN];
     const uint8_t *selected;
     Fill fill;
     char drawer[PATHLEN], record_file[256];
@@ -28,7 +35,9 @@ void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
 enum { OLDER_TOO = 1, REPAIR_IT = 2 };
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how);
-const char *job_uninstall(Job *o, const char *id);
+/* What happens to the user's own files: settings that Alpaca wrote, and what the package calls [[settings]]. */
+enum { KEEP_SETTINGS, REMOVE_SETTINGS, COPY_SETTINGS };          /* the last copies them to a new drawer, then removes them */
+const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to);
 /* Compares what was installed with its record. Says which files are missing or changed, and returns NULL if none is. */
 const char *verify(const char *id);
 void job_show(const Job *o);

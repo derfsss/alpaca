@@ -24,7 +24,10 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_LAST = DO_FILE };
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_LAST = DO_SETTINGS, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+#define VERSION_ROOM 128
+#define NO_VERSION "alpaca: the version of the package"
+extern const char package_version[VERSION_ROOM];                 /* see _version.c */
 typedef struct { int kind, script; uint32_t component; const char *a, *b; } Action;   /* component 0xffff: always */
 typedef struct {
     BPTR fh;

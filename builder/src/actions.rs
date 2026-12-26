@@ -11,6 +11,7 @@ pub enum Kind {
     Library = 5,
     Memory = 6,
     File = 7,
+    Settings = 8,
 }
 
 #[derive(Debug)]
@@ -85,6 +86,18 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         }).ok_or_else(|| format!("write file \"{}\": it has to start with {{drawer}}/ or one of {}", x.file, PLACES.join(" ")))?;
         for part in to.split_once(':').map_or(to.as_str(), |t| t.1).split('/') { crate::files::check_part(part)?; }
         out.push(Action { kind: Kind::File, component: part(&x.component)?, a: amiga_text(&to)?, b: template(&x.text, &fields)? });
+    }
+    for x in &s.settings {
+        let wrong = |why: &str| Err(format!("settings path \"{}\": {why}", x.path));
+        let path = x.path.trim_end_matches('/');
+        let to = if let Some(p) = path.strip_prefix("{drawer}/") { p.to_string() }
+            else if path.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("ENVARC:")) { format!("ENVARC:{}", &path[7..]) }
+            else { return wrong("it has to start with {drawer}/ or ENVARC:") };
+        let inner = to.strip_prefix("ENVARC:").unwrap_or(&to);
+        for part in inner.split('/') { crate::files::check_part(part)?; }
+        // Removing these would remove the settings of AmigaOS itself.
+        if to.starts_with("ENVARC:") && inner.split('/').next().is_some_and(|p| p.eq_ignore_ascii_case("Sys")) { return wrong("ENVARC:Sys belongs to AmigaOS") }
+        out.push(Action { kind: Kind::Settings, component: 0xffff, a: amiga_text(&to)?, b: Vec::new() });
     }
     for x in &s.run {
         out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });

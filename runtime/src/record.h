@@ -11,8 +11,9 @@ typedef struct {
     const char **parts;          /* "1 id" for each component that was chosen, "0 id" for the others */
     const char **values;         /* "field answer" */
     const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
+    const char **settings;       /* files and drawers that are the user's own, named like files */
     const char *startup;         /* the name of its block in S:User-Startup, or NULL */
-    uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues;
+    uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings;
 } Record;
 void record_path(const char *id, char *out, int size);
 int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged */

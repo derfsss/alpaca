@@ -8,6 +8,7 @@
 | `sample.py`, `sample.txt` | Bits, dates, names, damaged installers, updating | `sample.py <T>/sample <alpaca.exe> <luatest>`; the installers go to `Test:s`, and those of `undo.py` to `Test:u` |
 | `actions.py`, `actions.txt`, `script.txt` | Shared files, assigns, startup lines, variables, forms, scripts, languages | `actions.py <T>/actions <alpaca.exe>`; the files go to `Test:a` |
 | `repair.txt` | Repairing, `VERIFY`, licences, templates | the installers of `undo.py` go to `Test:u`, those of `sample.py` to `Test:s`, that of `alpaca new <T>/Full full` to `Test:r/full` |
+| `settings.txt` | Keeping, copying, removing and converting what is the user's | `v1`, `v2`, `user` and `treesum` of `undo.py` go to `Test:u` |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |

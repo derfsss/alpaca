@@ -24,7 +24,8 @@ int record_read(const char *id, Record *r)
     r->assigns = calloc(lines, sizeof *r->assigns);
     r->shared = calloc(lines, sizeof *r->shared);
     r->values = calloc(lines, sizeof *r->values);
-    int ok = r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
+    r->settings = calloc(lines, sizeof *r->settings);
+    int ok = r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -37,6 +38,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
         else if (!strcmp(line, "assign")) r->assigns[r->nassigns++] = v;
         else if (!strcmp(line, "startup")) r->startup = v;
+        else if (!strcmp(line, "settings")) r->settings[r->nsettings++] = v;
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;
         else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
@@ -67,7 +69,7 @@ const Had *record_find(const Record *r, const char *name)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values);
+    free(r->text); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values); free(r->settings);
     memset(r, 0, sizeof *r);
 }
 

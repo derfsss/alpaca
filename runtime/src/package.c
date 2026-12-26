@@ -179,7 +179,7 @@ const char *package_open(Package *p, const char *path)
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
         a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = str(&in);
-        if (in.bad || a->kind < 1 || a->kind > DO_LAST || (a->kind == DO_FILE && !safe_name(a->a)) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
+        if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_SETTINGS) && !safe_name(a->a)) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 54) return DAMAGED;
