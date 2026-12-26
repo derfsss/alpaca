@@ -59,6 +59,18 @@ fn same_input_gives_the_same_file() {
     assert!(make(&d, &body).unwrap() == make(&d, &body).unwrap());
 }
 
+#[test]
+fn restarts() {
+    let d = folder("restart", &[("m/Kickstart/x.kmod", b"x")]);
+    let kick = |r: &str| one(&format!("{{ from = \"m/**\", to = \"SYS:\", restart = \"{r}\" }}"));
+    let level = |out: Vec<u8>| out[out.len() - 72 - 33]; // before the checksum of the last file, at the end of the index
+    assert_eq!(level(make(&d, &one("{ from = \"m/**\" }")).unwrap()), 0);
+    assert_eq!(level(make(&d, &kick("none")).unwrap()), 1);
+    assert_eq!(level(make(&d, &kick("cold")).unwrap()), 3);
+    error(&d, &kick("warm"), "only a cold restart");
+    error(&d, &kick("hot"), "unknown variant");
+}
+
 /// Reads the package again without the writer's code.
 #[test]
 fn everything_is_where_the_format_says() {

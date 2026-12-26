@@ -5,6 +5,7 @@
 #include "notices.h"
 #include "script.h"
 #include "report.h"
+#include "restart.h"
 #include "view.h"
 #include <classes/window.h>
 #include <gadgets/button.h>
@@ -382,6 +383,7 @@ static const char *ready_text(const char *err, int update)
                  (unsigned long)(job.replaced + job.mended), (unsigned long)job.removed, size_text(job.bytes));
         text_add(&page_text, "b\n");
         view_add(&page_text, 'p', t);
+        if (job.restart) view_add(&page_text, 'p', tr("Afterwards the Amiga has to be restarted."));
         view_add(&page_text, 'p', tr("Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was."));
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
@@ -409,6 +411,7 @@ static const char *end_text(const char *err)
         } else view_add(&page_text, 'h', tr("Installation complete"));
         snprintf(t, sizeof t, tr("%.200s has been installed in %.1800s"), pkg->name, job.drawer);
         view_add(&page_text, 'p', t);
+        if (job.restart) view_add(&page_text, 'p', restart_text(&job));
         if (own) text_add(&page_text, "%s", (char *)own + head);
         free(own);
     }
@@ -625,6 +628,7 @@ static void show_licences(Package *p)
 }
 
 /* Waits for Back, Next or Cancel. */
+static int broken;                                               /* by Ctrl-C */
 static int answer(void)
 {
     uint32 sig = 0;
@@ -633,7 +637,21 @@ static int answer(void)
         events();
         if (wanted == ABOUT && pkg) { show_licences(pkg); wanted = 0; }
         if (wanted) return wanted;
-        if (IExec->Wait(sig | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) return CANCEL;
+        if (IExec->Wait(sig | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) { broken = 1; return CANCEL; }
+    }
+}
+
+/* The last page. If the installation can't work without a restart, there is no Later. The user still chooses the moment. */
+static void finish(void)
+{
+    if (!job.restart) { buttons("C_lose", 0, 1, 0); answer(); return; }
+    buttons("_Restart now", 0, 1, !job.must_restart);
+    SET(cancel, GA_Text, tr("_Later"));
+    for (;;) {
+        int what = answer();
+        if (what == NEXT) { restart_wanted = job.restart; return; }
+        if (what == CANCEL && (broken || !job.must_restart)) return;
+        if (what == CANCEL) window_message(restart_text(&job));
     }
 }
 
@@ -670,9 +688,10 @@ static int walk(int update)
             if (!err) err = job_run(&job);
             working_now = 0;
             done = !err;
+            if (done) restart_look(&job);
             now++;
             continue;
-        case S_END: show_text(end_text(err)); buttons("C_lose", 0, 1, 0); answer(); free(text); return done ? RETURN_OK : RETURN_FAIL;
+        case S_END: show_text(end_text(err)); if (done) finish(); else { buttons("C_lose", 0, 1, 0); answer(); } free(text); return done ? RETURN_OK : RETURN_FAIL;
         }
         buttons(next_text, now > 0, can_next, 1);
         switch (answer()) {
@@ -900,8 +919,11 @@ int window_uninstall(const char *id)
             c += len + 1;
             if (*c) c++;
         }
+        int kind = err ? 0 : job.restart;
+        if (kind && k < sizeof t) snprintf(t + k, sizeof t - k, "\n\n%s", restart_text(&job));
         job_free(&job);
-        window_message(t);
+        if (!kind) window_message(t);
+        else if (ask(t, "Restart now|Later")) { restart_wanted = kind; break; }
     }
     say = tell_nobody;
     unlock_home();

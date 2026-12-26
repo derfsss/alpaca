@@ -12,6 +12,7 @@ typedef struct {
     const char **values;         /* "field answer" */
     const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
     const char **settings;       /* files and drawers that are the user's own, named like files */
+    int restart;                 /* what the package asks for, also after uninstalling, or 0 */
     const char *startup;         /* the name of its block in S:User-Startup, or NULL */
     uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings;
 } Record;

@@ -1,6 +1,6 @@
 //! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
 use crate::files::amiga_text;
-use crate::settings::Settings;
+use crate::settings::{Restart, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -12,6 +12,7 @@ pub enum Kind {
     Memory = 6,
     File = 7,
     Settings = 8,
+    Restart = 9,
 }
 
 #[derive(Debug)]
@@ -101,6 +102,9 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     }
     for x in &s.run {
         out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });
+    }
+    if let Some(b) = match s.package.restart { Restart::Warm => Some("warm"), Restart::Cold => Some("cold"), _ => None } {
+        out.push(Action { kind: Kind::Restart, component: 0xffff, a: Vec::new(), b: b.into() });
     }
     Ok(out)
 }

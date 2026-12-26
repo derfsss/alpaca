@@ -1,4 +1,5 @@
 #include "install.h"
+#include "restart.h"
 #include "form.h"
 #include "language.h"
 #include "script.h"
@@ -29,7 +30,7 @@ static int join(char *out, const char *drawer, const char *name)
 }
 
 /* Where a file goes: in the drawer, or its real place if it has a colon, since LIBS: can stand for several drawers. */
-static int place(char *out, const char *drawer, const char *name)
+int place(char *out, const char *drawer, const char *name)
 {
     char full[PATHLEN];
     if (!join(out, drawer, name)) return 0;
@@ -393,7 +394,7 @@ static int plan_shared_file(Job *o, const File *f, const char *path, const uint8
     }
     if (!file_version(path, theirs) || !*f->version) { tell("Another file is there already, so it stays: %s", path); return 0; }
     if (version_compare(theirs, f->version) >= 0) { tell("%s stays, because version %s is not older than %s.", path, theirs, f->version); return 0; }
-    tell("%s %s is replaced by version %s. Restart the Amiga after the installation if it is in use.", path, theirs, f->version);
+    tell("%s %s is replaced by version %s.", path, theirs, f->version);
     return 1;
 }
 
@@ -562,7 +563,7 @@ void job_free(Job *o)
 {
     for (uint32_t i = 0; i < o->nedits; i++) { free(o->edits[i].path); free(o->edits[i].ready); text_free(&o->edits[i].text); }
     free(o->edits);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime); free(o->copies); text_free(&o->where);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
 }
 
@@ -627,25 +628,25 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if ((n = look(path, NULL)) == NOTHING) {
             plan_drawers(&o->j, path);
             journal_add(&o->j, MAKE_FILE, path);
-            o->todo[i] = 1; o->fresh++;
+            o->todo[i] = IS_NEW; o->fresh++;
         } else if (n == IS_DRAWER) { IDOS->SetIoErr(0); return fail("There is a drawer with the name of a file", path); }
         else if (!hash_file(path, sha)) {                        /* a damaged disk, perhaps */
             o->unreadable = same && was && !shared;
             if (!mend || own || !o->unreadable) { o->changed += o->unreadable; return fail("Could not read", path); }
-            journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++;
+            journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = REPLACES; o->mended++;
             tell("Not as it was installed, so it is replaced: %s", path);
         }
         else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours && !own) continue; }  /* the same file; not ours if it was there first */
         else if (shared) {
-            if (plan_shared_file(o, f, path, sha)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
+            if (plan_shared_file(o, f, path, sha)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = REPLACES; o->replaced++; }
             else if (!ours) continue;
         }
         else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
         else if (!was && own) kept(path);                         /* from an earlier installation */
         else if (!was) { IDOS->SetIoErr(0); return fail("This file exists and doesn't belong to an earlier version, so nothing was changed", path); }
-        else if (!memcmp(sha, was->sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
+        else if (!memcmp(sha, was->sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = REPLACES; o->replaced++; }
         else if (is_icon(f->name)) hex(was->sha, h);
-        else if (mend && !own) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++; tell("Not as it was installed, so it is replaced: %s", path); }
+        else if (mend && !own) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = REPLACES; o->mended++; tell("Not as it was installed, so it is replaced: %s", path); }
         else { hex(was->sha, h); kept(path); o->changed += same && !own; }
         if (o->todo[i]) o->bytes += f->size;
         text_add(&o->record, "%s %s %s\n", shared ? "shared" : own ? "written" : "file", h, f->name);
@@ -661,6 +662,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
+    restart_plan(o);
+    if (o->uninstall_restart) text_add(&o->record, "restart %s\n", o->uninstall_restart == RESTART_COLD ? "cold" : "warm");
     for (uint32_t i = o->old.ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, o->old.drawers[i]); /* if they are empty now */
     for (uint32_t i = 0; i < o->old.ndrawers; i++) text_add(&o->record, "made %s\n", o->old.drawers[i]);
     for (uint32_t i = 0; i < o->j.n; i++)
@@ -803,6 +806,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     if (!had) return fail("Alpaca has not installed this", id);
     if (had < 0) return fail("Its record is damaged", o->record_file);
     strlcpy(o->drawer, r->drawer, sizeof o->drawer);
+    o->restart = r->restart;
     if (settings == COPY_SETTINGS && (err = check_copy(o, copy_to))) return err;
     for (uint32_t i = 0; i < r->nfiles; i++) {
         const char *name = r->files[i].name;

@@ -55,6 +55,7 @@ Only in `plan()`:
 | `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings` |
 | `alpaca.convert(file, text)` | New contents for a settings file that is there, also if the user changed it. See below |
 | `alpaca.run(command)` | A command for after the installation. **Alpaca can't undo what it does** |
+| `alpaca.restart(kind)` | The Amiga has to be restarted afterwards: `"warm"`, or `"cold"` for files in `SYS:Kickstart` |
 
 ## When a new version has other settings
 

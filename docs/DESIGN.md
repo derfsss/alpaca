@@ -70,7 +70,10 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 test, 3,985 cases with a failure or crash at every step, and 19 power cuts, among them three while uninstalling with a copy from one
 volume to another. Not repeated with this: the X5000, other file systems, and the installer over 2 GB.
 
-**Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
+**After restarting was added, on QEMU with SFS** (26 December 2026): the same again with 3,985 crash cases, 19 power cuts and
+17 checks of the rules for restarting, none wrong. Not repeated: the X5000, other file systems, and the installer over 2 GB.
+
+**Not tried yet:** a cold restart, which hangs QEMU, a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
 
@@ -219,7 +222,33 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 
 - A newer shared file is never replaced.
 - A file the user has changed is kept.
-- If a shared library is replaced, the user is told to restart the Amiga if it is in use.
+- If the Amiga has to be restarted, the last page offers it. See below.
+
+## Restarting
+
+`IExec->ColdReboot()` is the **warm** restart: it doesn't load the files in `SYS:Kickstart` again. `IExec->IceColdReboot()`
+is the **cold** one. What decides, the strongest first:
+
+1. The settings: `restart = "none"`, `"warm"` or `"cold"` for files, and `"warm"` or `"cold"` for the whole package. Or the
+   script: `alpaca.restart()`.
+2. A file in `SYS:Kickstart` was written: cold.
+3. A file in `DEVS:Monitors`, `DEVS:DOSDrivers` or `SYS:WBStartup` was replaced: warm.
+4. A library, device or class was replaced: Alpaca looks if the old version is still used, and only then offers a warm one.
+
+Only files that were really written count, so the same installation again asks for nothing. With 1 to 3 the last page has
+only **Restart now**, and the user chooses the moment, so that they can save their work first. With 4 there is also **Later**.
+The Shell never restarts by itself: it says that a restart is needed, or does it with `RESTART`.
+
+**How Alpaca looks if an old library is still used.** After the installation it finds the library in exec's lists. If
+nobody has it open, `RemLibrary()` removes it, because AmigaOS did that by itself only sometimes when we tried. That is not
+enough: AmigaOS keeps files it has loaded for some minutes, and gave us the old library again when the new one was too much
+like it (same size, and the same sections). So Alpaca waits two seconds, opens the new file, and compares the version it gets.
+Devices are not opened, so if an old one was in memory, a restart is offered.
+
+**What it doesn't see:** handlers in `L:`, shared objects in `SOBJS:` and programs that are running. Use `restart` for those.
+
+**Tried on QEMU:** all rules, and a real warm restart. A cold restart stops QEMU for good, also without Alpaca. It is not
+tried on a real Amiga yet.
 
 ## Record and uninstall
 

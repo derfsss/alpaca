@@ -1,0 +1,79 @@
+FailAt 100
+UnSetEnv >NIL: ALPACA_TEST
+Delete >NIL: Test:out SYS:Alpaca SYS:Kickstart/alpacatest DEVS:Monitors/alpacatest LIBS:alpacatest.library RAM:o ALL FORCE QUIET
+Test:q/v1 TO Test:out >RAM:o
+Search >NIL: RAM:o "After a restart" QUIET
+Test:u/treesum -t "a new library needs none rc $RC, expected 5"
+Test:q/uselib
+Test:q/v3 RESTART >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "replaced, not in use, needs none rc $RC, expected 5"
+Test:q/uselib >RAM:o
+Search >NIL: RAM:o "opened 3.1" QUIET
+Test:u/treesum -t "and the new one loads rc $RC, expected 0"
+Test:q/v3 RESTART >RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "the same again needs none rc $RC, expected 5"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.restart RESTART >RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "uninstalling needs none rc $RC, expected 5"
+Delete >NIL: LIBS:alpacatest.library FORCE QUIET
+Test:q/v1 TO Test:out QUIET
+Run >NIL: Test:q/uselib hold
+Wait 1
+Test:q/v3 DRYRUN
+Test:q/v3 RESTART >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "test: warm restart" QUIET
+Test:u/treesum -t "replaced while in use rc $RC, expected 0"
+Wait 9
+Wait 1
+Test:q/uselib
+Delete >NIL: Test:out SYS:Alpaca LIBS:alpacatest.library ALL FORCE QUIET
+Wait 3
+Copy Test:q/lib1 LIBS:alpacatest.library
+Test:q/uselib
+Test:q/v2 TO Test:out >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "old version of: alpacatest.library" QUIET
+Test:u/treesum -t "a new version that is too much alike rc $RC, expected 0"
+Test:q/uselib
+Delete >NIL: Test:out SYS:Alpaca LIBS:alpacatest.library ALL FORCE QUIET
+Test:q/k1 TO Test:out DRYRUN
+Test:q/k1 TO Test:out RESTART >RAM:o
+Search >NIL: RAM:o "test: cold restart" QUIET
+Test:u/treesum -t "kickstart file rc $RC, expected 0"
+Test:q/k1 RESTART >RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "kickstart file again rc $RC, expected 5"
+Delete >NIL: Test:out SYS:Alpaca SYS:Kickstart/alpacatest ALL FORCE QUIET
+Test:q/knone TO Test:out RESTART >RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "kickstart file set to none rc $RC, expected 5"
+Delete >NIL: Test:out SYS:Alpaca SYS:Kickstart/alpacatest ALL FORCE QUIET
+Test:q/m1 TO Test:out RESTART >RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "a new monitor rc $RC, expected 5"
+Test:q/m2 RESTART >RAM:o
+Search >NIL: RAM:o "test: warm restart" QUIET
+Test:u/treesum -t "a replaced monitor rc $RC, expected 0"
+Delete >NIL: Test:out SYS:Alpaca DEVS:Monitors/alpacatest ALL FORCE QUIET
+Test:q/f1 TO Test:out RESTART >RAM:o
+Search >NIL: RAM:o "test: cold restart" QUIET
+Test:u/treesum -t "a file set to cold rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.restart.f QUIET
+Test:q/s1 TO Test:out RESTART >RAM:o
+Search >NIL: RAM:o "test: cold restart" QUIET
+Test:u/treesum -t "a script asks rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.restart.s QUIET
+Test:q/sbad TO Test:out
+Test:u/treesum -t "a script asks for something else rc $RC, expected 20"
+Test:q/p1 TO Test:out LANGUAGE deutsch
+Test:u/treesum -t "without RESTART it only says so rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.restart.p RESTART >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "test: warm restart" QUIET
+Test:u/treesum -t "and after uninstalling rc $RC, expected 0"
+Test:u/treesum Test:out SYS:Alpaca SYS:Kickstart/alpacatest
+Delete >NIL: Test:out SYS:Alpaca RAM:o ALL FORCE QUIET

@@ -127,11 +127,18 @@ static int l_convert(lua_State *L)
 }
 static int l_run(lua_State *L) { return add(L, DO_RUN, "", luaL_checkstring(L, 1)); }
 
+static int l_restart(lua_State *L)
+{
+    const char *kind = luaL_optstring(L, 1, "warm");
+    if (strcmp(kind, "warm") && strcmp(kind, "cold")) return luaL_error(L, "use \"warm\" or \"cold\"");
+    return add(L, DO_RESTART, "", kind);
+}
+
 static const luaL_Reg functions[] = {
     {"stop", l_stop}, {"say", l_say}, {"value", l_value}, {"set", l_set}, {"selected", l_selected}, {"select", l_select}, {"drawer", l_drawer},
     {"installed", l_installed}, {"exists", l_exists}, {"file_version", l_file_version}, {"library", l_library}, {"compare", l_compare},
     {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
-    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {NULL, NULL}};
+    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"restart", l_restart}, {NULL, NULL}};
 
 static void watch(lua_State *L, lua_Debug *d) { (void)d; if (stopped()) { strlcpy(stop_text, STOPPED, sizeof stop_text); luaL_error(L, "stop"); } }
 

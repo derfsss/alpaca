@@ -51,6 +51,7 @@ Everything else is optional:
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
+| A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
 
 `alpaca build` makes `Install_<drawer>`. Its version is in Workbench's Information window, not in its name. The `.lha` has the
@@ -99,6 +100,7 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame QUIET                   update it where it is; add OLDER to go back to an older version
     Install_MyGame TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
     Install_MyGame REPAIR                  replace changed or damaged files of the same version
+    Install_MyGame RESTART                 and restart the Amiga afterwards, if that is needed
     Install_MyGame LICENCES                show all licences
     Install_MyGame DRYRUN                  show what would change
     Install_MyGame LIST                    show the files
@@ -109,6 +111,9 @@ to get the window. With arguments it works in the Shell:
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
+- If the Amiga has to be restarted before everything works, the last page offers it. Alpaca finds that out by itself for
+  files in `SYS:Kickstart`, for replaced monitors, DOSDrivers and `SYS:WBStartup` programs, and for libraries whose old version
+  is still in use. For anything else say it in the settings, for example `{ from = "x", to = "L:", restart = "warm" }`.
 - If anything goes wrong, or you press Ctrl-C, everything is put back as it was. After a crash or a power cut, the next
   start of any Alpaca installer does that.
 - When an installation has failed, `RAM:<drawer>-problem.txt` tells the author what happened. The user's answers are not in it.

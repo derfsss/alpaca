@@ -51,10 +51,11 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 6 needs memory | | MB |
     | 7 text file | Name | Contents |
     | 8 the user's own | Name of a file or drawer | |
+    | 9 restart | | `warm` or `cold` |
 
     In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
-   date in seconds since 1 January 1978 (4), SHA-256 of the contents (32).
+   date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; SHA-256 of the contents (32).
 
 Names use `/` between drawers. They are inside the chosen drawer, or start with one of `C:` `CLASSES:` `DEVS:` `ENVARC:`
 `FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is

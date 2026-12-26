@@ -7,6 +7,7 @@
 #include "record.h"
 /* A small file that Alpaca writes itself. swap is its EDIT_FILE in the plan, or -1 if the file is new. */
 typedef struct { char *path, *ready; Text text; int swap; } Edit;
+enum { IS_NEW = 1, REPLACES };
 /* A copy of the user's file, made when uninstalling. Both are numbers of changes in the plan. */
 typedef struct { uint32_t from, to; uint64_t size; } Copy;
 typedef struct {
@@ -14,7 +15,7 @@ typedef struct {
     Record old;                  /* the installed version, if there is one */
     Journal j;
     Text record;
-    uint8_t *todo, *runtime;     /* which files to write; the new shared copy, if it needs one */
+    uint8_t *todo, *runtime;     /* which files to write, IS_NEW or REPLACES; the new shared copy, if it needs one */
     uint64_t bytes;
     int started;                 /* job_run() was called */
     uint32_t fresh, replaced, removed, nedits;
@@ -26,11 +27,14 @@ typedef struct {
     uint64_t settings_size;
     Text where;                  /* and where they are, a line for each place */
     char copy_to[PATHLEN];
+    int restart, must_restart, uninstall_restart;    /* RESTART_WARM, RESTART_COLD or 0. See restart.h */
+    Text in_use;                 /* names of libraries whose old version is still in memory */
     const uint8_t *selected;
     Fill fill;
     char drawer[PATHLEN], record_file[256];
 } Job;
 extern const char IS_OLDER[];
+int place(char *path, const char *drawer, const char *name);     /* the full path of a file of the package. 0: too long */
 void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
 enum { OLDER_TOO = 1, REPAIR_IT = 2 };

@@ -14,7 +14,7 @@ LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 # Lua is the same for every runtime, so it is compiled once.
 LIBLUA  := $(B)/liblua.a
 
-all: $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens
+all: $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib
 $(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
@@ -60,3 +60,8 @@ $(B)/opens: tests/opens.c Makefile
 	$(CC) -nostdlib -fPIC -shared -Wl,-soname,libopens1.so $(B)/opens1.c -o $(B)/libopens1.so
 	$(CC) -nostdlib -fPIC -shared -Wl,-soname,libopens2.so $(B)/opens1.c -o $(B)/libopens2.so
 	$(CC) -mcrt=newlib -O2 -Wall -Wno-pointer-sign -use-dynld -static-libgcc tests/opens.c -o $@ -L$(B) -Wl,--no-as-needed -lopens1 -Wl,--as-needed -lauto
+$(B)/restartlib1: tests/restartlib.c Makefile
+	@mkdir -p $(B)
+	for v in 1 2 "3 -DMORE"; do $(CC) $(CFLAGS) -fno-stack-protector -nostartfiles -DV=$$v $< -o $(B)/restartlib$${v%% *} && ppc-amigaos-strip $(B)/restartlib$${v%% *} || exit 1; done
+$(B)/uselib: tests/uselib.c Makefile
+	$(CC) $(CFLAGS) $< -o $@ -lauto

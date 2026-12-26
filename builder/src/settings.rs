@@ -52,6 +52,21 @@ pub struct Package {
     pub date: Option<toml::value::Datetime>,
     /// An icon in the drawer that uninstalls. Without this setting, there is one if there is any [[icon]].
     pub uninstall_icon: Option<bool>,
+    /// After every installation that changes something, and after uninstalling.
+    #[serde(default)]
+    pub restart: Restart,
+}
+
+/// Which restart the Amiga needs. A warm one doesn't load the files in SYS:Kickstart again.
+#[derive(Deserialize, Debug, Default, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Restart {
+    /// Alpaca finds out.
+    #[default]
+    Auto = 0,
+    None = 1,
+    Warm = 2,
+    Cold = 3,
 }
 
 #[derive(Deserialize, Debug)]
@@ -258,6 +273,9 @@ pub struct Files {
     #[serde(default = "drawer")]
     pub to: String,
     pub protect: Option<String>,
+    /// If one of these files is written.
+    #[serde(default)]
+    pub restart: Restart,
     #[serde(default)]
     pub comment: String,
 }

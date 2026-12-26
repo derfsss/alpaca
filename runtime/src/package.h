@@ -6,7 +6,8 @@
 
 typedef struct { uint64_t offset; uint32_t packed, size; uint8_t method; uint8_t sha[32]; } Block;
 /* A name with a colon is a shared file outside the drawer. */
-typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; uint8_t sha[32]; } File;
+typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart; uint8_t sha[32]; } File;
+enum { RESTART_AUTO, RESTART_NONE, RESTART_WARM, RESTART_COLD };              /* the stronger, the higher */
 typedef struct { const char *id, *name, *about; int required, selected; } Component;
 typedef struct { int picture; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
 enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE };    /* a notice is only shown with the licences */
@@ -24,7 +25,7 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_LAST = DO_SETTINGS, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_LAST = DO_RESTART, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */

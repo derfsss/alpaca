@@ -1,4 +1,5 @@
 #include "record.h"
+#include "package.h"
 #include <proto/dos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
         else if (!strcmp(line, "assign")) r->assigns[r->nassigns++] = v;
         else if (!strcmp(line, "startup")) r->startup = v;
+        else if (!strcmp(line, "restart")) r->restart = !strcmp(v, "cold") ? RESTART_COLD : RESTART_WARM;
         else if (!strcmp(line, "settings")) r->settings[r->nsettings++] = v;
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;

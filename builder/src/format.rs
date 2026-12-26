@@ -189,6 +189,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.n(8, f.data.len() as u64);
         ix.n(4, f.protection as u64);
         ix.n(4, f.date as u64);
+        ix.n(1, f.restart as u64);
         ix.sha(&f.data);
     }
     seal(&mut out, start, &ix.0);

@@ -9,6 +9,7 @@
 #include "script.h"
 #include "record.h"
 #include "report.h"
+#include "restart.h"
 #include "window.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -67,8 +68,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -141,8 +142,16 @@ static const char *work(Package *p, LONG *a)
         if (!err) err = script_call("check", NULL);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
     }
-    if (!err && a[DRYRUN]) { job_show(&job); say("Nothing was changed."); }
-    else if (!err && !(err = job_run(&job))) say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
+    if (!err && a[DRYRUN]) {
+        job_show(&job);
+        if (job.restart) tell("Afterwards the Amiga has to be restarted.");
+        say("Nothing was changed.");
+    } else if (!err && !(err = job_run(&job))) {
+        say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
+        restart_look(&job);
+        if (job.restart && a[RESTART]) restart_wanted = job.restart;
+        else if (job.restart) puts(restart_text(&job));
+    }
     else if (job.p && job.started && err != STOPPED) {
         const char *where = report_write(p, &job, err);
         if (where) tell("A report for the author is in %s", where);
@@ -198,5 +207,12 @@ int main(int argc, char **argv)
     if (!window) printf("steps %d\n", test_steps);
 #endif
     if (rd) IDOS->FreeArgs(rd);
+    if (restart_wanted) {
+        restart_now(restart_wanted);
+#ifndef ALPACA_TEST
+        const char *t = "The Amiga did not restart. Switch it off and on again.";
+        if (window) window_message(t); else puts(tr(t));
+#endif
+    }
     return rc;
 }
