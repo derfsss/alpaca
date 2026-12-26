@@ -17,6 +17,8 @@ pub struct Settings {
     pub output: Output,
     #[serde(default)]
     pub requires: Vec<Requires>,
+    #[serde(default)]
+    pub ignore: Vec<Ignore>,
     #[serde(default, rename = "assign")]
     pub assigns: Vec<Assign>,
     #[serde(default)]
@@ -177,6 +179,14 @@ pub struct Component {
     pub files: Vec<Files>,
 }
 
+/// A file that alpaca check found, and that isn't needed.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Ignore {
+    pub name: String,
+    pub reason: String,
+}
+
 /// Checked before anything is changed: a library, or memory in MB.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -287,6 +297,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             if !good { return Err(format!("field \"{}\": a choice needs 2 to 30 choices with the default among them, and a check is \"yes\" or \"no\"", f.id)) }
         }
     }
+    for i in &s.ignore { if i.reason.trim().is_empty() { return Err(format!("[[ignore]] {}: say why it isn't needed", i.name)) } }
     for l in &s.languages { crate::language::names(&l.code)?; }
     let mut seen = std::collections::HashSet::new();
     for c in &s.components {

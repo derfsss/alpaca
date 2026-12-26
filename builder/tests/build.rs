@@ -248,3 +248,49 @@ fn icons_and_archive() {
     assert_eq!(a[34..37], [0x3d, 0xbb, b'A']);                     // the well-known checksum of "123456789" is BB3D
     assert_eq!(a[..a[0] as usize + 2][2..].iter().fold(0u8, |s, b| s.wrapping_add(*b)), a[1]);
 }
+
+/// A small ELF file with these needed objects.
+fn elf(needed: &[&str], text: &[u8]) -> Vec<u8> {
+    let mut strings = b"\0.dynamic\0".to_vec();
+    let mut dynamic = Vec::new();
+    for n in needed {
+        dynamic.extend([1u32.to_be_bytes(), (strings.len() as u32).to_be_bytes()].concat());
+        strings.extend(n.bytes());
+        strings.push(0);
+    }
+    dynamic.extend([0; 8]);
+    let mut b = b"\x7fELF\x01\x02\x01".to_vec();
+    b.resize(52, 0);
+    let (s, d) = (52, 52 + strings.len());
+    b.extend(&strings);
+    b.extend(&dynamic);
+    b.extend(text);
+    let at = b.len() as u32;
+    for h in [[0u32; 10], [1, 3, 0, 0, s, strings.len() as u32, 0, 0, 1, 0], [1, 6, 2, 0, d as u32, dynamic.len() as u32, 1, 0, 4, 8]] {
+        for v in h { b.extend(v.to_be_bytes()) }
+    }
+    b[32..36].copy_from_slice(&at.to_be_bytes());
+    b[46..52].copy_from_slice(&[0, 40, 0, 3, 0, 1]);
+    b
+}
+
+#[test]
+fn finds_missing_files() {
+    let program = elf(&["libmine.so", "libother.so.3", "libc.so"], b"\0$VER: p 1.1\0asl.library\0LIBS:Fancy.library\0see x.library here\0needed.library\0");
+    let d = folder("check", &[("p", &program), ("libmine.so", &elf(&["libdeep.so"], b""))]);
+    let files = one("{ from = \"p\" }, { from = \"libmine.so\" }");
+    let look = |t: &str| {
+        std::fs::write(d.join("alpaca.toml"), format!("{HEAD}{files}{t}")).unwrap();
+        alpaca::check::report(&alpaca::check(&d.join("alpaca.toml")).unwrap())
+    };
+    let (t, n) = look("[[requires]]\nlibrary = \"needed.library\"\n");
+    assert_eq!(n, 2);
+    let names: Vec<_> = t.lines().filter(|l| l.contains(" for ")).filter_map(|l| l.split_whitespace().next()).collect();
+    assert_eq!(names, ["libdeep.so", "libother.so.3", "Fancy.library"], "{t}");
+    error(&d, &files, "libother.so.3");
+    let ignore = |n: &str| format!("[[ignore]]\nname = \"{n}\"\nreason = \"test\"\n");
+    let all = ["libdeep.so", "libother.so.3", "fancy.library", "needed.library", "nothing.so"].map(ignore).concat();
+    let (t, n) = look(&all);
+    assert!(n == 0 && !t.contains(" for ") && t.contains("nothing.so has no effect") && t.contains("licence"), "{t}");
+    make(&d, &format!("{files}{all}")).unwrap();
+}

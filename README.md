@@ -3,11 +3,11 @@
 Alpaca makes installers for AmigaOS 4. You describe your program in a text file, and Alpaca turns it into one compressed
 program that installs it. The user needs nothing else.
 
-> **Status:** early development, stage 3 of 6. Installers have a window with pages, and also work from the Shell: they
-> install, update, undo and uninstall. It hasn't been tried on a real Amiga. Don't use it for a release.
+> **Status:** early development. Everything below works on QEMU, but it hasn't been tried on a real Amiga. Don't use it for
+> a release.
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
-How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md).
+How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are in [docs/SCRIPTS.md](docs/SCRIPTS.md).
 
 ## Using it
 
@@ -33,8 +33,27 @@ files = [
 ]
 ```
 
-Pages, pictures and a choice of components are optional. [examples/pages](examples/pages/alpaca.toml) has all of them.
-Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text.
+Everything else is optional:
+
+| To have this | Write | Example |
+|---|---|---|
+| Pages with styled text, pictures and a licence | `[[page]]`, `[look]` | [pages](examples/pages/alpaca.toml) |
+| A choice of components | more `[[component]]` | [pages](examples/pages/alpaca.toml) |
+| Your own questions | `[[page]]` with `type = "form"` | [weather](examples/weather/alpaca.toml) |
+| Other languages | `[[language]]` | [weather](examples/weather/alpaca.toml) |
+| Icons, and one that uninstalls | `[[icon]]` | [weather](examples/weather/alpaca.toml) |
+| An `.lha` with the installer and its icon | `[output]` | [weather](examples/weather/alpaca.toml) |
+| Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
+| A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
+| Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
+
+Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text. A file can also go to a
+system place, with for example `to = "LIBS:"`. It replaces only an older version, and stays when the program is uninstalled.
+
+    alpaca check
+
+tells you which files are still missing: shared objects that your programs need, and libraries, classes and devices whose
+names are in them. `alpaca build` refuses to make an installer without a shared object that a program can't start without.
 
 `*` matches files in one folder, and `**` goes into folders too. Without `protect`, programs can be executed, AmigaDOS
 scripts (they begin with `.KEY` or `.BRA`, or their name ends in `.script`) get the script bit, and everything else can be
@@ -46,6 +65,7 @@ to get the window. With arguments it works in the Shell:
     MyGame-1.1-Install TO Work:MyGame          install
     MyGame-1.1-Install TO Work:MyGame COMPONENTS game,music      or COMPONENTS all
     MyGame-1.2-Install QUIET                   update it where it is; add OLDER to go back to an older version
+    MyGame-1.1-Install TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
     MyGame-1.2-Install DRYRUN                  show what would change
     MyGame-1.2-Install LIST                    show the files
     MyGame-1.2-Install CHECK                   check the installer itself
@@ -68,7 +88,8 @@ Needs Docker and Rust. In PowerShell:
 The first command builds the Amiga side, which the second puts inside `target\release\alpaca.exe`.
 
 `tests/` holds the tests that run on an Amiga: `sample.py` makes an awkward package and damaged copies of it, and
-`sample.txt` installs them. `undo.py` makes an installer fail and crash at every step. `big.py` and `big.txt` do the same for an installer over 2 GB.
+`sample.txt` installs them. `actions.py`, `actions.txt` and `script.txt` do the same for changes to the system, forms and
+scripts. `cut.py` cuts the power of a QEMU machine. `undo.py` makes an installer fail and crash at every step. `big.py` and `big.txt` do the same for an installer over 2 GB.
 
 ## Licence
 

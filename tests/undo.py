@@ -27,6 +27,8 @@ def make(d, alpaca, runtime, newer, treesum):
     same = {'same': b'same in both\n', 'conf': b'default settings\n', 'docs/a/b/deep': b'deep\n', 'ro/locked': b'version 1\n'}
     one = {**same, 'prog': b'\x7fELF one' + bytes(90000), 'old/gone': b'only in 1\n', 'docs/guide': b'1\n' * 999}
     two = {**same, 'prog': b'\x7fELF two' + bytes(99000), 'new/fresh': b'only in 2\n', 'docs/guide': b'2\n' * 999, 'ro/locked': b'version 2\n', 'conf': b'new defaults\n'}
+    art = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'builder', 'art')
+    for v, n in ((1, 'installer'), (2, 'uninstall')): put(f'icon{v}.png', open(os.path.join(art, n + '.png'), 'rb').read())
     for v in (1, 2): put(f'src{v}/lib/x.library', b'\x7fELF $VER: x.library %d.0 (1.1.2026)\0' % v)
     for v, files in ((1, one), (2, two)):
         for n, b in files.items(): put(f'src{v}/{n}', b)
@@ -57,6 +59,9 @@ value = "{{drawer}}"
 [[write]]
 file = "{{drawer}}/settings"
 text = "version {v}\\n"
+[[icon]]
+for = "{{drawer}}"
+picture = "icon{v}.png"
 '''.encode())
         subprocess.run([alpaca, 'build', os.path.join(d, f'v{v}.toml'), '-o', os.path.join(d, f'v{v}'), '--runtime', runtime if v == 1 else newer], check=True)
     noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')

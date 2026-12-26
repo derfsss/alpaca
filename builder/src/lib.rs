@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod check;
 pub mod files;
 pub mod format;
 pub mod icon;
@@ -24,11 +25,20 @@ pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]
 pub static INSTALLER: &[u8] = include_bytes!("../art/installer.png");
 pub static UNINSTALL: &[u8] = include_bytes!("../art/uninstall.png");
 
+/// What the package still needs.
+pub fn check(settings_file: &Path) -> Result<Vec<check::Finding>, String> {
+    let s = settings::read(settings_file)?;
+    let files = files::collect(&s, settings_file.parent().unwrap_or(Path::new("")))?;
+    Ok(check::check(&s, &files))
+}
+
 /// Reads the settings, collects the files and returns the finished installer.
 pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings, Vec<u8>, format::Summary), String> {
     let s = settings::read(settings_file)?;
     let root = settings_file.parent().unwrap_or(Path::new(""));
     let mut files = files::collect(&s, root)?;
+    let missing: Vec<_> = check::check(&s, &files).into_iter().filter(|f| matches!(f, check::Finding::Missing { certain: true, .. })).collect();
+    if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
     files::add_icons(&s, root, &mut files)?;
     let (out, summary) = format::write(runtime, &s, &pages::collect(&s, root)?, &actions::collect(&s)?, files)?;
     Ok((s, out, summary))

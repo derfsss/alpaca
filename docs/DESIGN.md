@@ -1,6 +1,6 @@
 # Alpaca: design
 
-Draft 1, 26 December 2026. Stage 1 is built; the rest is the plan.
+Draft 2, 26 December 2026. Stages 1 to 5 are built and tested on QEMU. [Stages](#stages) says what is left.
 
 Alpaca makes installers for AmigaOS 4. A developer describes a package in a text file, and Alpaca's builder turns it into
 one compressed program. The user runs that program. It shows the pages, installs, and can undo and uninstall.
@@ -44,9 +44,12 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 | Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared in about 3 minutes |
 | Does our own build of Lua work? | Yes, and a script that never ends can be stopped |
 
-**Not tried yet:** undo after a crash or power cut, a real Amiga, a browser download, the mouse wheel, resizing the page, opening a link in
-a browser, screens with 256 colours,
-accented and non-Latin text, and the stack each way of starting gives.
+| Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 1,400 cases |
+| And after a power cut? | Yes, on SFS on QEMU's disks. The machine was cut off at chosen steps and at random moments. An installer that didn't save its plan to the disk lost files in the same test, so the test can notice it |
+| Do the window's pages work? | Yes: keyboard, mouse, wheel, resizing, links, stopping half way, updating, an older version |
+
+**Not tried yet:** a real Amiga, other file systems, a browser download, screens with 256 colours, non-Latin text, and the
+stack each way of starting gives.
 
 ## The parts
 
@@ -106,8 +109,8 @@ make = ["file", "lha"]
 
 ## Pages
 
-**Built in:** text, licence, install type (full, minimal, custom), components, tasks, drawer, ready, progress, finish, and
-the developer's own forms.
+**Built in:** text, licence, components, drawer, ready, progress, finish, and the developer's own forms. A form with
+checkboxes does what other installers call tasks.
 
 - Text pages use a small part of Markdown: headings, bold, italic, lists, links and pictures.
 - Every page scrolls when it has to. Text is never cut off.
@@ -115,19 +118,19 @@ the developer's own forms.
 - The list of steps shows only the pages that this user will see.
 - The builder decodes pictures and stores the pixels, so the runtime needs no picture reader or datatype.
 - Texts can be given in several languages. A missing translation falls back to English.
-- Page texts are stored as UTF-8 and converted when shown. The format is fixed only after a test page with accented and
-  non-Latin text has worked.
+- Page texts are stored as UTF-8. The runtime converts them to the character set of the user's Amiga, so a language shows
+  correctly if that Amiga is set up for it. Signs it doesn't have become similar ones, or `?`.
 - The user's own font is used. The experiment always used DejaVu Sans.
 
 ## Scripts
 
-Lua runs at fixed points only: before and after a page, before and after installing, and before and after uninstalling.
+Lua runs at fixed points only: at the start, when a form is left, and when the changes are planned. The functions are in
+[SCRIPTS.md](SCRIPTS.md).
 
 - `io`, `os`, `package`, `debug`, `dofile`, `loadfile` and `load` are left out.
-- A script changes the system only through `alpaca.*` functions, which the journal records. That makes undo, dry run, the
-  log and uninstall work for scripts too.
-- `alpaca.run()` starts another program. Alpaca can't undo what that does, so it takes an optional undo command, and the
-  builder warns if there is none.
+- A script never changes the system itself. Its `alpaca.*` functions add to the plan before the plan is saved. That makes
+  undo, dry run and uninstall work for scripts too, without a script for uninstalling.
+- `alpaca.run()` starts another program after the installation. Alpaca can't undo what that does.
 - **Abort** also stops a script that never ends.
 - The Lua source is kept in our repository and built into both the builder and the runtime. The SDK's own copy can change
   when the Docker image does.
@@ -174,8 +177,8 @@ converted, is too long, or matches another name when capitals are ignored.
 It holds the installer and its icon, stored without compressing them again. The builder writes it, including the
 protection bits. We test it by unpacking with both `LhA` and Workbench's Unarc.
 
-Archives that `LhA` packed on an Amiga use level 1 headers with `A` as the system letter. Where the protection bits are
-kept must still be confirmed, with a file that has unusual bits.
+Archives that `LhA` packed on an Amiga use level 1 headers with `A` as the system letter, and keep the protection bits in
+the attribute byte. The builder writes the same.
 
 ## Installing safely
 
@@ -187,13 +190,13 @@ kept must still be confirmed, with a file that has unusual bits.
 
 If the Amiga crashes or loses power, the journal is still there. The next start offers to undo the unfinished installation.
 
-**This is a goal, not yet a fact.** Another project's notes record AmigaOS's file system losing a file that had just been
-copied when the machine stopped suddenly. Stage 2 must find out how to make sure the journal is really on the disk before
-a change is made, and prove it by cutting the power of a QEMU machine without shutting it down.
+**This is proved for SFS on QEMU only** (26 December 2026). AmigaOS's file system can lose a file that has just been written
+when the machine stops suddenly. `FlushVolume` after writing the plan, and again before deciding, prevents that. A real disk
+has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has the details.
 
-- A newer file is never replaced without asking.
+- A newer shared file is never replaced.
 - A file the user has changed is kept.
-- If a library is in use, the user is told which one before anything changes.
+- If a shared library is replaced, the user is told to restart the Amiga if it is in use.
 
 ## Record and uninstall
 
@@ -202,14 +205,14 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - One copy of the runtime is kept on the system. Each program's "Uninstall" icon starts it with that program's record, so
   uninstalling works after the installer has been deleted.
 - **Shared libraries stay by default.** Alpaca can't know whether a program installed without it uses them. If Alpaca
-  installed one and no other record uses it, the user may choose to remove it.
+  installed one and no other record uses it, the user may choose to remove it. *(Later: now they always stay.)*
 - Records carry a format version. A newer runtime replaces an older shared copy, never the other way round, and it can
   always read older records.
 - Files the user has changed or added are kept, and listed.
 
 ## Finding missing files
 
-`alpaca check` builds a list from four sources, and says where each entry came from:
+`alpaca check` builds a list from the first three of these sources, and says what needs each file. The fourth comes later:
 
 | Source | Finds | How sure |
 |---|---|---|
@@ -219,19 +222,20 @@ Each installation leaves a record: its files with their checksums, assigns, star
 | A test run on a clean Amiga | What the program really opened, plug-ins and data included | Only what that run used |
 
 For each one the developer chooses: **include** it, **require** it, or **ignore** it with a reason. Files that come with
-AmigaOS are left out, using a list made from a clean system. The build stops while anything is undecided.
+AmigaOS are left out, using a list made from two installation CDs. The build stops while a certain one is undecided. Hints
+only show in `alpaca check`, because a program may name a library that it can do without.
 
-`alpaca check` also reports a missing or wrong `$VER`, a missing licence, and debug information left in a program.
+`alpaca check` also reports a missing `$VER`, a missing licence, and debug information left in a program.
 
 For the test run, DevHub and SandboxVM may already do most of the work, so we ask their owners before writing a tracer.
 
 ## Version 1.1
 
-**In:** the pages above, languages, styled text and pictures, component choice, tasks, dry run, files and drawers, links,
-icons, assigns, variables, startup lines, text edits, running programs, scripts, all the safety steps, update, uninstall,
-installing from the Shell without questions, log, problem report, command-line builder and checker.
+**In:** the pages above, languages, styled text and pictures, component choice, dry run, files and drawers, icons, assigns,
+variables, startup lines, small text files, running programs, scripts, all the safety steps, update, uninstall, installing
+from the Shell without questions, problem report, command-line builder and checker.
 
-**Later:** themes, sound, passwords, downloads, Kickstart modules, signing, repair, online updates, preview on Windows,
+**Later:** a test run that finds missing files, links between files, edits in other programs' text files, themes, sound, passwords, downloads, Kickstart modules, signing, repair, online updates, preview on Windows,
 visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output, starter templates,
 automatic install tests.
 

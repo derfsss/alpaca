@@ -5,6 +5,7 @@ use std::process::ExitCode;
 const HELP: &str = "Alpaca 1.1: makes self-running installers for AmigaOS 4
 
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
+  alpaca check [<alpaca.toml>]                which files does the package still need?
   alpaca --version | --help";
 
 fn run() -> Result<(), String> {
@@ -18,6 +19,8 @@ fn run() -> Result<(), String> {
     let (settings, out) = match words[..] {
         ["--version"] => { println!("alpaca 1.1"); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
+        ["check"] => return check("alpaca.toml"),
+        ["check", s] if !s.starts_with('-') => return check(s),
         ["build"] => ("alpaca.toml", None),
         ["build", "-o", o] => ("alpaca.toml", Some(o)),
         ["build", s] if !s.starts_with('-') => (s, None),
@@ -40,6 +43,12 @@ fn run() -> Result<(), String> {
         println!("{}: {} files, {} bytes, packed into {}", file.display(), sum.files, sum.unpacked, bytes.len());
     }
     Ok(())
+}
+
+fn check(settings: &str) -> Result<(), String> {
+    let (text, missing) = alpaca::check::report(&alpaca::check(settings.as_ref())?);
+    print!("{text}");
+    if missing > 0 { Err(format!("{missing} missing")) } else { Ok(()) }
 }
 
 fn main() -> ExitCode {

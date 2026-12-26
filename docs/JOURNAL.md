@@ -30,9 +30,19 @@ the old file.
 | `d` | Make a drawer | Delete it, if it is empty |
 | `n` | Make a file | Delete it |
 | `o` | Rename a file, and perhaps write a new one in its place | Delete the new one, rename the old one back, restore its bits |
+| `e` | Give a file a new text: it is written beside the file first, so that the file is missing only for a moment | As for `o` |
 | `r` | At the end, delete a drawer Alpaca made, if it is empty | Nothing |
 
-A record, `SYS:Alpaca/records/<package id>`, has the name, version and drawer, the drawers that Alpaca made, and the SHA-256
-of every file.
+A record, `SYS:Alpaca/records/<package id>`, has the name, version and drawer, the chosen components, the answers to the
+developer's questions, the drawers that Alpaca made, the SHA-256 of every file, the shared files, the assigns, and whether
+there are lines in `S:User-Startup`. Those lines stand between `;BEGIN <package id>` and `;END <package id>`.
+
+## What isn't in the plan
+
+- Assigns and variables in `ENV:` exist only in memory. They are set after step 5. After a crash, they are there at the next
+  start of the Amiga, from `S:User-Startup` and `ENVARC:`.
+- Commands from `[[run]]` run after step 5. Alpaca can't undo them.
+- If the power fails in the short moment in which `S:User-Startup` is being replaced, the Amiga starts without it once. The
+  next start of an Alpaca installer puts it back.
 
 `SYS:Alpaca/busy` is held open while Alpaca works, so that only one installation runs at a time.
