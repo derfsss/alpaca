@@ -44,7 +44,7 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 | Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared in about 3 minutes |
 | Does our own build of Lua work? | Yes, and a script that never ends can be stopped |
 
-| Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 1,400 cases |
+| Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 2,600 cases, with files, a shared library, a variable, startup lines and icons |
 | And after a power cut? | Yes, on SFS on QEMU's disks. The machine was cut off at chosen steps and at random moments. An installer that didn't save its plan to the disk lost files in the same test, so the test can notice it |
 | Do the window's pages work? | Yes: keyboard, mouse, wheel, resizing, links, stopping half way, updating, an older version |
 

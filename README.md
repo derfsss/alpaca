@@ -74,6 +74,7 @@ to get the window. With arguments it works in the Shell:
 
 - If anything goes wrong, or you press Ctrl-C, everything is put back as it was. After a crash or a power cut, the next
   start of any Alpaca installer does that.
+- When an installation has failed, `RAM:<drawer>-problem.txt` tells the author what happened. The user's answers are not in it.
 - A file that was there before and isn't part of an earlier version is never replaced: the installer stops.
 - A file you changed is kept, both when updating and when uninstalling.
 

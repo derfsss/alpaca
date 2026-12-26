@@ -141,5 +141,6 @@ def judge(base_out, *outs):
     print(f'{back} put back, {forward} finished, {bad} wrong')
     sys.exit(bad > 0)
 
-a = sys.argv[2:]
-{'make': lambda: make(*map(os.path.abspath, a)), 'script': lambda: script(*a), 'judge': lambda: judge(*a)}[sys.argv[1]]()
+if __name__ == '__main__':
+    a = sys.argv[2:]
+    {'make': lambda: make(*map(os.path.abspath, a)), 'script': lambda: script(*a), 'judge': lambda: judge(*a)}[sys.argv[1]]()
