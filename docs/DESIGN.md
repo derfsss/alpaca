@@ -209,6 +209,14 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - Records carry a format version. A newer runtime replaces an older shared copy, never the other way round, and it can
   always read older records.
 - Files the user has changed or added are kept, and listed.
+- Workbench keeps a drawer in use while its window is open. If the program's drawer is empty at the end, Alpaca asks
+  Workbench to close the window, and then removes the drawer.
+
+## Problem report
+
+When an installation has failed, everything is put back first. Then a text file `RAM:<drawer>-problem.txt` is written for
+the user to send to the author: the package, the error, the drawer and its disk, memory, versions of the main libraries,
+and the last lines of what was done. The answers given on the pages are not in it. Nothing is sent by Alpaca itself.
 
 ## Finding missing files
 
