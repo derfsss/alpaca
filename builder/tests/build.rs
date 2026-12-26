@@ -31,6 +31,17 @@ fn error(dir: &Path, body: &str, part: &str) {
 }
 
 #[test]
+fn works_inside_the_folder_of_the_package() {
+    let d = folder("inside", &[("prog", b"hello")]);
+    make(&d, &one("{ from = \"prog\" }")).unwrap();
+    for words in [&["build"][..], &["build", "alpaca.toml"], &["build", "-o", "out"], &["check"]] {
+        let r = std::process::Command::new(env!("CARGO_BIN_EXE_alpaca")).args(words).current_dir(&d).output().unwrap();
+        assert!(r.status.success(), "{words:?}: {}", String::from_utf8_lossy(&r.stderr));
+    }
+    assert!(d.join("out").exists());
+}
+
+#[test]
 fn same_input_gives_the_same_file() {
     let d = folder("same", &[("b/x", b"hello"), ("b/sub/y.txt", &[7; 5000])]);
     let body = one("{ from = \"b/**\" }");

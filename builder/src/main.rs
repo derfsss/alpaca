@@ -30,7 +30,7 @@ fn run() -> Result<(), String> {
     let settings = PathBuf::from(settings);
     let (s, data, sum) = alpaca::build(&settings, runtime.as_deref().unwrap_or(alpaca::RUNTIME))?;
     let name = format!("{}-{}-Install", s.package.name.replace([' ', '/', ':', '\\'], "-"), s.package.version);
-    let folder = settings.parent().unwrap_or("".as_ref());
+    let folder = alpaca::folder_of(&settings);
     // With -o there is one file, and its name says what it is.
     let make = match out {
         Some(o) => vec![(if o.to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, PathBuf::from(o))],

@@ -13,6 +13,11 @@ use std::path::Path;
 
 pub static RUNTIME: &[u8] = include_bytes!(env!("ALPACA_RUNTIME"));
 
+/// The folder of the settings file. "alpaca.toml" alone has the parent "", which can't be read as a folder.
+pub fn folder_of(settings: &Path) -> &Path {
+    settings.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
+}
+
 /// The installer and its icon in an .lha, for users who start it from Workbench.
 pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]) -> Result<Vec<u8>, String> {
     let picture = match &s.look.icon { Some(f) => icon::load(&root.join(f))?, None => files::builtin(INSTALLER)? };
@@ -28,14 +33,14 @@ pub static UNINSTALL: &[u8] = include_bytes!("../art/uninstall.png");
 /// What the package still needs.
 pub fn check(settings_file: &Path) -> Result<Vec<check::Finding>, String> {
     let s = settings::read(settings_file)?;
-    let files = files::collect(&s, settings_file.parent().unwrap_or(Path::new("")))?;
+    let files = files::collect(&s, folder_of(settings_file))?;
     Ok(check::check(&s, &files))
 }
 
 /// Reads the settings, collects the files and returns the finished installer.
 pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings, Vec<u8>, format::Summary), String> {
     let s = settings::read(settings_file)?;
-    let root = settings_file.parent().unwrap_or(Path::new(""));
+    let root = folder_of(settings_file);
     let mut files = files::collect(&s, root)?;
     let missing: Vec<_> = check::check(&s, &files).into_iter().filter(|f| matches!(f, check::Finding::Missing { certain: true, .. })).collect();
     if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
