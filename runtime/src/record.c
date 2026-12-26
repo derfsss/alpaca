@@ -40,7 +40,10 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;
         else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
-        else if (!strcmp(line, "file") && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) r->files[r->nfiles++].name = v + 65;
+        else if ((!strcmp(line, "file") || !strcmp(line, "written")) && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) {
+            r->files[r->nfiles].written = *line == 'w';
+            r->files[r->nfiles++].name = v + 65;
+        }
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;

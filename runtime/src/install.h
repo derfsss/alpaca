@@ -16,6 +16,7 @@ typedef struct {
     uint64_t bytes;
     int started;                 /* job_run() was called */
     uint32_t fresh, replaced, removed, nedits;
+    uint32_t changed, mended;    /* files of the same version that are not as they were installed: kept, or to be put right */
     Edit *edits;
     const uint8_t *selected;
     Fill fill;
@@ -24,8 +25,11 @@ typedef struct {
 extern const char IS_OLDER[];
 void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
-const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int older);
+enum { OLDER_TOO = 1, REPAIR_IT = 2 };
+const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how);
 const char *job_uninstall(Job *o, const char *id);
+/* Compares what was installed with its record. Says which files are missing or changed, and returns NULL if none is. */
+const char *verify(const char *id);
 void job_show(const Job *o);
 const char *job_run(Job *o);     /* on an error everything was put back */
 void job_free(Job *o);

@@ -224,10 +224,21 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - Records carry a format version. A newer runtime replaces an older shared copy, never the other way round, and it can
   always read older records.
 - Files the user has changed or added are kept, and listed.
+- **Repair** is installing the same version again, with changed files replaced. Files with settings that Alpaca wrote from
+  a template, icons, saved variables and shared files stay as they are. Missing ones come back, also without repair.
+  The record marks files with settings, so checking doesn't call them damaged.
 - Workbench keeps a drawer in use while its window is open. If the program's drawer is empty at the end, Alpaca asks
   Workbench to close the window, and then removes the drawer.
 - After uninstalling the last program with its icon, an empty `SYS:Alpaca` stays. Probably Workbench keeps the drawer of a
   program it started in use until that program ends. The next installation uses it again.
+
+## Licences
+
+There are two kinds, and they are never mixed. The **package's** are its licence page, which the user agrees to, and
+`[[licence]]`, for other people's code in it. **Alpaca's own** (Alpaca, Lua, XZ Embedded) are in the runtime, because
+their terms ask for it in every copy. `runtime/src/notices.c` is made from the original texts by a test, so it can't
+differ from them. The "Licences..." button and `LICENCES` in the Shell show both under their own headings. Alpaca's never
+appear on a page that the user has to agree to.
 
 ## Problem report
 
@@ -238,7 +249,7 @@ package's script are in it. Nothing is sent by Alpaca itself.
 
 ## Finding missing files
 
-`alpaca check` builds a list from the first three of these sources, and says what needs each file. The fourth comes later:
+`alpaca check` builds a list from the first three of these sources, and says what needs each file. The fourth needs an Amiga:
 
 | Source | Finds | How sure |
 |---|---|---|
@@ -253,7 +264,19 @@ only show in `alpaca check`, because a program may name a library that it can do
 
 `alpaca check` also reports a missing `$VER`, a missing licence, and debug information left in a program.
 
-For the test run, DevHub and SandboxVM may already do most of the work, so we ask their owners before writing a tracer.
+**The test run.** `AlpacaTrace` is a separate Amiga program, never part of an installer. It replaces the functions that open
+things (Open, FOpen, Lock, LoadSeg, OpenLibrary, OpenDevice, OpenClass, DLOpen) while one command runs, and writes down
+what processes ask for that weren't there before. So it sees programs that the command starts, but also anything else
+that starts meanwhile. The builder compares its file with the package. Proved with a program whose opens we know
+(`runtime/tests/opens.c`), also when that program is stopped or crashes. It doesn't see:
+
+- what a library opens for itself while AmigaOS loads it, because another process does that,
+- a library, device or class that was in memory already is seen by its name only, not which file it came from. So the
+  Amiga should be freshly started,
+- 68k programs, which weren't tried.
+
+A name that failed in one place and worked in another isn't reported. Nor are variables, icons, translations, and what
+the program wrote itself.
 
 ## Version 1.1
 
@@ -261,8 +284,10 @@ For the test run, DevHub and SandboxVM may already do most of the work, so we as
 variables, startup lines, small text files, running programs, scripts, all the safety steps, update, uninstall, installing
 from the Shell without questions, problem report, command-line builder and checker.
 
-**Later:** a test run that finds missing files, links between files, edits in other programs' text files, themes, sound, passwords, downloads, Kickstart modules, signing, repair, online updates, preview on Windows,
-visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output, starter templates,
+**Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer.
+
+**Later:** links between files, edits in other programs' text files, themes, sound, passwords, downloads, Kickstart modules, signing, online updates, preview on Windows,
+visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output,
 automatic install tests.
 
 **Not planned:** encrypted packages.

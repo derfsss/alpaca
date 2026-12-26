@@ -1,0 +1,40 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence. Alpaca's own licences are always in the installer, behind "Licences"
+type = "licence"
+file = "licence.txt"
+
+# Code of other people in your program? Their licences are then also shown behind "Licences":
+# [[licence]]
+# name = "zlib"
+# file = "licences/zlib.txt"
+
+[[component]]
+id = "program"
+name = "@NAME@"
+description = "Always installed"
+required = true
+files = [{ from = "files/program/**" }]
+
+[[component]]                   # with more than one component, the user can choose
+id = "guide"
+name = "Guide"
+description = "How to use @NAME@"
+files = [{ from = "files/guide/**", to = "{drawer}/Guide" }]
+
+[[component]]
+id = "extras"
+name = "Extras"
+description = "For the curious"
+selected = false                # not chosen at first
+files = [{ from = "files/extras/**", to = "{drawer}/Extras" }]

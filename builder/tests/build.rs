@@ -213,7 +213,7 @@ fn translations_are_complete() {
     let mut source = String::new();
     for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../runtime/src")).unwrap() {
         let f = f.unwrap().path();
-        if f.extension().is_some_and(|e| e == "c") { source += &std::fs::read_to_string(f).unwrap() }
+        if f.extension().is_some_and(|e| e == "c") && f.file_name().unwrap() != "notices.c" { source += &std::fs::read_to_string(f).unwrap() }
     }
     let mut said = std::collections::BTreeSet::new();
     let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall "];
@@ -257,6 +257,74 @@ fn runtime_has_the_same_texts() {
     let want = alpaca::language::runtime_texts();
     if std::env::var_os("ALPACA_WRITE").is_some() { std::fs::write(&path, &want).unwrap() }
     assert!(std::fs::read_to_string(&path).is_ok_and(|t| t.replace("\r\n", "\n") == want), "run it once with ALPACA_WRITE=1, then build the runtime again");
+}
+
+#[test]
+fn runtime_has_the_licences() {
+    let path = format!("{}/../runtime/src/notices.c", env!("CARGO_MANIFEST_DIR"));
+    let want = alpaca::notices::source();
+    for part in ["HAlpaca", "HLua", "HXZ Embedded", "Lua.org, PUC-Rio", "WITHOUT WARRANTY", "Permission is hereby granted"] { assert!(want.contains(part), "{part}") }
+    if std::env::var_os("ALPACA_WRITE").is_some() { std::fs::write(&path, &want).unwrap() }
+    assert!(std::fs::read_to_string(&path).is_ok_and(|t| t.replace("\r\n", "\n") == want), "run it once with ALPACA_WRITE=1, then build the runtime again");
+}
+
+/// Licences of other people's code are in the package, but aren't a page.
+#[test]
+fn licences_of_the_package() {
+    let d = folder("licences", &[("p", b"\x7fELF"), ("zlib.txt", b"zlib says\n")]);
+    let files = one("{ from = \"p\" }");
+    make(&d, &format!("{files}[[licence]]\nname = \"zlib\"\nfile = \"zlib.txt\"\n")).unwrap();
+    let s = settings::read(&d.join("alpaca.toml")).unwrap();
+    let look = pages::collect(&s, &d).unwrap();
+    assert!(look.pages.iter().any(|p| p.kind == settings::PageKind::Notice && p.title == b"zlib"));
+    error(&d, &format!("{files}[[licence]]\nname = \"\"\nfile = \"zlib.txt\"\n"), "[[licence]]");
+    error(&d, &format!("{files}[[licence]]\nname = \"z\"\nfile = \"none.txt\"\n"), "none.txt");
+    error(&d, &format!("[[page]]\ntype = \"notice\"\nfile = \"zlib.txt\"\n{files}"), "notice");
+}
+
+/// Every template can be built as it is, and nothing is ever replaced.
+#[test]
+fn templates_can_be_built() {
+    for (name, _, list) in alpaca::new::TEMPLATES {
+        let d = folder(&format!("new-{name}"), &[]).join("My Program_2.0");
+        assert_eq!(alpaca::new::new(&d, name).unwrap().len(), list.len());
+        let text = std::fs::read_to_string(d.join("alpaca.toml")).unwrap();
+        assert!(text.contains("id = \"org.example.my-program-2.0\"") && !text.contains('@') && !text.to_lowercase().contains("gift"), "{text}");
+        alpaca::build(&d.join("alpaca.toml"), alpaca::RUNTIME).unwrap();
+        assert_eq!(alpaca::check::report(&alpaca::check(&d.join("alpaca.toml"), None).unwrap()).1, 0);
+        std::fs::remove_file(d.join("welcome.md")).unwrap();
+        std::fs::write(d.join("licence.txt"), "mine").unwrap();
+        assert!(alpaca::new::new(&d, name).unwrap_err().contains("exists already"));
+        assert!(!d.join("welcome.md").exists() && std::fs::read(d.join("licence.txt")).unwrap() == b"mine");
+    }
+    let d = folder("new-bad", &[]);
+    for bad in ["1st", "a\"b", "käse", "a name that is much too long for it"] { assert!(alpaca::new::new(&d.join(bad), "simple").is_err(), "{bad}") }
+    assert!(alpaca::new::new(&d.join("x"), "none").unwrap_err().contains("simple, choices, full"));
+}
+
+#[test]
+fn compares_a_test_run() {
+    let d = folder("trace", &[("p", &elf(&[], b"")), ("data/a", b"a"), ("own.library", b"x")]);
+    std::fs::write(d.join("alpaca.toml"), format!("{HEAD}{}", one("{ from = \"p\" }, { from = \"own.library\" }, { from = \"data/*\", to = \"{drawer}/data\" }"))).unwrap();
+    let run = |lines: &[&str], tail: &str| {
+        std::fs::write(d.join("seen"), format!("ALPACA-TRACE 1\nstarted\tWork:Test/p\nsystem\tAmigaOS:\nlost\t0\n{}\n{tail}", lines.join("\n"))).unwrap();
+        alpaca::check(&d.join("alpaca.toml"), Some(&d.join("seen")))
+    };
+    let all = run(&[
+        "write\tok\tCONSOLE:\t", "library\tok\tdos.library\t", "library\tok\town.library\t", "library\tok\tFancy.library\t", "library\tno\tlost.library\t",
+        "library\tno\tPROGDIR:early.library\t", "library\tok\tearly.library\t",
+        "lock\tok\t\tWork:Test", "file\tok\tPROGDIR:data/a\tWork:Test/data/a", "lock\tok\tdata\tWork:Test/data", "file\tok\tPROGDIR:Forgotten\tWork:Test/Forgotten",
+        "lock\tno\tPROGDIR:made\t", "write\tok\tPROGDIR:made\tWork:Test/made", "file\tok\tPROGDIR:made\tWork:Test/made",
+        "file\tok\tS:Startup-Sequence\tAmigaOS:S/Startup-Sequence", "file\tok\tDH1:my/notes\tHome:my/notes", "file\tok\tRAM:x\tRAM Disk:x",
+        "lock\tno\tENVARC:ELF.debug\t", "file\tno\tELF.debug\t", "lock\tno\tPROGDIR:catalogs/german/p.catalog\t", "file\tno\tPROGDIR:theme\t", "lock\tno\tPROGDIR:p.info\t",
+    ], "end\n").unwrap();
+    use alpaca::check::Finding::{Opened, Sought};
+    let names = |sought: bool| all.iter().filter_map(|f| match f { Opened(n) if !sought => Some(n.as_str()), Sought(n) if sought => Some(n.as_str()), _ => None }).collect::<Vec<_>>();
+    assert_eq!(names(false), ["early.library", "Fancy.library", "Home:my/notes", "Work:Test/Forgotten"]);
+    assert_eq!(names(true), ["lost.library", "PROGDIR:theme"]);
+    assert!(run(&[""], "").unwrap_err().contains("complete"));
+    std::fs::write(d.join("seen"), "ALPACA-TRACE 1\nstarted\tC:List\nsystem\tAmigaOS:\nlost\t0\nend\n").unwrap();
+    assert!(alpaca::check(&d.join("alpaca.toml"), Some(&d.join("seen"))).unwrap_err().contains("isn't a file of this package"));
 }
 
 #[test]
@@ -312,7 +380,7 @@ fn finds_missing_files() {
     let files = one("{ from = \"p\" }, { from = \"libmine.so\" }");
     let look = |t: &str| {
         std::fs::write(d.join("alpaca.toml"), format!("{HEAD}{files}{t}")).unwrap();
-        alpaca::check::report(&alpaca::check(&d.join("alpaca.toml")).unwrap())
+        alpaca::check::report(&alpaca::check(&d.join("alpaca.toml"), None).unwrap())
     };
     let (t, n) = look("[[requires]]\nlibrary = \"needed.library\"\n");
     assert_eq!(n, 2);
@@ -331,7 +399,7 @@ fn finds_missing_files() {
 fn button_keys_are_different() {
     let german = alpaca::language::own("de");
     let key = |s: &str| s.split_once('_').unwrap().1.chars().next().unwrap().to_ascii_lowercase();
-    for group in [vec!["_Back", "_Next", "_Cancel", "C_hoose..."], vec!["_Back", "I _agree", "_Cancel"], vec!["_Back", "_Install", "_Cancel"], vec!["_Back", "C_lose", "_Cancel"], vec!["_Uninstall...", "C_lose"]] {
+    for group in [vec!["_Back", "_Next", "_Cancel", "C_hoose...", "Licence_s..."], vec!["_Back", "I _agree", "_Cancel", "Licence_s..."], vec!["_Back", "_Install", "_Cancel", "Licence_s..."], vec!["_Back", "C_lose", "_Cancel", "Licence_s..."], vec!["_Uninstall...", "_Check", "Licence_s...", "C_lose"]] {
         for texts in [group.clone(), group.iter().map(|t| german[*t].as_str()).collect()] {
             let keys: std::collections::BTreeSet<_> = texts.iter().map(|t| key(t)).collect();
             assert!(keys.len() == texts.len() && keys.iter().all(char::is_ascii_alphanumeric), "{texts:?}");

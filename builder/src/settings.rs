@@ -15,6 +15,8 @@ pub struct Settings {
     pub icons: Vec<IconFor>,
     #[serde(default)]
     pub output: Output,
+    #[serde(default, rename = "licence")]
+    pub licences: Vec<Licence>,
     #[serde(default)]
     pub requires: Vec<Requires>,
     #[serde(default)]
@@ -98,6 +100,9 @@ pub enum PageKind {
     Finish = 3,
     /// Questions from the developer.
     Form = 4,
+    /// Not a page of its own, but shown with the licences: [[licence]].
+    #[serde(skip)]
+    Notice = 5,
 }
 
 #[derive(Deserialize, Debug)]
@@ -177,6 +182,14 @@ pub struct Component {
     #[serde(default = "yes")]
     pub selected: bool,
     pub files: Vec<Files>,
+}
+
+/// The licence of somebody else's code in the package.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Licence {
+    pub name: String,
+    pub file: String,
 }
 
 /// A file that alpaca check found, and that isn't needed.
@@ -297,6 +310,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             if !good { return Err(format!("field \"{}\": a choice needs 2 to 30 choices with the default among them, and a check is \"yes\" or \"no\"", f.id)) }
         }
     }
+    for l in &s.licences { if l.name.trim().is_empty() { return Err(format!("[[licence]] {}: say what it is for in name", l.file)) } shown(&l.name)?; }
     for i in &s.ignore { if i.reason.trim().is_empty() { return Err(format!("[[ignore]] {}: say why it isn't needed", i.name)) } }
     for l in &s.languages { crate::language::names(&l.code)?; }
     let mut seen = std::collections::HashSet::new();

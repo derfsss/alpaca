@@ -1,0 +1,62 @@
+FailAt 30
+If NOT EXISTS Test:u/keep
+Copy S:User-Startup Test:u/keep CLONE QUIET
+EndIf
+Delete >NIL: Test:t Test:rf SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ALL FORCE QUIET
+Test:u/v1 VERIFY org.alpaca.undo
+Test:u/treesum -t "verify what isn't there rc $RC, expected 20"
+Test:u/v1 REPAIR QUIET
+Test:u/treesum -t "repair what isn't there rc $RC, expected 20"
+Test:u/v1 TO Test:t/App QUIET
+Test:u/treesum -t "install rc $RC, expected 0"
+SYS:Alpaca/Alpaca VERIFY org.alpaca.undo
+Test:u/treesum -t "verify a good one rc $RC, expected 0"
+Copy Test:u/user Test:t/App/settings CLONE QUIET
+Test:u/v1 VERIFY org.alpaca.undo
+Test:u/treesum -t "settings may change rc $RC, expected 0"
+Copy Test:u/user Test:t/App/prog CLONE QUIET
+Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET
+SYS:Alpaca/Alpaca VERIFY org.alpaca.undo
+Test:u/treesum -t "verify a damaged one rc $RC, expected 20"
+Test:u/v1 REPAIR DRYRUN
+Test:u/treesum -t "repair dryrun rc $RC, expected 0"
+List >NIL: Test:t/App/docs/guide
+Test:u/treesum -t "dryrun changed nothing rc $RC, expected 20"
+Test:u/v2 REPAIR QUIET
+Test:u/treesum -t "repair with another version rc $RC, expected 20"
+Test:u/v1 REPAIR TO Test:t/App QUIET
+Test:u/treesum -t "repair with TO rc $RC, expected 20"
+Test:u/v1 QUIET
+Test:u/treesum -t "install again rc $RC, expected 0"
+List >NIL: Test:t/App/docs/guide
+Test:u/treesum -t "missing file is back rc $RC, expected 0"
+Search >NIL: Test:t/App/prog "the user wrote" QUIET
+Test:u/treesum -t "changed file is kept rc $RC, expected 0"
+Test:u/v1 REPAIR
+Test:u/treesum -t "repair rc $RC, expected 0"
+Search >NIL: Test:t/App/prog "the user wrote" QUIET
+Test:u/treesum -t "changed file is repaired rc $RC, expected 5"
+Search >NIL: Test:t/App/settings "the user wrote" QUIET
+Test:u/treesum -t "settings are kept rc $RC, expected 0"
+Test:u/v1 VERIFY org.alpaca.undo
+Test:u/treesum -t "verify after repair rc $RC, expected 0"
+SYS:Alpaca/Alpaca LICENSES >T:lic
+Test:u/treesum -t "licences of the shared copy rc $RC, expected 0"
+Test:u/v1 UNINSTALL org.alpaca.undo QUIET
+Test:u/treesum -t "uninstall rc $RC, expected 0"
+Test:r/full LICENCES >T:lic
+Test:u/treesum -t "licences rc $RC, expected 0"
+Type T:lic
+Search >NIL: T:lic "Lua.org" QUIET
+Test:u/treesum -t "Lua is named rc $RC, expected 0"
+Search >NIL: T:lic "Put the licence of Full here" QUIET
+Test:u/treesum -t "the package's own licence rc $RC, expected 0"
+Test:r/full TO Test:rf SET "name=Me;size=Large;start=yes" LANGUAGE deutsch
+Test:u/treesum -t "template rc $RC, expected 0"
+Type Test:rf/settings
+Search >NIL: SYS:S/User-Startup "Full is ready" QUIET
+Test:u/treesum -t "template's startup line rc $RC, expected 0"
+Test:r/full UNINSTALL org.example.full QUIET
+Test:u/treesum -t "uninstall the template rc $RC, expected 0"
+Copy Test:u/keep S:User-Startup CLONE QUIET
+Delete >NIL: Test:t Test:rf SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest T:lic ALL FORCE QUIET

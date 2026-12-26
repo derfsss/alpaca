@@ -1,0 +1,93 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[look]
+icon = "art/installer.png"      # the icon of the installer in the .lha
+# banner = "art/banner.png"     # a picture across the top of the window
+
+[[language]]                    # welcome.de.md is shown instead of welcome.md where the Amiga speaks German
+code = "de"
+texts = "texts/de.toml"
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence. Alpaca's own licences are always in the installer, behind "Licences"
+type = "licence"
+file = "licence.txt"
+
+# Code of other people in your program? Their licences are then also shown behind "Licences":
+# [[licence]]
+# name = "zlib"
+# file = "licences/zlib.txt"
+
+[[page]]                        # your own questions. Up to 8 on a page
+type = "form"
+title = "Settings"
+
+[[page.field]]
+id = "name"
+label = "Your name"
+type = "text"
+required = true
+
+[[page.field]]
+id = "size"
+label = "Window size"
+type = "choice"
+choices = ["Small", "Large"]
+
+[[page.field]]
+id = "start"
+label = "Start it with the Amiga"
+type = "check"
+
+[[component]]
+id = "program"
+name = "@NAME@"
+description = "Always installed"
+required = true
+files = [{ from = "files/program/**" }]
+
+[[component]]                   # with more than one component, the user can choose
+id = "guide"
+name = "Guide"
+description = "How to use @NAME@"
+files = [{ from = "files/guide/**", to = "{drawer}/Guide" }]
+
+[[component]]
+id = "extras"
+name = "Extras"
+description = "For the curious"
+selected = false                # not chosen at first
+files = [{ from = "files/extras/**", to = "{drawer}/Extras" }]
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"
+
+[[write]]                       # {id} is the answer to a question
+file = "{drawer}/settings"
+text = """
+NAME={name}
+SIZE={size}
+"""
+
+[[assign]]                      # @ASSIGN@: is the drawer, also after a restart
+name = "@ASSIGN@"
+
+[[requires]]                    # checked before anything is changed
+library = "intuition.library"
+version = "53.1"
+
+[scripts]                       # for what the settings above can't do
+file = "install.lua"

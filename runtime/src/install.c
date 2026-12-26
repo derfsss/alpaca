@@ -262,7 +262,7 @@ static const char *plan_actions(Job *o, int had)
             else if (was && !memcmp(sha, was->sha, 32)) plan_text(o, path, &v);
             else { kept(path); if (was) hex(was->sha, h); else { text_free(&v); continue; } }
             text_free(&v);
-            text_add(&o->record, "file %s %s\n", h, name);
+            text_add(&o->record, "written %s %s\n", h, name);
         }
     }
     if (!err && had && o->old.startup && !lines.len) err = plan_startup(o, o->old.startup, NULL);
@@ -427,7 +427,7 @@ void default_selection(const Package *p, const Record *old, uint8_t *selected)
     }
 }
 
-const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int older)
+const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how)
 {
     static char path[PATHLEN];
     uint8_t sha[32];
@@ -453,8 +453,10 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (to && !same_name(o->drawer, o->old.drawer))
             return fail("It is already installed somewhere else. Uninstall that first", o->old.drawer);
         strlcpy(o->drawer, o->old.drawer, sizeof o->drawer);
-        if (version_compare(o->old.version, p->version) > 0 && !older) return IS_OLDER;
+        if (version_compare(o->old.version, p->version) > 0 && !(how & OLDER_TOO)) return IS_OLDER;
     }
+    int same = had && !version_compare(o->old.version, p->version), mend = how & REPAIR_IT;
+    if (mend && !same) return "Only the installer of the version that is installed can repair it.";
     package_drop_added(p);
     if ((err = script_call("plan", o->drawer))) return err;
     record_start(&o->record, p->name, p->version, o->drawer);
@@ -477,7 +479,11 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             journal_add(&o->j, MAKE_FILE, path);
             o->todo[i] = 1; o->fresh++;
         } else if (n == IS_DRAWER) { IDOS->SetIoErr(0); return fail("There is a drawer with the name of a file", path); }
-        else if (!hash_file(path, sha)) return fail("Could not read", path);
+        else if (!hash_file(path, sha)) {                        /* a damaged disk, perhaps */
+            if (!mend || !was || shared || stopped()) return stopped() ? STOPPED : fail("Could not read", path);
+            journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++;
+            tell("Not as it was installed, so it is replaced: %s", path);
+        }
         else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours) continue; }  /* the same file; not ours if it was there first */
         else if (shared) {
             if (plan_shared_file(o, f, path, sha)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
@@ -486,7 +492,9 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
         else if (!was) { IDOS->SetIoErr(0); return fail("This file exists and doesn't belong to an earlier version, so nothing was changed", path); }
         else if (!memcmp(sha, was->sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
-        else { hex(was->sha, h); if (!is_icon(f->name)) kept(path); }
+        else if (is_icon(f->name)) hex(was->sha, h);
+        else if (mend) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++; tell("Not as it was installed, so it is replaced: %s", path); }
+        else { hex(was->sha, h); kept(path); o->changed += same; }
         if (o->todo[i]) o->bytes += f->size;
         text_add(&o->record, "%s %s %s\n", shared ? "shared" : "file", h, f->name);
     }
@@ -510,7 +518,38 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     journal_add(&o->j, look(o->record_file, NULL) ? MOVE_AWAY : MAKE_FILE, o->record_file);
     if (o->j.bad || o->record.bad) return NO_MEMORY;
     IDOS->SetIoErr(0);
-    return check_space(o->drawer, o->bytes + (o->fresh + o->replaced) * 2048ULL + (64 << 10));
+    return check_space(o->drawer, o->bytes + (o->fresh + o->replaced + o->mended) * 2048ULL + (64 << 10));
+}
+
+const char *verify(const char *id)
+{
+    static char path[PATHLEN];
+    uint8_t sha[32], was[32];
+    Record r;
+    uint32_t bad = 0;
+    int had = record_read(id, &r);
+    const char *err = NULL;
+    IDOS->SetIoErr(0);
+    if (!had) return fail("Alpaca has not installed this", id);
+    if (had < 0) { record_path(id, path, sizeof path); return fail("Its record is damaged", path); }
+    for (uint32_t i = 0; !err && i < r.nfiles + r.nshared; i++) {
+        int shared = i >= r.nfiles;
+        const char *name = shared ? r.shared[i - r.nfiles] + 65 : r.files[i].name;
+        progress("Checking the files", i, r.nfiles + r.nshared);
+        if (stopped()) err = STOPPED;
+        else if (!place(path, r.drawer, name)) err = LONG_NAME;
+        else if (look(path, NULL) != IS_FILE) { tell("Missing: %s", path); bad++; }
+        else if (is_icon(name)) continue;
+        else if (!hash_file(path, sha)) { tell("Can't be read: %s", path); bad++; }
+        else if (shared) { if (unhex(r.shared[i - r.nfiles], was) && memcmp(sha, was, 32)) tell("Another version, which is fine: %s", path); }
+        else if (memcmp(sha, r.files[i].sha, 32) && r.files[i].written) tell("Changed, which is normal for settings: %s", path);
+        else if (memcmp(sha, r.files[i].sha, 32)) { tell("Changed or damaged: %s", path); bad++; }
+    }
+    if (!err && bad) err = "Its installer can repair it: start it again, or use REPAIR in the Shell.";
+    if (!err) tell("%s %s is complete, and as it was installed.", r.name, r.version);
+    record_free(&r);
+    IDOS->SetIoErr(0);
+    return err;
 }
 
 const char *job_uninstall(Job *o, const char *id)

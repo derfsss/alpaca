@@ -28,7 +28,7 @@ AmigaOS are ISO 8859-1.
 5. Number of resources (4 bytes). For each: 0 for a page text or 1 for a picture (1), width and height (2 each, 0 for a
    text), size (4).
 6. The banner (4 bytes): 1 more than the number of its resource, or 0 if there is none.
-7. Number of pages (4 bytes). For each: kind (1): 1 text, 2 licence, 3 finish, 4 form; title (string); number of its text
+7. Number of pages (4 bytes). For each: kind (1): 1 text, 2 licence, 3 finish, 4 form, 5 a licence that is only shown with the licences; title (string); number of its text
    (4, and 0 for a form). A form goes on with a line of text (string) and its fields (1). For each field: kind (1): 1 text,
    2 yes or no, 3 choice; 1 if it can't be empty (1); id, label and default (strings); number of choices (1) and the
    choices (strings).

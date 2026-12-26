@@ -2,7 +2,7 @@
 #ifndef ALPACA_RECORD_H
 #define ALPACA_RECORD_H
 #include "util.h"
-typedef struct { const char *name; uint8_t sha[32]; } Had;
+typedef struct { const char *name; uint8_t sha[32]; int written; } Had;    /* written: by Alpaca, with settings in it. Changing it is normal */
 typedef struct {
     char *text;
     const char *name, *version, *drawer;

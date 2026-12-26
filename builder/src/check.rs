@@ -11,6 +11,75 @@ pub enum Finding {
     /// A file, what needs it, and whether that is certain. Names in a program's text are only a hint.
     Missing { name: String, by: Vec<String>, certain: bool },
     Note(String),
+    /// What a test run opened that isn't in the package, and what it looked for in vain.
+    Opened(String),
+    Sought(String),
+}
+
+/// The output of AlpacaTrace: what was opened, whether that worked, the name the program gave, and the full name.
+pub struct Trace { started: String, system: String, lost: u32, lines: Vec<(String, bool, String, String)> }
+
+pub fn read_trace(b: &[u8]) -> Result<Trace, String> {
+    let text: String = b.iter().map(|c| *c as char).collect();
+    let mut lines = text.lines();
+    if lines.next() != Some("ALPACA-TRACE 1") { return Err("this isn't a file that AlpacaTrace has written".into()) }
+    if !text.ends_with("\nend\n") { return Err("this file isn't complete".into()) }
+    let mut head = |name: &str| lines.next().and_then(|l| l.strip_prefix(name)?.strip_prefix('\t')).map(str::to_string).ok_or(format!("its line \"{name}\" is missing"));
+    let (started, system, lost) = (head("started")?, head("system")?, head("lost")?.parse().unwrap_or(1));
+    let lines = lines.filter_map(|l| { let mut p = l.split('\t').map(str::to_string); Some((p.next()?, p.next()? == "ok", p.next()?, p.next()?)) }).collect();
+    Ok(Trace { started, system, lost, lines })
+}
+
+fn last(name: &str) -> &str { name.rsplit(['/', ':']).next().unwrap() }
+fn is_module(name: &str) -> bool { ENDS.iter().any(|e| name.ends_with(e)) || name.ends_with(".so") || name.contains(".so.") }
+
+/// Compares a test run with the package. have: names of modules that are there anyway, in small letters.
+fn compare(t: &Trace, s: &Settings, files: &[Entry], have: &BTreeSet<String>) -> Result<Vec<Finding>, String> {
+    let mut ours: BTreeSet<String> = files.iter().map(|f| f.name.iter().map(|b| *b as char).collect::<String>().to_lowercase()).collect();
+    let started = t.started.to_lowercase();
+    let end = |n: &&String| started.strip_suffix(n.as_str()).is_some_and(|r| r.ends_with(['/', ':']));
+    let Some(program) = ours.iter().filter(|n| !n.contains(':')).filter(end).max_by_key(|n| n.len()) else {
+        return Err(format!("it is about \"{}\", which isn't a file of this package. Install the package and trace its program there", t.started));
+    };
+    let drawer = started[..started.len() - program.len()].to_string();
+    ours.extend(s.write.iter().filter_map(|w| w.file.strip_prefix("{drawer}/")).map(str::to_lowercase));
+    let system = t.system.to_lowercase();
+    let mut made = BTreeSet::new(); // by the program itself
+    let mut found = BTreeSet::new();
+    let mut variables = BTreeSet::new();
+    for (what, ok, name, full) in &t.lines {
+        let name = name.to_lowercase();
+        if what == "write" { made.insert(name.clone()); if !full.is_empty() { made.insert(full.to_lowercase()); } }
+        else if *ok { found.insert(last(&name).to_string()); }
+        if name.starts_with("env:") || name.starts_with("envarc:") { variables.insert(last(&name).to_string()); }
+    }
+    let (mut opened, mut sought) = (BTreeMap::new(), BTreeMap::new());
+    for (what, ok, name, full) in &t.lines {
+        let (small, whole) = (name.to_lowercase(), full.to_lowercase());
+        let base = last(&small);
+        if what == "write" || base.is_empty() || base.ends_with(".info") || made.contains(&small) || made.contains(&whole) { continue }
+        let module = is_module(base) || ["library", "device", "class", "object"].contains(&what.as_str());
+        if *ok && module {
+            if !have.contains(base) { opened.entry(base.to_string()).or_insert(last(name).to_string()); }
+        } else if *ok {
+            let known = |rest: &str| rest.is_empty() || ours.contains(rest) || ours.range(format!("{rest}/")..).next().is_some_and(|n| n.starts_with(&format!("{rest}/")));
+            let fine = match whole.strip_prefix(&drawer) {
+                Some(rest) => known(rest),
+                None => drawer.starts_with(&whole) || whole.starts_with(&system) || !whole.contains(':') || ["ram disk:", "ram:", "env:", "nil:", "con:", "console:"].iter().any(|v| whole.starts_with(v)),
+            };
+            if !fine { opened.entry(whole).or_insert(full.clone()); }
+        } else {
+            // What failed in one place and then worked in another isn't missing. Nor are variables and translations.
+            let noise = found.contains(base) || variables.contains(base) || base.ends_with(".catalog") || small.contains("catalogs");
+            let there = small.strip_prefix("progdir:").is_some_and(|r| ours.contains(r)) || (module && have.contains(base) && !SYSTEM.lines().any(|l| l == base));
+            if !noise && !there { sought.entry(if module { base.to_string() } else { small.clone() }).or_insert(if module { last(name).to_string() } else { name.clone() }); }
+        }
+    }
+    let ignored = |n: &str| s.ignore.iter().any(|i| i.name.to_lowercase() == last(n) || i.name.to_lowercase() == n);
+    let mut out: Vec<Finding> = opened.into_iter().filter(|(k, _)| !ignored(k)).map(|(_, n)| Finding::Opened(n)).collect();
+    out.extend(sought.into_iter().filter(|(k, _)| !ignored(k)).map(|(_, n)| Finding::Sought(n)));
+    if t.lost > 0 { out.push(Finding::Note(format!("the test run did more than AlpacaTrace could write down: {} lines are missing", t.lost))) }
+    Ok(out)
 }
 
 fn n32(b: &[u8], at: usize) -> Option<usize> { Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize) }
@@ -52,9 +121,10 @@ pub fn elf(b: &[u8]) -> Option<Elf> {
     Some(e)
 }
 
+const ENDS: [&str; 7] = [".library", ".device", ".class", ".gadget", ".datatype", ".image", ".resource"];
+
 /// Names like asl.library that stand alone in the program's text.
 pub fn names(b: &[u8]) -> BTreeSet<String> {
-    const ENDS: [&str; 7] = [".library", ".device", ".class", ".gadget", ".datatype", ".image", ".resource"];
     b.split(|c| *c == 0).filter(|s| (8..60).contains(&s.len())).filter_map(|s| {
         let s = std::str::from_utf8(s).ok()?;
         let name = s.rsplit(['/', ':']).next()?;
@@ -63,7 +133,7 @@ pub fn names(b: &[u8]) -> BTreeSet<String> {
     }).collect()
 }
 
-pub fn check(s: &Settings, files: &[Entry]) -> Vec<Finding> {
+pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec<Finding>, String> {
     let mut have: BTreeSet<String> = SYSTEM.lines().map(String::from).collect();
     have.extend(files.iter().map(|f| String::from_utf8_lossy(&f.name).rsplit(['/', ':']).next().unwrap().to_ascii_lowercase()));
     have.extend(s.requires.iter().filter_map(|r| r.library.as_ref()).map(|l| l.rsplit('/').next().unwrap().to_ascii_lowercase()));
@@ -89,11 +159,15 @@ pub fn check(s: &Settings, files: &[Entry]) -> Vec<Finding> {
     }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
     for i in &s.ignore {
-        if !found.contains(&i.name.to_ascii_lowercase()) { notes.push(Finding::Note(format!("[[ignore]] {} has no effect: nothing needs it", i.name))) }
+        if !found.contains(&i.name.to_ascii_lowercase()) { notes.push(Finding::Note(format!("[[ignore]] {} has no effect, unless a test run opens it", i.name))) }
+    }
+    if s.licences.is_empty() && files.iter().any(|f| is_module(last(&String::from_utf8_lossy(&f.name).to_lowercase()))) {
+        notes.push(Finding::Note("the package has libraries or shared objects. If some are other people's, add their licences with [[licence]]".into()));
     }
     let mut out: Vec<Finding> = missing.into_iter().map(|((hint, name), by)| Finding::Missing { name, by, certain: !hint }).collect();
+    if let Some(t) = trace { out.extend(compare(t, s, files, &have)?) }
     out.extend(notes);
-    out
+    Ok(out)
 }
 
 /// What the developer reads, and how many files are certainly missing.
@@ -114,6 +188,12 @@ pub fn report(all: &[Finding]) -> (String, usize) {
     if n + hints > 0 {
         t += "\nFor each one: add the file to the package, or write in alpaca.toml\n  [[requires]]  library = \"name\"                    the user has to have it\n  [[ignore]]    name = \"name\", reason = \"...\"      it isn't needed\n";
     }
+    let mut list = |title: &str, f: fn(&Finding) -> Option<&String>| {
+        let names: Vec<_> = all.iter().filter_map(f).map(|n| format!("  {n}\n")).collect();
+        if !names.is_empty() { t += &format!("{}{title}{}", if t.is_empty() { "" } else { "\n" }, names.concat()) }
+    };
+    list("The test run opened these, and they aren't in the package:\n", |f| if let Finding::Opened(n) = f { Some(n) } else { None });
+    list("The test run looked for these in vain. It may work without them:\n", |f| if let Finding::Sought(n) = f { Some(n) } else { None });
     let notes: Vec<_> = all.iter().filter_map(|f| if let Finding::Note(n) = f { Some(format!("  {n}\n")) } else { None }).collect();
     if !notes.is_empty() { t += &format!("{}Also:\n{}", if t.is_empty() { "" } else { "\n" }, notes.concat()) }
     if t.is_empty() { t = "Nothing is missing.\n".into() }

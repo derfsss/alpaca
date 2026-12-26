@@ -16,6 +16,7 @@ SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App QUIET'),
     'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET'], V2 + ' QUIET'),
     'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'repair':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/prog CLONE QUIET', f'Copy {U}user Test:t/App/settings CLONE QUIET', 'Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET'], V1 + ' REPAIR QUIET'),
     'remove':    ([V1 + ' TO Test:t/App QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'

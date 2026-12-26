@@ -9,7 +9,7 @@ typedef struct { uint64_t offset; uint32_t packed, size; uint8_t method; uint8_t
 typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; uint8_t sha[32]; } File;
 typedef struct { const char *id, *name, *about; int required, selected; } Component;
 typedef struct { int picture; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
-enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM };
+enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE };    /* a notice is only shown with the licences */
 enum { FIELD_TEXT = 1, FIELD_CHECK, FIELD_CHOICE };
 typedef struct {
     int kind, required;

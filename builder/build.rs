@@ -6,6 +6,10 @@ fn main() {
     if !from.exists() {
         panic!("{} is missing. Build it first: see README.md, Building.", from.display());
     }
+    let tracer = from.with_file_name("AlpacaTrace");
+    println!("cargo:rerun-if-changed={}", tracer.display());
+    if !tracer.exists() { panic!("{} is missing. Build it with the runtime", tracer.display()) }
+    println!("cargo:rustc-env=ALPACA_TRACER={}", tracer.canonicalize().unwrap().display());
     // The runtime's own Lua, to check scripts with.
     let lua = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../third_party/lua");
     let files = std::fs::read_dir(&lua).unwrap().map(|f| f.unwrap().path());

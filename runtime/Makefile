@@ -13,7 +13,7 @@ LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 # Lua is the same for every runtime, so it is compiled once.
 LIBLUA  := $(B)/liblua.a
 
-all: $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum
+all: $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens
 $(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
@@ -46,3 +46,15 @@ $(B)/treesum: tests/treesum.c src/util.c src/sha256.c src/util.h Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) tests/treesum.c src/util.c src/sha256.c -o $@.debug -lauto
 	ppc-amigaos-strip -o $@ $@.debug
+# For developers: records which files a program opens. "alpaca tracer" writes it out.
+$(B)/AlpacaTrace: tools/trace.c Makefile
+	@mkdir -p $(B)
+	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) tools/trace.c -o $@.debug -lauto
+	ppc-amigaos-strip -o $@ $@.debug
+# A program that opens known things, with a shared object it needs and one it loads itself.
+$(B)/opens: tests/opens.c Makefile
+	@mkdir -p $(B)
+	echo 'int opens1(void) { return 1; }' > $(B)/opens1.c
+	$(CC) -nostdlib -fPIC -shared -Wl,-soname,libopens1.so $(B)/opens1.c -o $(B)/libopens1.so
+	$(CC) -nostdlib -fPIC -shared -Wl,-soname,libopens2.so $(B)/opens1.c -o $(B)/libopens2.so
+	$(CC) -mcrt=newlib -O2 -Wall -Wno-pointer-sign -use-dynld -static-libgcc tests/opens.c -o $@ -L$(B) -Wl,--no-as-needed -lopens1 -Wl,--as-needed -lauto

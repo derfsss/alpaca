@@ -149,7 +149,7 @@ const char *package_open(Package *p, const char *path)
             }
             continue;
         }
-        if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_FINISH || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
+        if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_NOTICE || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
     }
     p->script = (uint32_t)num(&in, 4);
     if (p->script > p->nresources || (p->script && p->resources[p->script - 1].picture)) return DAMAGED;

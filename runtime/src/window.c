@@ -2,6 +2,7 @@
 #include "install.h"
 #include "form.h"
 #include "language.h"
+#include "notices.h"
 #include "script.h"
 #include "report.h"
 #include "view.h"
@@ -40,14 +41,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE };          /* gadgets, and what the user asked for */
+enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
 typedef enum { S_TEXT, S_LICENCE, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
 
 static Package *pkg;
 static struct Window *win;
-static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *steps_space;
+static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space;
 static struct List part_nodes;
 static Step *steps;
 static int nsteps, now, wanted, working_now, aborted;
@@ -121,7 +122,7 @@ static const Picture *picture(uint32_t n)
     return pictures[count++].argb ? &pictures[count - 1] : NULL;
 }
 
-static int showing_text;
+static int showing_text, shown_page;
 static void redraw_text(void) { if (showing_text) ILayout->RefreshPageGadget((struct Gadget *)paper, pages, win, NULL); }
 static void scroll_to(int top)
 {
@@ -165,6 +166,7 @@ static void open_link(void)
 
 static void show_space(void);
 static void choose_drawer(void);
+static int answer(void);
 static uint32 idcmp(struct Hook *h, Object *o, struct IntuiMessage *m)
 {
     (void)h; (void)o;
@@ -187,7 +189,7 @@ static void events(void)
         case WMHI_CLOSEWINDOW: wanted = CANCEL; break;
         case WMHI_GADGETUP:
             switch (r & WMHI_GADGETMASK) {
-            case BACK: case NEXT: case CANCEL: wanted = r & WMHI_GADGETMASK; break;
+            case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: wanted = r & WMHI_GADGETMASK; break;
             case DRAWER: show_space(); break;
             case CHOOSE: choose_drawer(); break;
             }
@@ -229,18 +231,23 @@ static void note(const char *t) { view_add(&notes, 'p', tr(t)); }
 
 /* ---- the pages ---- */
 
+static struct { const char *next; int can_back, can_next, can_cancel; } last_buttons;
 static void buttons(const char *next_text, int can_back, int can_next, int can_cancel)
 {
-    SET(back, GA_Disabled, !can_back);
+    last_buttons.next = next_text; last_buttons.can_back = can_back; last_buttons.can_next = can_next; last_buttons.can_cancel = can_cancel;
+    if (back) SET(back, GA_Disabled, !can_back);
+    SET(about, GA_Disabled, !can_back && !can_next);             /* while it works */
+    if (check) SET(check, GA_Disabled, shown_page == SHOW_TEXT);
     SET(next, GA_Text, tr(next_text), GA_Disabled, !can_next);
     SET(cancel, GA_Disabled, !can_cancel);
 }
 static void show(int page)
 {
+    shown_page = page;
     showing_text = page == SHOW_TEXT;
     SET(pages, PAGE_Current, page);
     ILayout->RethinkLayout((struct Gadget *)pages, win, NULL, TRUE);
-    IIntuition->RefreshGList((struct Gadget *)steps_space, win, NULL, 1);
+    if (steps_space) IIntuition->RefreshGList((struct Gadget *)steps_space, win, NULL, 1);
     if (showing_text) { view.top = 0; scroll_to(0); redraw_text(); }
 }
 static void show_text(const char *t) { view.text = t; view.top = 0; show(SHOW_TEXT); }
@@ -329,9 +336,11 @@ static void show_space(void)
 }
 
 static Job job;
-static const char *plan(int update)
+static int mend;                                                 /* the user wants damaged files put right */
+static const char *plan(int update, int first)
 {
     static int older;
+    if (first) mend = 0;
     const char *err;
     if (!update && !strchr(target(), ':')) {
         job_free(&job);
@@ -341,7 +350,12 @@ static const char *plan(int update)
     for (;;) {
         job_free(&job);
         text_free(&notes);
-        err = job_install(&job, pkg, update ? NULL : target(), selected, older);
+        err = job_install(&job, pkg, update ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
+        if (!err && first && !mend && job.changed) {
+            char q[400];
+            snprintf(q, sizeof q, tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), (unsigned long)job.changed);
+            if (ask(q, "Repair|Keep them")) { mend = 1; continue; }
+        }
         if (err != IS_OLDER) return err;
         char t[300];
         snprintf(t, sizeof t, tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), job.old.version, pkg->version);
@@ -357,14 +371,14 @@ static const char *ready_text(const char *err, int update)
         view_add(&page_text, 'h', tr("This can't be installed"));
         view_add(&page_text, 'p', tr(err));
     } else {
-        snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
+        snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : job.mended ? "Ready to repair %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
         view_add(&page_text, 'h', t);
         snprintf(t, sizeof t, tr("Drawer: %s"), job.drawer);
         view_add(&page_text, 'p', t);
         if (pkg->ncomponents > 1)
             for (uint32_t i = 0; i < pkg->ncomponents; i++) if (selected[i]) view_add(&page_text, 'l', pkg->components[i].name);
         snprintf(t, sizeof t, tr("Files: %lu new, %lu replaced, %lu removed. %s will be written."), (unsigned long)job.fresh,
-                 (unsigned long)job.replaced, (unsigned long)job.removed, size_text(job.bytes));
+                 (unsigned long)(job.replaced + job.mended), (unsigned long)job.removed, size_text(job.bytes));
         text_add(&page_text, "b\n");
         view_add(&page_text, 'p', t);
         view_add(&page_text, 'p', tr("Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was."));
@@ -406,7 +420,7 @@ static int make_steps(int update)
     if (!(steps = calloc(pkg->npages + 6, sizeof *steps))) return 0;
     for (uint32_t i = 0; i < pkg->npages; i++) {
         const Page *g = &pkg->pages[i];
-        if (g->kind != PAGE_FINISH) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
+        if (g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
     }
     int choice = 0;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;
@@ -502,6 +516,15 @@ static int read_form(Page *g, int check)
     return !err;
 }
 
+static Object *make_text_page(void)
+{
+    return IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_SpaceInner, FALSE,
+        LAYOUT_AddChild, paper = space(&page_hook, 260, 160),
+        LAYOUT_AddChild, scroller = IIntuition->NewObject(IScroller->SCROLLER_GetClass(), NULL, GA_ID, SCROLL, GA_RelVerify, TRUE,
+            SCROLLER_Orientation, SORIENT_VERT, SCROLLER_ArrowDelta, 30, SCROLLER_Total, 1, SCROLLER_Visible, 1, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE),
+        CHILD_WeightedWidth, 0, TAG_DONE);
+}
+
 static struct Screen *screen;
 static int open_window(void)
 {
@@ -514,11 +537,7 @@ static int open_window(void)
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
     snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
-    Object *text_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_SpaceInner, FALSE,
-        LAYOUT_AddChild, paper = space(&page_hook, 260, 160),
-        LAYOUT_AddChild, scroller = IIntuition->NewObject(IScroller->SCROLLER_GetClass(), NULL, GA_ID, SCROLL, GA_RelVerify, TRUE,
-            SCROLLER_Orientation, SORIENT_VERT, SCROLLER_ArrowDelta, 30, SCROLLER_Total, 1, SCROLLER_Visible, 1, ICA_TARGET, ICTARGET_IDCMP, TAG_DONE),
-        CHILD_WeightedWidth, 0, TAG_DONE);
+    Object *text_page = make_text_page();
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
     Object *where = label();
@@ -552,13 +571,16 @@ static int open_window(void)
     pages = IIntuition->NewObjectA(ILayout->PAGE_GetClass(), NULL, tags);
     free(tags);
     Object *middle = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
-        LAYOUT_AddChild, steps_space = space(&steps_hook, 130, 100), CHILD_WeightedWidth, 0, LAYOUT_AddChild, pages, TAG_DONE);
+        LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+            LAYOUT_AddChild, steps_space = space(&steps_hook, 130, 100),
+            LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), CHILD_WeightedHeight, 0, TAG_DONE), CHILD_WeightedWidth, 0,
+        LAYOUT_AddChild, pages, TAG_DONE);
     Object *bottom = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
         LAYOUT_AddChild, back = button(BACK, "_Back"), LAYOUT_AddChild, next = button(NEXT, "_Next"),
         LAYOUT_AddChild, cancel = button(CANCEL, "_Cancel"), TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, middle, LAYOUT_AddChild, bottom, CHILD_WeightedHeight, 0, TAG_DONE);
-    if (!paper || !scroller || !parts || !drawer || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !all) return 0;
+    if (!paper || !scroller || !parts || !drawer || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !about || !all) return 0;
     if (banner.argb) {
         Object *b = space(&banner_hook, 200, banner.h + 4);
         if (b) all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
@@ -573,6 +595,29 @@ static int open_window(void)
     return window && (win = (struct Window *)IIntuition->IDoMethod(window, WM_OPEN, NULL));
 }
 
+/* A text over the page that is shown now, until it is closed. */
+static void show_over(const Text *text)
+{
+    const char *next_text = last_buttons.next;
+    int page = shown_page, can_back = last_buttons.can_back, can_next = last_buttons.can_next, can_cancel = last_buttons.can_cancel;
+    View before = view;
+    show_text(text->bad ? "p-\n" : text->s);
+    buttons("C_lose", 0, 1, 0);
+    SET(about, GA_Disabled, TRUE);
+    answer();
+    view.text = before.text;
+    show(page);
+    if (showing_text) scroll_to(before.top);
+    buttons(next_text, can_back, can_next, can_cancel);
+}
+static void show_licences(Package *p)
+{
+    Text text = {0};
+    licences_text(&text, p);
+    show_over(&text);
+    text_free(&text);
+}
+
 /* Waits for Back, Next or Cancel. */
 static int answer(void)
 {
@@ -580,6 +625,7 @@ static int answer(void)
     IIntuition->GetAttr(WINDOW_SigMask, window, &sig);
     for (wanted = 0;;) {
         events();
+        if (wanted == ABOUT && pkg) { show_licences(pkg); wanted = 0; }
         if (wanted) return wanted;
         if (IExec->Wait(sig | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) return CANCEL;
     }
@@ -604,7 +650,7 @@ static int walk(int update)
         case S_DRAWER: show(SHOW_DRAWER); show_space(); break;
         case S_READY:
             aborted = 0;
-            err = plan(update);
+            err = plan(update, 1);
             if (err == IS_OLDER || aborted) { free(text); return RETURN_WARN; }
             show_text(ready_text(err, update));
             next_text = "_Install";
@@ -614,7 +660,7 @@ static int walk(int update)
             show(SHOW_WORK);
             buttons("_Next", 0, 0, 1);
             working_now = 1; aborted = 0;
-            err = plan(update);                                  /* again, because time has passed */
+            err = plan(update, 0);                               /* again, because time has passed */
             if (!err) err = job_run(&job);
             working_now = 0;
             done = !err;
@@ -710,10 +756,11 @@ static void free_programs(void)
 }
 static void list_programs(Object *list)
 {
-    SET(list, LISTBROWSER_Labels, ~0);
+    SET_IN(list, LISTBROWSER_Labels, ~0);
     free_programs();
     record_each(add_program);
-    SET(list, LISTBROWSER_Labels, &programs, LISTBROWSER_Selected, -1);
+    SET_IN(list, LISTBROWSER_Labels, &programs, LISTBROWSER_Selected, -1);
+    show(SHOW_PARTS);                                            /* only this draws the new list */
 }
 
 int window_uninstall(const char *id)
@@ -721,16 +768,31 @@ int window_uninstall(const char *id)
     struct ColumnInfo columns[] = {{40, tr("Program"), CIF_WEIGHTED}, {15, tr("Version"), CIF_WEIGHTED}, {45, tr("Drawer"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
     const char *err = NULL;
     int one = 0;
+    screen = IIntuition->LockPubScreen(NULL);
+    if (!screen || !view_fonts(screen)) { if (screen) IIntuition->UnlockPubScreen(NULL, screen); window_message("The window could not be opened."); return RETURN_FAIL; }
     IExec->NewList(&programs);
     Object *list = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &programs, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
-    Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE, LAYOUT_AddChild, list,
+    Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
+        LAYOUT_AddChild, pages = IIntuition->NewObject(ILayout->PAGE_GetClass(), NULL, PAGE_Add, make_text_page(), PAGE_Add, list, PAGE_Current, SHOW_PARTS, TAG_DONE),
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
-            LAYOUT_AddChild, button(NEXT, "_Uninstall..."), LAYOUT_AddChild, button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
+            LAYOUT_AddChild, next = button(NEXT, "_Uninstall..."), LAYOUT_AddChild, check = button(CHECK_IT, "_Check"),
+            LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), LAYOUT_AddChild, cancel = button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
     window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
         WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 560, WA_Height, 320,
-        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_RAWKEY, WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_Layout, all, TAG_DONE);
-    if (!window || !(win = (struct Window *)IIntuition->IDoMethod(window, WM_OPEN, NULL))) { window_message("The window could not be opened."); return RETURN_FAIL; }
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
+        WINDOW_IDCMPHook, &idcmp_hook, WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE,
+        WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_Layout, all, TAG_DONE);
+    if (!window || !(win = (struct Window *)IIntuition->IDoMethod(window, WM_OPEN, NULL))) {
+        window_message("The window could not be opened.");
+        if (window) IIntuition->DisposeObject(window);
+        window = NULL;
+        view_fonts_close();
+        IIntuition->UnlockPubScreen(NULL, screen);
+        return RETURN_FAIL;
+    }
+    shown_page = SHOW_PARTS;
+    buttons("_Uninstall...", 0, 1, 1);
     say = note;
     if (!lock_home()) err = fail("Another installation is running, or this drawer can't be used", HOME);
     if (!err) err = recover();
@@ -743,8 +805,24 @@ int window_uninstall(const char *id)
             id = NULL;
             if (!n) { window_message("This program is not installed any more."); continue; }
             one = 1;
-        } else if (one || answer() == CANCEL) break;
-        else IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&n);
+        } else {
+            int what = one ? CANCEL : answer();
+            if (what == CANCEL) break;
+            if (what == ABOUT) { show_licences(NULL); continue; }
+            IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&n);
+            if (n && what == CHECK_IT) {
+                Text result = {0};
+                text_free(&notes);
+                IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
+                const char *bad = verify(n->ln_Name);
+                IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
+                if (bad) view_add(&result, 'p', tr(bad));
+                if (notes.s) text_add(&result, "%s", notes.s);
+                show_over(&result);
+                text_free(&result);
+                continue;
+            }
+        }
         if (!n) continue;
         static char t[PATHLEN + 4000];
         text_free(&notes);
@@ -773,6 +851,9 @@ int window_uninstall(const char *id)
     IIntuition->DisposeObject(window);
     window = NULL; win = NULL;
     free_programs();
+    view_fonts_close();
+    IIntuition->UnlockPubScreen(NULL, screen);
+    screen = NULL;
     text_free(&notes);
     return err ? RETURN_FAIL : RETURN_OK;
 }

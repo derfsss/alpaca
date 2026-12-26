@@ -1,0 +1,5 @@
+FailAt 30
+Stack 65536
+Test:tr/AlpacaTrace TO RAM:seen.txt WAIT 2 Test:tr/opens
+Echo "rc $RC"
+Type RAM:seen.txt

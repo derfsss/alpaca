@@ -11,6 +11,9 @@ How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are
 
 ## Using it
 
+    alpaca new MyGame            start with a folder that can be built at once
+    alpaca new MyGame full       the same, showing nearly everything: also "choices", between the two
+
 On Windows, in a folder with an `alpaca.toml`:
 
     alpaca build
@@ -45,6 +48,7 @@ Everything else is optional:
 | An `.lha` with the installer and its icon | `[output]` | [weather](examples/weather/alpaca.toml) |
 | Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
+| Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
 
 Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text. A file can also go to a
@@ -60,6 +64,18 @@ Amiga set up for Russian. Uninstalling is done by the copy of Alpaca on the user
 tells you which files are still missing: shared objects that your programs need, and libraries, classes and devices whose
 names are in them. `alpaca build` refuses to make an installer without a shared object that a program can't start without.
 
+A test run finds more, such as plug-ins and data files. `alpaca tracer` writes `AlpacaTrace`, a program for your test Amiga.
+Install your package there, start the Amiga again, and use as much of your program as you can:
+
+    AlpacaTrace TO RAM:seen.txt Work:MyGame/MyGame
+
+Copy `seen.txt` to the PC. `alpaca check --trace seen.txt` then lists what the program opened that isn't in the package, and
+what it looked for in vain. WAIT 10 before the command goes on for 10 seconds after it ends. AlpacaTrace changes AmigaOS
+while it runs, so don't use it on an Amiga that matters, or together with a similar tool.
+
+The installer shows licences behind its "Licences..." button: first those of your package, then, under a heading of their own,
+those of Alpaca and what is in it. You don't have to do anything for the second kind.
+
 `*` matches files in one folder, and `**` goes into folders too. Without `protect`, programs can be executed, AmigaDOS
 scripts (they begin with `.KEY` or `.BRA`, or their name ends in `.script`) get the script bit, and everything else can be
 read, written and deleted.
@@ -71,17 +87,21 @@ to get the window. With arguments it works in the Shell:
     MyGame-1.1-Install TO Work:MyGame COMPONENTS game,music      or COMPONENTS all
     MyGame-1.2-Install QUIET                   update it where it is; add OLDER to go back to an older version
     MyGame-1.1-Install TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
+    MyGame-1.1-Install REPAIR                  replace changed or damaged files of the same version
+    MyGame-1.1-Install LICENCES                show all licences
     MyGame-1.2-Install DRYRUN                  show what would change
     MyGame-1.2-Install LIST                    show the files
     MyGame-1.2-Install CHECK                   check the installer itself
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
+    SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame
 
 - If anything goes wrong, or you press Ctrl-C, everything is put back as it was. After a crash or a power cut, the next
   start of any Alpaca installer does that.
 - When an installation has failed, `RAM:<drawer>-problem.txt` tells the author what happened. The user's answers are not in it.
 - A file that was there before and isn't part of an earlier version is never replaced: the installer stops.
-- A file you changed is kept, both when updating and when uninstalling.
+- A file you changed is kept, both when updating and when uninstalling. Only repairing replaces it, and in the window you are
+  asked first. Settings files that Alpaca wrote stay even then.
 
 ## Building
 

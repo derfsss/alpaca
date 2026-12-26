@@ -5,6 +5,7 @@
 #include "journal.h"
 #include "form.h"
 #include "language.h"
+#include "notices.h"
 #include "script.h"
 #include "record.h"
 #include "report.h"
@@ -66,8 +67,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -100,6 +101,8 @@ static const char *work(Package *p, LONG *a)
     const char *err = NULL;
     int quiet = a[QUIET] != 0;
     if (a[INSTALLED]) { record_list(); return NULL; }
+    if (a[VERIFY]) return verify((const char *)a[VERIFY]);
+    if (a[REPAIR] && (a[TO] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
     if (!a[UNINSTALL]) {                                         /* nothing at all happens before the package is known to be good */
         if (!quiet) printf("%s %s\n", p->name, p->version);
         if (a[LIST]) {
@@ -131,7 +134,7 @@ static const char *work(Package *p, LONG *a)
         if (!err && a[SET]) err = form_set_all((const char *)a[SET]);
         if (!err) err = form_missing();
         if (!err) err = script_call("check", NULL);
-        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, a[OLDER] != 0);
+        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
     }
     if (!err && a[DRYRUN]) { job_show(&job); say("Nothing was changed."); }
     else if (!err && !(err = job_run(&job))) say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
@@ -168,17 +171,19 @@ int main(int argc, char **argv)
     APTR old = IDOS->SetProcWindow((APTR)-1);                    /* no "please insert volume" windows */
     const char *err = NULL;
     int shared = is_shared();
-    if (shared && !window && !a[UNINSTALL] && !a[INSTALLED]) err = "This copy of Alpaca only knows INSTALLED and UNINSTALL.";
+    if (!window && (a[VERIFY] || (shared && a[LICENCES]))) ;                    /* they need no package */
+    else if (shared && !window && !a[UNINSTALL] && !a[INSTALLED]) err = "This copy of Alpaca only knows INSTALLED, UNINSTALL, VERIFY and LICENCES.";
     else if (!shared && !a[UNINSTALL] && !a[INSTALLED]) err = *path ? package_open(&p, path) : "The installer could not find its own file.";
     if (!err && p.index) choose_language(&p, (const char *)a[LANGUAGE]);
     else choose_own_language((const char *)a[LANGUAGE]);
+    if (a[LICENCES] && !window) licences_print(err || !p.index ? NULL : &p);
     if (window && err) window_message(err);
     else if (window && shared && !rd && ((struct WBStartup *)argv)->sm_NumArgs > 1 && start_uninstall(&((struct WBStartup *)argv)->sm_ArgList[1])) rc = RETURN_OK;
     else if (window) rc = shared ? window_uninstall((const char *)a[UNINSTALL]) : window_install(&p);
     else {
         if (!a[QUIET]) progress = shell_progress;
         say = shell_say;
-        if (!err) err = work(&p, a);
+        if (!err && !a[LICENCES]) err = work(&p, a);
         if (err) puts(tr(err));
     }
     if (err) rc = RETURN_FAIL;

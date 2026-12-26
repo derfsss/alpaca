@@ -71,9 +71,13 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
             }
         }
         let title = p.title.clone().unwrap_or_else(|| match p.kind {
-            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Form => "Settings",
+            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Form | PageKind::Notice => "Settings",
         }.into());
         look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
+    }
+    for l in &s.licences {
+        let text = look.text(&root.join(&l.file), root)?;
+        look.pages.push(Page { kind: PageKind::Notice, title: shown(&l.name)?, text });
     }
     if let Some(f) = &s.scripts.file {
         let path = root.join(f);
