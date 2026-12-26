@@ -14,7 +14,7 @@ typedef struct {
     const Picture *(*picture)(uint32_t n);
 } View;
 int view_fonts(struct Screen *s);                          /* the user's own font, and larger ones for headings */
-void view_fonts_close(void);
+void view_fonts_close(void);                               /* while the screen is still there */
 struct TextFont *view_font(int which);                     /* 0 text, 1 heading, 2 large heading */
 void view_draw(View *v, struct RastPort *rp, int width);   /* also works out height and links */
 int view_link(const View *v, int x, int y, char *url, size_t size);
@@ -25,4 +25,6 @@ void view_add(Text *t, char kind, const char *lines);
 #define INK 0xFF202020
 #define ACCENT 0xFF2A5A9A
 #define FAINT 0xFF8A8A8A
+#define LINKED 0xFF1A4FC0
+void set_colour(struct RastPort *rp, uint32 colour);         /* one of these */
 #endif

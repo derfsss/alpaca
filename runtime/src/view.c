@@ -4,17 +4,42 @@
 #include <proto/intuition.h>
 #include <graphics/blitattr.h>
 #include <graphics/rpattr.h>
+#include <graphics/view.h>
+#include <intuition/screens.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { BOLD = 1, ITALIC, LINK, LINK_TEXT, LINK_END, MARGIN = 14 };
 static struct TextFont *fonts[3];
 
+/* A screen with 256 colours or fewer ignores RPTAG_APenColor, and needs a pen for each colour. */
+static const uint32 colours[] = {PAPER, INK, ACCENT, FAINT, LINKED};
+enum { COLOURS = sizeof colours / sizeof *colours };
+static LONG pens[COLOURS];
+static struct ColorMap *map;
+enum { STEPS = 5, CUBE = STEPS * STEPS * STEPS };            /* the colours a picture is made of there */
+static LONG cube[CUBE];
+static int cube_ready;
+
+void set_colour(struct RastPort *rp, uint32 colour)
+{
+    for (int i = 0; map && i < COLOURS; i++) if (colours[i] == colour && pens[i] >= 0) IGraphics->SetAPen(rp, (ULONG)pens[i]);
+    if (!map) IGraphics->SetRPAttrs(rp, RPTAG_APenColor, colour, TAG_DONE);
+}
+
 int view_fonts(struct Screen *s)
 {
     static const int percent[3] = {100, 125, 170};
     struct DrawInfo *d = IIntuition->GetScreenDrawInfo(s);
     if (!d) return 0;
+    if (IGraphics->GetBitMapAttr(s->RastPort.BitMap, BMA_DEPTH) <= 8) {
+        map = s->ViewPort.ColorMap;
+        for (int i = 0; i < COLOURS; i++) {
+            uint32 c = colours[i];
+            pens[i] = IGraphics->ObtainBestPen(map, (c >> 16 & 255) * 0x01010101, (c >> 8 & 255) * 0x01010101, (c & 255) * 0x01010101,
+                                               OBP_Precision, PRECISION_GUI, TAG_DONE);
+        }
+    }
     for (int i = 0; i < 3; i++) {
         struct TextAttr a = {(STRPTR)d->dri_Font->tf_Message.mn_Node.ln_Name, (UWORD)(d->dri_Font->tf_YSize * percent[i] / 100), 0, 0};
         fonts[i] = IDiskfont->OpenDiskFont(&a);
@@ -26,12 +51,43 @@ int view_fonts(struct Screen *s)
 }
 void view_fonts_close(void)
 {
+    for (int i = 0; map && i < COLOURS; i++) if (pens[i] >= 0) IGraphics->ReleasePen(map, (ULONG)pens[i]);
+    for (int i = 0; map && cube_ready && i < CUBE; i++) if (cube[i] >= 0) IGraphics->ReleasePen(map, (ULONG)cube[i]);
+    cube_ready = 0;
+    map = NULL;
     for (int i = 0; i < 3; i++) { if (fonts[i]) IGraphics->CloseFont(fonts[i]); fonts[i] = NULL; }
 }
 struct TextFont *view_font(int which) { return fonts[which]; }
 
+/* Such a screen can't show a 32-bit picture either. Each pixel gets one of the pens next to its colour, in a pattern. */
+static int level(int c, int alpha, int threshold)
+{
+    int v = (c * alpha + 255 * (255 - alpha)) / 255 * (STEPS - 1);
+    return v / 255 + (v % 255 > threshold);
+}
+static void picture_in_pens(struct RastPort *rp, const Picture *p, int x, int y, int width)
+{
+    static const uint8_t pattern[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    uint8_t *out = malloc((size_t)p->w * (size_t)p->h), *to = out;
+    if (!out) return;
+    for (int i = 0; !cube_ready && i < CUBE; i++)
+        cube[i] = IGraphics->ObtainBestPen(map, (ULONG)(i / (STEPS * STEPS)) * (0xFFFFFFFF / (STEPS - 1)), (ULONG)(i / STEPS % STEPS) * (0xFFFFFFFF / (STEPS - 1)),
+                                           (ULONG)(i % STEPS) * (0xFFFFFFFF / (STEPS - 1)), OBP_Precision, PRECISION_IMAGE, TAG_DONE);
+    cube_ready = 1;
+    const uint8_t *c = p->argb;
+    for (int j = 0; j < p->h; j++) for (int i = 0; i < p->w; i++, c += 4) {
+        int t = pattern[j & 3][i & 3] * 16 + 8;
+        LONG pen = cube[(level(c[1], c[0], t) * STEPS + level(c[2], c[0], t)) * STEPS + level(c[3], c[0], t)];
+        *to++ = (uint8_t)(pen >= 0 ? pen : pens[0]);
+    }
+    IGraphics->BltBitMapTags(BLITA_Source, out, BLITA_SrcType, BLITT_CHUNKY, BLITA_SrcBytesPerRow, p->w, BLITA_Dest, rp, BLITA_DestType, BLITT_RASTPORT,
+        BLITA_DestX, x, BLITA_DestY, y, BLITA_Width, p->w < width ? p->w : width, BLITA_Height, p->h, TAG_DONE);
+    free(out);
+}
+
 void view_picture(struct RastPort *rp, const Picture *p, int x, int y, int width)
 {
+    if (map) { picture_in_pens(rp, p, x, y, width); return; }
     IGraphics->BltBitMapTags(BLITA_Source, p->argb, BLITA_SrcType, BLITT_ARGB32, BLITA_SrcBytesPerRow, p->w * 4,
         BLITA_Dest, rp, BLITA_DestType, BLITT_RASTPORT, BLITA_DestX, x, BLITA_DestY, y,
         BLITA_Width, p->w < width ? p->w : width, BLITA_Height, p->h, BLITA_UseSrcAlpha, TRUE, TAG_DONE);
@@ -43,7 +99,7 @@ static void set_style(struct RastPort *rp, const Style *s, uint32 colour)
 {
     IGraphics->SetSoftStyle(rp, (s->bold ? FSF_BOLD : 0) | (s->italic ? FSF_ITALIC : 0) | (s->url ? FSF_UNDERLINED : 0),
                             FSF_BOLD | FSF_ITALIC | FSF_UNDERLINED);
-    IGraphics->SetRPAttrs(rp, RPTAG_APenColor, s->url ? 0xFF1A4FC0 : colour, TAG_DONE);
+    set_colour(rp, s->url ? LINKED : colour);
 }
 
 /* Skips one control byte and does what it says. */
@@ -130,7 +186,7 @@ void view_draw(View *v, struct RastPort *rp, int width)
         case 'H': y = paragraph(v, rp, t + 1, fonts[1], ACCENT, MARGIN, right, y + 4) + 4; break;
         case 'l': {
             int m = y + f->tf_YSize / 2;
-            IGraphics->SetRPAttrs(rp, RPTAG_APenColor, ACCENT, TAG_DONE);
+            set_colour(rp, ACCENT);
             IGraphics->RectFill(rp, MARGIN + 6, m - 1, MARGIN + 9, m + 2);
             y = paragraph(v, rp, t + 1, f, INK, MARGIN + 20, right, y) + 3;
             break;

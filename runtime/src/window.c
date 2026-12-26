@@ -68,11 +68,11 @@ static uint32 render(struct Hook *h, Object *o, struct gpRender *m)
 {
     struct IBox b;
     if (m->MethodID != GM_RENDER || !IIntuition->GetAttr(SPACE_RenderBox, o, (uint32 *)&b) || b.Width < 8 || b.Height < 8) return 0;
-    struct BitMap *bm = IGraphics->AllocBitMap(b.Width, b.Height, 32, BMF_DISPLAYABLE, m->gpr_RPort->BitMap);
+    struct BitMap *bm = IGraphics->AllocBitMap(b.Width, b.Height, IGraphics->GetBitMapAttr(m->gpr_RPort->BitMap, BMA_DEPTH), BMF_DISPLAYABLE, m->gpr_RPort->BitMap);
     struct Layer_Info *li = bm ? ILayers->NewLayerInfo() : NULL;
     struct Layer *l = li ? ILayers->CreateUpfrontLayer(li, bm, 0, 0, b.Width - 1, b.Height - 1, LAYERSIMPLE, NULL) : NULL;
     if (l) {
-        IGraphics->SetRPAttrs(l->rp, RPTAG_APenColor, PAPER, TAG_DONE);
+        set_colour(l->rp, PAPER);
         IGraphics->RectFill(l->rp, 0, 0, b.Width - 1, b.Height - 1);
         ((Draw)h->h_Data)(l->rp, b.Width, b.Height);
         IGraphics->BltBitMapRastPort(bm, 0, 0, m->gpr_RPort, b.Left, b.Top, b.Width, b.Height, 0xC0);
@@ -95,7 +95,7 @@ static void draw_steps(struct RastPort *rp, int w, int h)
     for (int i = 0; i < nsteps && y < h; i++, y += f->tf_YSize + 8) {
         const char *t = steps[i].title;
         IGraphics->SetSoftStyle(rp, i == now ? FSF_BOLD : 0, FSF_BOLD);
-        IGraphics->SetRPAttrs(rp, RPTAG_APenColor, i == now ? ACCENT : i < now ? INK : FAINT, TAG_DONE);
+        set_colour(rp, i == now ? ACCENT : i < now ? INK : FAINT);
         if (i == now) IGraphics->RectFill(rp, 4, y, 7, y + f->tf_YSize - 1);
         struct TextExtent e;
         IGraphics->Move(rp, 14, y + f->tf_Baseline);
@@ -498,14 +498,14 @@ static int read_form(Page *g, int check)
     return !err;
 }
 
+static struct Screen *screen;
 static int open_window(void)
 {
     struct ColumnInfo columns[] = {{45, tr("Component"), CIF_WEIGHTED}, {15, tr("Size"), CIF_WEIGHTED}, {40, tr("Description"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
     static char title[200];
-    struct Screen *s = IIntuition->LockPubScreen(NULL);
+    struct Screen *s = screen = IIntuition->LockPubScreen(NULL);  /* until the end, because of its pens */
     if (!s) return 0;
     int ok = view_fonts(s), width = s->Width < 660 ? s->Width : 660, height = s->Height < 500 ? s->Height : 500;
-    IIntuition->UnlockPubScreen(NULL, s);
     if (!ok) return 0;
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
@@ -679,6 +679,8 @@ int window_install(Package *p)
     win = NULL;
     IListBrowser->FreeListBrowserList(&part_nodes);
     view_fonts_close();
+    if (screen) IIntuition->UnlockPubScreen(NULL, screen);
+    screen = NULL;
     script_close(); form_end();
     job_free(&job); record_free(&old); text_free(&page_text); text_free(&notes);
     for (int i = 0; i < VIEW_PICTURES; i++) free((void *)pictures[i].argb);
