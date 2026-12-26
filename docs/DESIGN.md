@@ -1,0 +1,261 @@
+# Alpaca: design
+
+Draft 1, 26 December 2026. Nothing here is built yet, apart from the experiments.
+
+Alpaca makes installers for AmigaOS 4. A developer describes a package in a text file, and Alpaca's builder turns it into
+one compressed program. The user runs that program. It shows the pages, installs, and can undo and uninstall.
+
+## Decisions
+
+**Decided by the user, 26 December 2026**
+- One self-running file that needs no other program, and pages that show more than plain text.
+- The builder runs on Windows first. It can make the bare file, a small `.lha` with the file and its icon, or both.
+- For all AmigaOS 4 developers, and for new software. Projects already in development are not targets for now.
+- C and C++ use the image `walkero/amigagccondocker:os4-gcc15`, not the clib4 build image. We name it by
+  its fixed tag, `os4-gcc15-3.7.0`, because the short tag can point to different versions.
+- Settings in TOML, scripts in Lua 5.5.
+- Protection bits are set when installing, so it doesn't matter where the package was built.
+- MIT licence.
+- The oldest system is AmigaOS 4.1 Final Edition Update 3.
+- Records and the shared copy of the runtime live in `SYS:Alpaca`.
+- Alpaca is not an OpenAmiga project.
+- The X5000 is the only real test Amiga for now. The A1222 is not promised.
+- Version 1.1 includes crash recovery, a record of what is installed, safe handling of shared libraries, a problem report,
+  `alpaca check`, repeatable builds and file name conversion.
+
+**Proposed, and not objected to**
+- The installer in C with newlib, linked statically. The builder in Rust.
+- ReAction for windows and buttons, with page contents drawn by Alpaca.
+- The version 1.1 feature list below.
+
+## What has been proved
+
+On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `experiments/`.
+
+| Question | Result |
+|---|---|
+| Can a program carry its package in its own file? | Yes. With 200 MB attached, the package isn't loaded into memory at the start |
+| Can it be checked first? | Yes. The whole package was read in pieces, and one changed bit was found |
+| Does Lua 5.5 work inside it? | Yes, with newlib and with Lua's file functions left out |
+| Does a double-click on its icon start it? | Yes, with an icon made on the PC by `Installers\tools\mkinfo.py` |
+| And without an icon? | Workbench shows it only with "Show All", and asks "Execute a file" first |
+| Can a page show headings, bold, italic, colours, a transparent picture and links? | Yes, with clicks on links, a scroll bar and automatic line breaks |
+
+**Not tried yet:** undo after a crash or power cut, a real Amiga, a browser download, the mouse wheel, resizing the page, files over 2 GB, opening a link in
+a browser, screens with 256 colours,
+accented and non-Latin text, our own build of Lua (the test used the SDK's), and the stack each way of starting gives.
+
+## The parts
+
+| Part | Runs on | Job |
+|---|---|---|
+| **Builder**, `alpaca` | Windows | Reads the settings, checks them, and writes the installer |
+| **Runtime** | AmigaOS 4 | The program at the front of every installer. Shows pages, installs, undoes, uninstalls |
+| **Checker**, `alpaca check` | Windows, with an optional test run on an Amiga | Tells the developer which files the package still needs |
+
+The builder contains the finished runtime, so developers need neither a cross-compiler nor an Amiga to make a package.
+
+## Settings file
+
+`alpaca.toml` sits with the developer's project:
+
+```toml
+[package]
+id = "org.example.mygame"       # never changes; updates and uninstall use it
+name = "MyGame"
+version = "1.1"
+author = "A. Developer"
+drawer = "MyGame"               # the user chooses where it goes
+
+[look]
+banner = "art/banner.png"
+icon = "art/installer.png"
+
+[[page]]
+type = "text"
+file = "pages/welcome.md"
+
+[[page]]
+type = "licence"
+file = "LICENSE"
+
+[[component]]
+id = "game"
+name = "Game files"
+required = true
+files = [{ from = "build/*", to = "{drawer}" }]
+
+[[component]]
+id = "music"
+name = "Music"
+files = [{ from = "music/*", to = "{drawer}/music" }]
+
+[[requires]]
+library = "clib4.library"
+version = "2.5"
+
+[output]
+make = ["file", "lha"]
+```
+
+- Unknown settings are errors, so a typing mistake is never ignored.
+- The builder converts the settings to a compact binary form. The runtime contains no TOML reader.
+
+## Pages
+
+**Built in:** text, licence, install type (full, minimal, custom), components, tasks, drawer, ready, progress, finish, and
+the developer's own forms.
+
+- Text pages use a small part of Markdown: headings, bold, italic, lists, links and pictures.
+- Every page scrolls when it has to. Text is never cut off.
+- A required component is shown greyed out.
+- The list of steps shows only the pages that this user will see.
+- The builder decodes pictures and stores the pixels, so the runtime needs no picture reader or datatype.
+- Texts can be given in several languages. A missing translation falls back to English.
+- Page texts are stored as UTF-8 and converted when shown. The format is fixed only after a test page with accented and
+  non-Latin text has worked.
+- The user's own font is used. The experiment always used DejaVu Sans.
+
+## Scripts
+
+Lua runs at fixed points only: before and after a page, before and after installing, and before and after uninstalling.
+
+- `io`, `os`, `package`, `debug`, `dofile`, `loadfile` and `load` are left out.
+- A script changes the system only through `alpaca.*` functions, which the journal records. That makes undo, dry run, the
+  log and uninstall work for scripts too.
+- `alpaca.run()` starts another program. Alpaca can't undo what that does, so it takes an optional undo command, and the
+  builder warns if there is none.
+- **Abort** also stops a script that never ends.
+- The Lua source is kept in our repository and built into both the builder and the runtime. The SDK's own copy can change
+  when the Docker image does.
+
+## Package format
+
+The runtime comes first, then the package, then a short trailer at the very end, which is how the runtime finds the rest.
+
+- All sizes and positions are 64-bit, and numbers are big-endian.
+- **Index:** one entry for each file. It holds the name, size, date, comment, protection bits, component and checksum.
+- **Data:** compressed in blocks. Each has a SHA-256 of its compressed form, so the package can be checked without
+  unpacking it. The runtime never needs more than a few blocks in memory.
+- The checksum in the index is for the finished file, and is compared after writing it.
+- The runtime reads the package with dos.library's 64-bit calls, not the C library's.
+- The trailer holds a checksum of the index, and the format version.
+- **Everything is checked before the first change to the disk.** A checksum finds damage. It doesn't prove who made the
+  package: that needs signing, which comes later.
+- The same input gives the same file, byte for byte. Dates come from the settings or the source files, never the clock.
+
+**Compression** isn't chosen. The SDK has only zlib and bzip2 for newlib. Zstandard and LZMA are the candidates, and stage 1
+measures size and unpacking speed on a real package.
+
+## Protection bits, names and dates
+
+1. The builder never asks Windows for protection bits.
+2. It chooses them from the contents: a program can be executed, and an AmigaDOS script gets the script bit. Everything
+   else can be read, written and deleted.
+3. Any file can be given its own bits in the settings.
+4. The runtime writes the file, checks it, sets its date and comment, and sets the bits last. Then it reads them back.
+5. Some disks can't store them. The user is then told.
+
+File names are UTF-8 in the settings and 8-bit on AmigaOS. The builder converts them, and stops if a name can't be
+converted, is too long, or matches another name when capitals are ignored.
+
+## The `.lha`
+
+It holds the installer and its icon, stored without compressing them again. The builder writes it, including the
+protection bits. We test it by unpacking with both `LhA` and Workbench's Unarc.
+
+Archives that `LhA` packed on an Amiga use level 1 headers with `A` as the system letter. Where the protection bits are
+kept must still be confirmed, with a file that has unusual bits.
+
+## Installing safely
+
+1. Check the package, disk space, system version, memory, and what the package requires.
+2. Work out every change and show it on the Ready page. **A dry run stops here.**
+3. For each change, write it to a journal on disk first, then make it. A replaced file is kept until the end.
+4. If anything fails, or the user aborts, undo the journal in reverse order.
+5. When all is done, write the record of the installation and remove the kept files.
+
+If the Amiga crashes or loses power, the journal is still there. The next start offers to undo the unfinished installation.
+
+**This is a goal, not yet a fact.** Another project's notes record AmigaOS's file system losing a file that had just been
+copied when the machine stopped suddenly. Stage 2 must find out how to make sure the journal is really on the disk before
+a change is made, and prove it by cutting the power of a QEMU machine without shutting it down.
+
+- A newer file is never replaced without asking.
+- A file the user has changed is kept.
+- If a library is in use, the user is told which one before anything changes.
+
+## Record and uninstall
+
+Each installation leaves a record: its files with their checksums, assigns, startup lines, and the libraries it uses.
+
+- One copy of the runtime is kept on the system. Each program's "Uninstall" icon starts it with that program's record, so
+  uninstalling works after the installer has been deleted.
+- **Shared libraries stay by default.** Alpaca can't know whether a program installed without it uses them. If Alpaca
+  installed one and no other record uses it, the user may choose to remove it.
+- Records carry a format version. A newer runtime replaces an older shared copy, never the other way round, and it can
+  always read older records.
+- Files the user has changed or added are kept, and listed.
+
+## Finding missing files
+
+`alpaca check` builds a list from four sources, and says where each entry came from:
+
+| Source | Finds | How sure |
+|---|---|---|
+| The program's list of shared objects | `.so` files | Certain |
+| Names in the program's text | Libraries, classes, gadgets, devices, datatypes | Only a hint |
+| What each found `.so` needs itself | More `.so` files | Certain |
+| A test run on a clean Amiga | What the program really opened, plug-ins and data included | Only what that run used |
+
+For each one the developer chooses: **include** it, **require** it, or **ignore** it with a reason. Files that come with
+AmigaOS are left out, using a list made from a clean system. The build stops while anything is undecided.
+
+`alpaca check` also reports a missing or wrong `$VER`, a missing licence, and debug information left in a program.
+
+For the test run, DevHub and SandboxVM may already do most of the work, so we ask their owners before writing a tracer.
+
+## Version 1.1
+
+**In:** the pages above, languages, styled text and pictures, component choice, tasks, dry run, files and drawers, links,
+icons, assigns, variables, startup lines, text edits, running programs, scripts, all the safety steps, update, uninstall,
+installing from the Shell without questions, log, problem report, command-line builder and checker.
+
+**Later:** themes, sound, passwords, downloads, Kickstart modules, signing, repair, online updates, preview on Windows,
+visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output, starter templates,
+automatic install tests.
+
+**Not planned:** encrypted packages.
+
+## Stages
+
+Each stage ends with something that runs, tested on QEMU.
+
+| Stage | Result |
+|---|---|
+| 1 | The builder makes a file that unpacks to a drawer, with correct bits and checks. Compression is chosen, our own Lua is built, and a file over 2 GB is tried |
+| 2 | Journal, undo, crash recovery, record and uninstall, all from the Shell |
+| 3 | Pages: text, licence, components, drawer, ready, progress, finish |
+| 4 | Scripts, own forms, languages, assigns, startup and the other actions |
+| 5 | `alpaca check`, and the `.lha` |
+| 6 | Real Amigas, documentation, first public version |
+
+Undo comes before the pages because everything else depends on it. In stage 2 we also cut the machine's power half
+way through installing, on purpose, many times.
+
+## Rules
+
+- **Clean room.** For how today's Installer behaves, use only `RE_Work\clean`, never the decompiled code beside it.
+- Test data comes from small packages we make ourselves. The packages in live tester rounds are not touched.
+- Versions are major.minor and start at 1.1.
+- The runtime sets its own stack size, since the Shell, Workbench and a file without an icon may each give a different one.
+- Every installer contains Alpaca, Lua and the unpacking code, so the runtime can show their licence notices. The
+  repository lists them in `THIRD-PARTY-NOTICES.md`.
+
+## Risks
+
+- **A1222.** Its processor lacks the normal floating-point unit, and Lua uses floating point. One runtime for all machines
+  is untested there, and our other A1222 builds use GCC 6 or our own GCC 7.5 (`SDK-Review\REVIEW.md`). We ask those
+  projects, and need a tester, before we promise it.
+- **Workbench without an icon.** The bare file works, but not as neatly. The `.lha` avoids this.
+- **Size.** The runtime is part of every installer. The two experiments were 330 KB and 276 KB, so we aim for under 1 MB.
