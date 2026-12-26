@@ -16,6 +16,7 @@ typedef struct {
     uint64_t bytes;
     int started;                 /* job_run() was called */
     uint32_t fresh, replaced, removed, nedits;
+    int unreadable;              /* a file of the same version can't be read. Repairing would replace it */
     uint32_t changed, mended;    /* files of the same version that are not as they were installed: kept, or to be put right */
     Edit *edits;
     const uint8_t *selected;

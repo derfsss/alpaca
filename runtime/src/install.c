@@ -480,7 +480,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             o->todo[i] = 1; o->fresh++;
         } else if (n == IS_DRAWER) { IDOS->SetIoErr(0); return fail("There is a drawer with the name of a file", path); }
         else if (!hash_file(path, sha)) {                        /* a damaged disk, perhaps */
-            if (!mend || !was || shared || stopped()) return stopped() ? STOPPED : fail("Could not read", path);
+            o->unreadable = same && was && !shared;
+            if (!mend || !o->unreadable) { o->changed += o->unreadable; return fail("Could not read", path); }
             journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->mended++;
             tell("Not as it was installed, so it is replaced: %s", path);
         }

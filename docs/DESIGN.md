@@ -236,7 +236,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 
 There are two kinds, and they are never mixed. The **package's** are its licence page, which the user agrees to, and
 `[[licence]]`, for other people's code in it. **Alpaca's own** (Alpaca, Lua, XZ Embedded) are in the runtime, because
-their terms ask for it in every copy. `runtime/src/notices.c` is made from the original texts by a test, so it can't
+their terms ask for it in every copy. Of the C library only calls into AmigaOS's `newlib.library` are linked, and of GCC
+only parts that its runtime exception frees. `runtime/src/ctype.c` keeps out the one piece of BSD code. `runtime/src/notices.c` is made from the original texts by a test, so it can't
 differ from them. The "Licences..." button and `LICENCES` in the Shell show both under their own headings. Alpaca's never
 appear on a page that the user has to agree to.
 
@@ -268,12 +269,16 @@ only show in `alpaca check`, because a program may name a library that it can do
 things (Open, FOpen, Lock, LoadSeg, OpenLibrary, OpenDevice, OpenClass, DLOpen) while one command runs, and writes down
 what processes ask for that weren't there before. So it sees programs that the command starts, but also anything else
 that starts meanwhile. The builder compares its file with the package. Proved with a program whose opens we know
-(`runtime/tests/opens.c`), also when that program is stopped or crashes. It doesn't see:
+(`runtime/tests/opens.c`), also when that program is stopped or crashes. After a crash in
+the middle of an open, the file is complete, but AlpacaTrace stays in memory until a restart. It doesn't see:
 
 - what a library opens for itself while AmigaOS loads it, because another process does that,
 - a library, device or class that was in memory already is seen by its name only, not which file it came from. So the
   Amiga should be freshly started,
 - 68k programs, which weren't tried.
+
+The comparison takes every file on the system disk that isn't a library or the like for AmigaOS's own. So a font or a tool
+that you once added there isn't reported. Hence the clean Amiga.
 
 A name that failed in one place and worked in another isn't reported. Nor are variables, icons, translations, and what
 the program wrote itself.

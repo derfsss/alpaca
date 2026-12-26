@@ -17,6 +17,7 @@ int main(int argc, char **argv)
     }
     if (argc > 1 && !strcmp(argv[1], "wait")) { IDOS->Lock("PROGDIR:data/before", SHARED_LOCK); puts(IExec->Wait(SIGBREAKF_CTRL_C) ? "stopped" : ""); return 0; }
     if (argc > 1 && !strcmp(argv[1], "crash")) { IDOS->Lock("PROGDIR:data/before", SHARED_LOCK); *(volatile int *)4 = 1; }
+    if (argc > 1 && !strcmp(argv[1], "inside")) { IDOS->Lock("PROGDIR:data/before", SHARED_LOCK); IExec->OpenDevice("timer.device", 0, (struct IORequest *)4, 0); }
     if (argc > 1) { FILE *f = fopen("PROGDIR:data/child", "r"); say("child", f != NULL); if (f) fclose(f); return 0; }
     struct Library *b;
     say("library", (b = IExec->OpenLibrary("asl.library", 50)) != NULL); IExec->CloseLibrary(b);

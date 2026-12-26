@@ -351,7 +351,7 @@ static const char *plan(int update, int first)
         job_free(&job);
         text_free(&notes);
         err = job_install(&job, pkg, update ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
-        if (!err && first && !mend && job.changed) {
+        if ((!err || job.unreadable) && first && !mend && job.changed) {
             char q[400];
             snprintf(q, sizeof q, tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), (unsigned long)job.changed);
             if (ask(q, "Repair|Keep them")) { mend = 1; continue; }

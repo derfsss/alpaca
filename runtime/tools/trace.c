@@ -211,13 +211,37 @@ static int32 remember(struct Hook *h, APTR data, struct Process *p)
     nbefore++;
     return 0;
 }
+static int32 stop_it(struct Hook *h, APTR pid, struct Process *p)
+{
+    (void)h;
+    if (p->pr_ProcessID != (uint32)pid) return 0;
+    IExec->Signal(&p->pr_Task, SIGBREAKF_CTRL_C);
+    return 1;
+}
+static int32 is_it(struct Hook *h, APTR pid, struct Process *p)
+{
+    (void)h;
+    return p->pr_ProcessID == (uint32)pid;
+}
+/* Ctrl-C goes on to the command. Nothing tells us when a crashed program has been removed, so we look. */
+static void wait_for(uint32 pid)
+{
+    struct Hook h = {.h_Entry = (HOOKFUNC)is_it};
+    for (;; IDOS->Delay(5)) {
+        IExec->Forbid();
+        int there = IDOS->ProcessScan(&h, (APTR)pid, 0) != 0;
+        IExec->Permit();
+        if (!there) return;
+        if (IExec->SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) IDOS->ProcessScan(&(struct Hook){.h_Entry = (HOOKFUNC)stop_it}, (APTR)pid, 0);
+    }
+}
 
 int main(void)
 {
     enum { TO, WAIT, COMMAND, ARGS };
     LONG a[ARGS] = {0};
     char program[NAME] = "", word[NAME], home[NAME] = "";
-    int rc = RETURN_FAIL, result = 0;
+    int rc = RETURN_FAIL;
     signal(SIGINT, SIG_IGN);                                     /* Ctrl-C is for the command */
     struct RDArgs *rd = IDOS->ReadArgs("TO/K/A,WAIT/K/N,COMMAND/A/F", a, NULL);
     if (!rd) { IDOS->PrintFault(IDOS->IoErr(), "AlpacaTrace"); return RETURN_FAIL; }
@@ -243,14 +267,16 @@ int main(void)
     else if (nbefore > TASKS) puts("Too many programs are running.");
     else if (replace()) {
         on = 1;
-        result = IDOS->SystemTags((const char *)a[COMMAND], SYS_Input, in, TAG_DONE);
-        in = 0;                                                  /* SystemTags() has closed it */
+        BPTR out = IDOS->DupFileHandle(IDOS->Output());
+        int started = IDOS->SystemTags((const char *)a[COMMAND], SYS_Input, in, SYS_Output, out, SYS_Asynch, TRUE, TAG_DONE) != -1;
+        uint32 pid = (uint32)IDOS->IoErr();
+        if (started) { in = 0; wait_for(pid); }                  /* it closes both */
+        else if (out) IDOS->Close(out);
         IDOS->Delay(50 * (a[WAIT] ? *(LONG *)a[WAIT] : 1));      /* for what the command started and left running */
         on = 0;
-        rc = result == -1 ? RETURN_FAIL : RETURN_OK;
+        if (started) rc = RETURN_OK; else puts("The command could not be started.");
     }
     for (int told = 0; !restore(); IDOS->Delay(50)) if (!told++) puts("Another tool that watches AmigaOS is running. End it first, please.");
-    for (int quiet = 0; quiet < 3;) { IDOS->Delay(10); quiet = inside ? 0 : quiet + 1; }   /* our code has to stay until nobody is in it */
     if (in) IDOS->Close(in);
     if (rc == RETURN_OK) {
         BPTR f = IDOS->Open((const char *)a[TO], MODE_NEWFILE);
@@ -259,7 +285,12 @@ int main(void)
         int ok = f && IDOS->Write(f, t, n) == n && IDOS->Write(f, log_, (int32)used) == (int32)used && IDOS->Write(f, "end\n", 4) == 4;
         if (f) ok = IDOS->Close(f) && ok;
         if (!ok) { printf("Could not write %s\n", (const char *)a[TO]); rc = RETURN_FAIL; }
-        else printf("The command ended with %d. What it opened is in %s\n", result, (const char *)a[TO]);
+        else printf("What it opened is in %s\n", (const char *)a[TO]);
+    }
+    for (int quiet = 0, n = 0; quiet < 3; n++) {                 /* our code has to stay until nobody is in it */
+        IDOS->Delay(10);
+        quiet = inside ? 0 : quiet + 1;
+        if (n == 50) puts("A program crashed or still waits in the middle of opening something, so AlpacaTrace has to stay in memory.\nThe file is complete. Please restart the Amiga.");
     }
     if (log_) IExec->FreeVec(log_);
     IDOS->FreeArgs(rd);

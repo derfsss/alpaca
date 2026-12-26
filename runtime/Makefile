@@ -18,6 +18,7 @@ $(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
+	@! ppc-amigaos-nm $@.debug | grep -q ' _ctype_$$' || { echo "error: the C library's table is linked, see src/ctype.c"; rm $@; exit 1; }
 # The same with places where tests can make it fail, crash or wait. Never shipped.
 $(B)/alpaca-runtime-test: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
@@ -38,9 +39,9 @@ $(B)/lua/%.o: $(LUA)/%.c Makefile
 $(LIBLUA): $(patsubst $(LUA)/%.c,$(B)/lua/%.o,$(LUASRC))
 	rm -f $@
 	ppc-amigaos-ar rcs $@ $^
-$(B)/luatest: tests/luatest.c $(LIBLUA) Makefile
+$(B)/luatest: tests/luatest.c src/ctype.c $(LIBLUA) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) tests/luatest.c $(LIBLUA) -o $@.debug -lm
+	$(CC) $(CFLAGS) tests/luatest.c src/ctype.c $(LIBLUA) -o $@.debug -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/treesum: tests/treesum.c src/util.c src/sha256.c src/util.h Makefile
 	@mkdir -p $(B)

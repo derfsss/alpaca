@@ -40,6 +40,15 @@ Search >NIL: Test:t/App/settings "the user wrote" QUIET
 Test:u/treesum -t "settings are kept rc $RC, expected 0"
 Test:u/v1 VERIFY org.alpaca.undo
 Test:u/treesum -t "verify after repair rc $RC, expected 0"
+Protect Test:t/App/same -r
+Test:u/v1 VERIFY org.alpaca.undo
+Test:u/treesum -t "verify an unreadable file rc $RC, expected 20"
+Test:u/v1 QUIET
+Test:u/treesum -t "install over an unreadable file rc $RC, expected 20"
+Test:u/v1 REPAIR QUIET
+Test:u/treesum -t "repair an unreadable file rc $RC, expected 0"
+Search >NIL: Test:t/App/same "same in both" QUIET
+Test:u/treesum -t "it is back rc $RC, expected 0"
 SYS:Alpaca/Alpaca LICENSES >T:lic
 Test:u/treesum -t "licences of the shared copy rc $RC, expected 0"
 Test:u/v1 UNINSTALL org.alpaca.undo QUIET
@@ -51,6 +60,10 @@ Search >NIL: T:lic "Lua.org" QUIET
 Test:u/treesum -t "Lua is named rc $RC, expected 0"
 Search >NIL: T:lic "Put the licence of Full here" QUIET
 Test:u/treesum -t "the package's own licence rc $RC, expected 0"
+Test:s/bad-index LICENCES >T:lic
+Test:u/treesum -t "licences of a damaged installer rc $RC, expected 20"
+Search >NIL: T:lic "Lua.org" QUIET
+Test:u/treesum -t "they are shown all the same rc $RC, expected 0"
 Test:r/full TO Test:rf SET "name=Me;size=Large;start=yes" LANGUAGE deutsch
 Test:u/treesum -t "template rc $RC, expected 0"
 Type Test:rf/settings
