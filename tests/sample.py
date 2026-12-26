@@ -36,7 +36,8 @@ toml = open(os.path.join(d, 'alpaca.toml'), encoding='utf-8').read().replace('"1
 open(os.path.join(d, 'newer.toml'), 'w', encoding='utf-8', newline='\n').write(toml)
 subprocess.run([alpaca, 'build', os.path.join(d, 'newer.toml'), '-o', os.path.join(d, 'newer')], check=True)
 def bad(n, at): open(os.path.join(d, n), 'wb').write(b[:at] + bytes([b[at] ^ 1]) + b[at + 1:])
-bad('bad-runtime', 60_000); bad('bad-block', len(b) // 2); bad('bad-index', len(b) - 100); bad('bad-trailer', len(b) - 50)
+bad('bad-runtime', b.index(b'Permission is hereby granted'));   # a text: damaged code may crash before it checks itself
+bad('bad-block', len(b) // 2); bad('bad-index', len(b) - 100); bad('bad-trailer', len(b) - 50)
 open(os.path.join(d, 'cut'), 'wb').write(b[:-1000])
 for root, _, fs in os.walk(os.path.join(d, 'src')):
     for f in sorted(fs): p = os.path.join(root, f); print(hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16], os.path.getsize(p), os.path.relpath(p, d))

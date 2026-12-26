@@ -66,6 +66,10 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 2,931 crash cases, now with repair, and 18 power cuts, none wrong. The tests on the X5000, on other file systems and over
 2 GB weren't repeated.
 
+**After settings can be kept, copied, removed and converted, on QEMU with SFS** (26 December 2026): all scripts, the window
+test, 3,985 cases with a failure or crash at every step, and 19 power cuts, among them three while uninstalling with a copy from one
+volume to another. Not repeated with this: the X5000, other file systems, and the installer over 2 GB.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
