@@ -323,7 +323,7 @@ way through installing, on purpose, many times.
 
 - **Clean room.** For how today's Installer behaves, use only `RE_Work\clean`, never the decompiled code beside it.
 - Test data comes from small packages we make ourselves. The packages in live tester rounds are not touched.
-- Versions are major.minor and start at 1.1.
+- Alpaca's own versions are major.minor and start at 1.1. A package can have any major.minor version, also 0.159 for a beta.
 - The runtime sets its own stack size, since the Shell, Workbench and a file without an icon may each give a different one.
 - Every installer contains Alpaca, Lua and the unpacking code, so the runtime can show their licence notices. The
   repository lists them in `THIRD-PARTY-NOTICES.md`.

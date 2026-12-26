@@ -107,10 +107,38 @@ fn simple(s: &str) -> Result<Vec<u8>, String> {
 }
 
 /// A text without Markdown keeps its lines.
+/// Most licences have line ends at 70 or 80 characters. The window wraps lines itself, so those would leave ragged ones.
+/// A line goes on in the next one if the next word had no room in it.
+fn unwrapped(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.trim_end().lines().map(str::trim_end).collect();
+    let length = |l: &str| l.chars().count();
+    let table = |l: &str| l.trim_start().contains("   ") || l.contains('\t');
+    let item = |l: &str| {
+        let word = l.split_whitespace().next().unwrap_or_default();
+        ["-", "*", "+"].contains(&word) || word.starts_with('(') && word.ends_with(')') || word.strip_suffix(['.', ')']).is_some_and(|w| w.len() < 3 && !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let mut out: Vec<String> = Vec::new();
+    for paragraph in lines.split_inclusive(|l| l.is_empty()) {
+        let widest = paragraph.iter().map(|l| length(l)).max().unwrap_or_default();
+        for (i, line) in paragraph.iter().enumerate() {
+            let before = i.checked_sub(1).map(|i| paragraph[i]).unwrap_or_default();
+            let word = line.split_whitespace().next().map_or(0, length);
+            if widest >= 60 && word > 0 && !before.is_empty() && length(before) + 1 + word > widest && !item(line) && !table(line) && !table(before) {
+                let all = out.last_mut().expect("there is a line before");
+                all.push(' ');
+                all.push_str(line.trim_start());
+            } else {
+                out.push(line.to_string());
+            }
+        }
+    }
+    out
+}
+
 pub fn plain(text: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
-    for line in text.trim_end().lines() {
-        let line = simple(line.trim_end())?;
+    for line in unwrapped(text) {
+        let line = simple(&line)?;
         out.push(if line.is_empty() { b'b' } else { b'v' });
         out.extend(line);
         out.push(b'\n');

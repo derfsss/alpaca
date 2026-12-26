@@ -120,6 +120,10 @@ fn page_texts() {
     assert!(md("a\u{1}b").is_err());
     assert_eq!(asked, ["a.png"]);
     assert_eq!(pages::plain("  one\n\ntwo\n\n").unwrap(), b"v  one\nb\nvtwo\n");
+    // Line ends that are only there because the line was full.
+    let long = "1. Altered source versions must be plainly marked as such, and must not be\n   misrepresented as being the original.\n2. This stays.\n\nShort\nlines\n";
+    let want = "v1. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original.\nv2. This stays.\nb\nvShort\nvlines\n";
+    assert_eq!(pages::plain(long).unwrap(), want.as_bytes());
 }
 
 #[test]
@@ -190,9 +194,13 @@ fn mistakes_are_reported() {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("org.test.a", &id);
         assert!(settings::parse(&t).unwrap_err().contains("longer than 100"), "{id}");
     }
-    for v in ["1", "0.1", "1.0", "1.01", "1.1.1", "v1.1"] {
+    for v in ["1", "0.0", "01.1", "1.01", "1.1.1", "v1.1", ".1", "1."] {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("\"1.1\"", &format!("\"{v}\""));
         assert!(settings::parse(&t).unwrap_err().contains("major.minor"), "{v}");
+    }
+    for v in ["0.159", "1.0", "53.12"] {
+        let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("\"1.1\"", &format!("\"{v}\""));
+        assert!(settings::parse(&t).is_ok(), "{v}");
     }
 }
 

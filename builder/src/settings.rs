@@ -277,7 +277,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         return Err(format!("package.id \"{}\": it can't be longer than 100 characters or start with alpaca-old-", p.id));
     }
     if !is_version(&p.version) {
-        return Err(format!("package.version \"{}\": AmigaOS versions are major.minor and start at 1.1", p.version));
+        return Err(format!("package.version \"{}\": AmigaOS versions are major.minor, for example 1.1 or 0.159", p.version));
     }
     if p.name.is_empty() {
         return Err("package.name is empty".into());
@@ -330,9 +330,10 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     Ok(s)
 }
 
+/// 0.159 is fine for a beta. 0.0 means that there is no version.
 fn is_version(v: &str) -> bool {
-    let part = |s: &str| !s.is_empty() && !s.starts_with('0') && s.len() < 6 && s.bytes().all(|b| b.is_ascii_digit());
-    v.split_once('.').is_some_and(|(a, b)| part(a) && part(b))
+    let part = |s: &str| !s.is_empty() && (s == "0" || !s.starts_with('0')) && s.len() < 6 && s.bytes().all(|b| b.is_ascii_digit());
+    v != "0.0" && v.split_once('.').is_some_and(|(a, b)| part(a) && part(b))
 }
 
 /// Seconds since 1 January 1978, as AmigaOS counts them.

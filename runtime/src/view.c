@@ -188,7 +188,7 @@ void view_draw(View *v, struct RastPort *rp, int width)
             int m = y + f->tf_YSize / 2;
             set_colour(rp, ACCENT);
             IGraphics->RectFill(rp, MARGIN + 6, m - 1, MARGIN + 9, m + 2);
-            y = paragraph(v, rp, t + 1, f, INK, MARGIN + 20, right, y) + 3;
+            y = paragraph(v, rp, t + 1, f, INK, MARGIN + 20, right, y) + (*next == 'l' ? 3 : f->tf_YSize / 2);
             break;
         }
         case 'v': y = paragraph(v, rp, t + 1, f, INK, MARGIN, right, y); break;

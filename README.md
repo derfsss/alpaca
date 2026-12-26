@@ -51,7 +51,8 @@ Everything else is optional:
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
 
-Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text. A file can also go to a
+Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text, where lines that
+were only broken because they were full are joined. A file can also go to a
 system place, with for example `to = "LIBS:"`. It replaces only an older version, and stays when the program is uninstalled.
 
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
