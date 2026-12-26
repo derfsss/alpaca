@@ -1,7 +1,8 @@
 """Installs examples/weather through its window in German, and uninstalls it with its Uninstall icon.
 Usage: window.py <machine> <installer> [<folder for pictures>]
 
-It needs a free DevHub machine with a 1920x1080 Workbench without open windows and the volume Test:.
+It needs a DevHub machine that you have booked, with a 1920x1080 Workbench and the volume Test:. The machine is started
+again first, because the screen blanker can stop the mouse and keys, and windows left open are in the way.
 What counts is what is on the disk afterwards. The pictures are for looking at the texts."""
 import os, subprocess, sys, time
 machine, installer = sys.argv[1:3]
@@ -27,6 +28,9 @@ def soon(command, text, there=True):
         time.sleep(1)
     return False
 
+started = subprocess.run([hub, 'restart', machine], capture_output=True, text=True)
+if 'ready' not in started.stdout: sys.exit('The machine did not start again: ' + started.stdout + started.stderr)
+time.sleep(5)
 run('Delete Test:win ALL QUIET FORCE'); run('MakeDir Test:win')
 check('the machine is clean', 'org.alpaca' not in run('List SYS:Alpaca ALL') and 'object not found' in run('List Test:win/WeatherWindow'))
 devhub('put', machine, installer + '=Test:win/weather')
