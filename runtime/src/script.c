@@ -26,7 +26,8 @@ static int l_stop(lua_State *L)
     strlcpy(stop_text, tr(luaL_checkstring(L, 1)), sizeof stop_text);
     return luaL_error(L, "stop");
 }
-static int l_say(lua_State *L) { tell("%s", tr(luaL_tolstring(L, 1, NULL))); return 0; }
+/* Not tell(): what a script says may depend on the answers, and those stay out of the problem report. */
+static int l_say(lua_State *L) { say(tr(luaL_tolstring(L, 1, NULL))); return 0; }
 static int l_value(lua_State *L)
 {
     const char *id = luaL_checkstring(L, 1), *v = form_value(id);

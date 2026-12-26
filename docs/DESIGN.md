@@ -216,7 +216,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 
 When an installation has failed, everything is put back first. Then a text file `RAM:<drawer>-problem.txt` is written for
 the user to send to the author: the package, the error, the drawer and its disk, memory, versions of the main libraries,
-and the last lines of what was done. The answers given on the pages are not in it. Nothing is sent by Alpaca itself.
+and the last lines of what was done. Neither the answers given on the pages nor the messages of the
+package's script are in it. Nothing is sent by Alpaca itself.
 
 ## Finding missing files
 
