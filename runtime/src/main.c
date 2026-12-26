@@ -171,6 +171,7 @@ int main(int argc, char **argv)
     if (shared && !window && !a[UNINSTALL] && !a[INSTALLED]) err = "This copy of Alpaca only knows INSTALLED and UNINSTALL.";
     else if (!shared && !a[UNINSTALL] && !a[INSTALLED]) err = *path ? package_open(&p, path) : "The installer could not find its own file.";
     if (!err && p.index) choose_language(&p, (const char *)a[LANGUAGE]);
+    else choose_own_language((const char *)a[LANGUAGE]);
     if (window && err) window_message(err);
     else if (window && shared && !rd && ((struct WBStartup *)argv)->sm_NumArgs > 1 && start_uninstall(&((struct WBStartup *)argv)->sm_ArgList[1])) rc = RETURN_OK;
     else if (window) rc = shared ? window_uninstall((const char *)a[UNINSTALL]) : window_install(&p);

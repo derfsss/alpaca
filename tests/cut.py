@@ -3,6 +3,8 @@ Usage: cut.py <DevHub machine> <its QMP port> <text in its QEMU command line> <c
   <what>:<n>       cut when step n of undo.py's install, update, uninstall or remove is reached
   <what>:<n>:Test  the same, but first everything written to Test: so far reaches the disk, as can happen at any moment.
                    Only a plan that was saved before can put this back
+  <what>:before    the last step before the decision, with Test: saved. S:User-Startup is new when the Amiga starts again
+  <what>:decision  the first step from which on the next start finishes the installation
   random:<ms>      cut this long after the start of installing the sample package
   control          is a file that was flushed still there after a cut?
   noflush:<n>[:Test]   an update with a runtime that saves nothing. This has to go wrong, or the test proves nothing
@@ -63,6 +65,9 @@ def trees(text): return re.findall(r'^tree .*', text, re.M)
 
 def one(case):
     what, n, volume = (case + '::').split(':')[:3]
+    kind = 'update' if what == 'noflush' else what
+    if n == 'before': n, volume = str(DECIDED[kind] - 1), 'Test'
+    if n == 'decision': n = str(DECIDED[kind])
     pid = process()
     if what == 'control':
         script(['Delete >NIL: Test:t ALL FORCE QUIET', 'MakeDir Test:t', f'Copy {U}v1 Test:t/kept CLONE QUIET', SAVE])

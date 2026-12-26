@@ -35,6 +35,7 @@ void to_local(char *s)
     *to = 0;
 }
 
+extern char own_texts[];                                        /* texts.c */
 static const Language *chosen;
 static const char *lookup(const char *s)
 {
@@ -55,21 +56,50 @@ static int is_named(const Language *l, const char *name)
     }
     return 0;
 }
-static int find(Package *p, const char *name)
+static int find(const Language *l, uint32_t n, const char *name)
 {
-    for (uint32_t i = 0; i < p->nlanguages && !chosen; i++) if (is_named(&p->languages[i], name)) chosen = &p->languages[i];
+    for (uint32_t i = 0; i < n && !chosen; i++) if (is_named(&l[i], name)) chosen = &l[i];
     return chosen != NULL || same_name(name, "english");
+}
+static void choose(const Language *from, uint32_t n, const char *name)
+{
+    chosen = NULL;
+    if (name) find(from, n, name);
+    else {
+        struct Locale *l = ILocale->OpenLocale(NULL);
+        for (int i = 0; l && i < 10 && l->loc_PrefLanguages[i] && !find(from, n, l->loc_PrefLanguages[i]); i++) ;
+        if (l) ILocale->CloseLocale(l);
+    }
+}
+
+void choose_own_language(const char *name)
+{
+    static Language own[20];
+    static const char *words[20 * 2 * 200];                      /* a test checks that this is enough */
+    uint32_t n = 0, w = 0;
+    for (char *s = own_texts; *s && n < 20; s++, n++) {          /* s++ steps over the "" at the end of a language */
+        Language *l = &own[n];
+        uint32_t k = 0;
+        l->names = s;
+        for (char *t = s + strlen(s) + 1; *t; t += strlen(t) + 1) k++;
+        if (w + k > sizeof words / sizeof *words) break;
+        l->n = k / 2; l->keys = words + w; l->values = words + w + l->n;
+        s += strlen(s) + 1;
+        for (uint32_t i = 0; i < k; i++) {
+            size_t size = strlen(s) + 1;
+            words[w + i / 2 + (i & 1 ? l->n : 0)] = s;
+            if (i & 1) to_local(s);
+            s += size;
+        }
+        w += k;
+    }
+    choose(own, n, name);
+    if (chosen) translate = lookup;
 }
 
 void choose_language(Package *p, const char *name)
 {
-    chosen = NULL;
-    if (name) find(p, name);
-    else {
-        struct Locale *l = ILocale->OpenLocale(NULL);
-        for (int i = 0; l && i < 10 && l->loc_PrefLanguages[i] && !find(p, l->loc_PrefLanguages[i]); i++) ;
-        if (l) ILocale->CloseLocale(l);
-    }
+    choose(p->languages, p->nlanguages, name);
     if (!chosen) return;
     translate = lookup;
     for (uint32_t i = 0; i < p->ncomponents; i++) { p->components[i].name = tr(p->components[i].name); p->components[i].about = tr(p->components[i].about); }

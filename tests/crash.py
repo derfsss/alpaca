@@ -1,0 +1,36 @@
+"""Runs all crash cases of undo.py on one or more machines at once, and judges them.
+Usage: crash.py <folder of undo.py make> <DevHub machine>...
+The machines have to be booked, with the volume Test:. Nothing else may run on them meanwhile. About 25 minutes with two."""
+import glob, os, subprocess, sys, threading
+folder, machines = os.path.abspath(sys.argv[1]), sys.argv[2:]
+hub = os.path.join(os.environ['LOCALAPPDATA'], 'DevHub', 'bin', 'devhub.exe')
+undo = [sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'undo.py')]
+at = lambda n: os.path.join(folder, n)
+
+def run(machine, name, limit=900):
+    with open(at(name + '.out'), 'w') as f: subprocess.run([hub, 'script', machine, '--ok', '100', '--limit', str(limit), at(name + '.txt')], stdout=f, stderr=f)
+
+def series(n):
+    names = sorted(os.path.basename(f)[:-4] for f in glob.glob(at(f'cases{n}-*.txt')))
+    lock = threading.Lock()
+    def work(machine):
+        while True:
+            with lock:
+                if not names: return
+                name = names.pop(0)
+            run(machine, name)
+    threads = [threading.Thread(target=work, args=(m,)) for m in machines]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    outs = sorted(glob.glob(at(f'cases{n}-*.out')))
+    print(f'round {n}: ', end='', flush=True)
+    return subprocess.run([*undo, 'judge', at('base.out'), *outs]).returncode, outs
+
+for f in glob.glob(at('cases*')): os.unlink(f)                   # from an earlier build
+for m in machines:
+    subprocess.run([hub, 'put', m, *(f'{at(f)}=Test:u/{f}' for f in ('v1', 'v2', 'user', 'treesum'))], check=True, stdout=subprocess.DEVNULL)
+run(machines[0], 'base')
+subprocess.run([*undo, 'script', folder, at('base.out')], check=True, stdout=subprocess.DEVNULL)
+bad, outs = series(1)
+subprocess.run([*undo, 'script', folder, at('base.out'), *outs], check=True, stdout=subprocess.DEVNULL)
+sys.exit(series(2)[0] or bad)

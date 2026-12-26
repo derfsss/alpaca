@@ -1,0 +1,23 @@
+# Tests
+
+`cargo test --release` tests the builder on Windows. The rest needs AmigaOS 4 machines from DevHub, booked, with a volume
+`Test:`. `<T>` is a temporary folder.
+
+| Test | What it proves | How |
+|---|---|---|
+| `sample.py`, `sample.txt` | Bits, dates, names, damaged installers, updating | `sample.py <T>/sample <alpaca.exe> <luatest>`; the installers go to `Test:s`, and those of `undo.py` to `Test:u` |
+| `actions.py`, `actions.txt`, `script.txt` | Shared files, assigns, startup lines, variables, forms, scripts, languages | `actions.py <T>/actions <alpaca.exe>`; the files go to `Test:a` |
+| `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
+| `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |
+| `cut.py` | Cutting the power | after `crash.py`, on a QEMU machine: see the start of the file |
+| `big.py`, `big.txt` | An installer over 2 GB | see the start of the file |
+
+`expect.py <script> <output>` counts the checks of a `.txt` script.
+
+After a change to `journal.c` or `install.c`, all of them have to run again. The cuts that matter most:
+
+    cut.py ... control install:before install:decision update:5:Test update:before update:decision \
+               uninstall:before uninstall:decision remove:before noflush:before noflush:decision \
+               random:100 random:300 random:400 random:500 random:600 random:700
+
+A crash alone isn't enough: only a restart runs `S:User-Startup`, and `update:before` once found a fault that way.

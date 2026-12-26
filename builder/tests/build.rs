@@ -225,7 +225,16 @@ fn translations_are_complete() {
     let source = plain(&lines) + include_str!("../src/pages.rs"); // the usual titles of pages
     let unused: Vec<_> = german.keys().filter(|k| !source.contains(&format!("\"{k}\""))).collect();
     assert!(unused.is_empty(), "nothing says these any more: {unused:#?}");
+    assert!(german.len() <= 200, "words[] in runtime/src/language.c is too small");
     for (k, v) in &german { assert_eq!(alpaca::language::formats(k), alpaca::language::formats(v), "{k}") }
+}
+
+#[test]
+fn runtime_has_the_same_texts() {
+    let path = format!("{}/../runtime/src/texts.c", env!("CARGO_MANIFEST_DIR"));
+    let want = alpaca::language::runtime_texts();
+    if std::env::var_os("ALPACA_WRITE").is_some() { std::fs::write(&path, &want).unwrap() }
+    assert!(std::fs::read_to_string(&path).is_ok_and(|t| t.replace("\r\n", "\n") == want), "run it once with ALPACA_WRITE=1, then build the runtime again");
 }
 
 #[test]

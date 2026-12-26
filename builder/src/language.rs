@@ -12,6 +12,23 @@ const NAMES: [(&str, &str); 16] = [
 /// Alpaca's own words. Languages without them show the buttons in English.
 const OWN: [(&str, &str); 1] = [("de", include_str!("../texts/de.toml"))];
 
+/// The same words for the copy in SYS:Alpaca, which has no package: runtime/src/texts.c.
+pub fn runtime_texts() -> String {
+    let c = |s: &str| s.bytes().map(|b| match b {
+        b'\n' => "\\n".into(),
+        b'"' | b'\\' => format!("\\{}", b as char),
+        b'?' | 0..=31 | 127.. => format!("\\{b:03o}"),
+        _ => (b as char).to_string(),
+    }).collect::<String>();
+    let mut out = "/* Made from builder/texts by \"ALPACA_WRITE=1 cargo test\". For each language: its names, then English and translation in turn, then \"\". */\nchar own_texts[] =\n".to_string();
+    for (code, _) in OWN {
+        out += &format!("    \"{}\\0\"\n", c(names(code).unwrap()));
+        for (k, v) in own(code) { out += &format!("    \"{}\\0\" \"{}\\0\"\n", c(&k), c(&v)) }
+        out += "    \"\\0\"\n";
+    }
+    out + "    ;\n"
+}
+
 #[derive(Debug)]
 pub struct Language {
     pub names: String,

@@ -6,4 +6,6 @@
 void to_local(char *s);                         /* in place. A sign this Amiga can't show becomes a similar one, or ? */
 /* Takes the user's language, or the one named, and translates the package's own texts. */
 void choose_language(Package *p, const char *name);
+/* The same without a package: for the copy in SYS:Alpaca, and when the package can't be read. */
+void choose_own_language(const char *name);
 #endif
