@@ -44,6 +44,8 @@ Test:u/treesum -t "uninstall rc $RC, expected 0"
 Search >NIL: SYS:S/User-Startup "org.alpaca" QUIET
 Test:u/treesum -t "startup as before rc $RC, expected 5"
 Test:u/treesum -v Test:out SYS:Alpaca ENVARC:weather
+List >NIL: ENV:weather
+Test:u/treesum -t "drawer of the variable gone rc $RC, expected 20"
 Test:a/mistake TO Test:out LANGUAGE english
 Test:u/treesum -t "script with a mistake rc $RC, expected 20"
 Test:u/treesum SYS:Alpaca

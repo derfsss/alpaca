@@ -21,3 +21,7 @@ After a change to `journal.c` or `install.c`, all of them have to run again. The
                random:100 random:300 random:400 random:500 random:600 random:700
 
 A crash alone isn't enough: only a restart runs `S:User-Startup`, and `update:before` once found a fault that way.
+
+**On a real Amiga** the volume `Test:` may be something else: on the X5000 it is the system disk (`TEST:`). Make copies of the
+`.txt` scripts with a drawer of your own in place of `Test:`, leave out the crash part of `sample.txt`, and compare
+`S:User-Startup` with a copy on the PC afterwards.

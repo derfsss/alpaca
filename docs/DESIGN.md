@@ -1,6 +1,6 @@
 # Alpaca: design
 
-Draft 2, 26 December 2026. Stages 1 to 5 are built and tested on QEMU. [Stages](#stages) says what is left.
+Draft 2, 26 December 2026. Stages 1 to 5 are built and tested on QEMU, and installing, updating and uninstalling also on an X5000. [Stages](#stages) says what is left.
 
 Alpaca makes installers for AmigaOS 4. A developer describes a package in a text file, and Alpaca's builder turns it into
 one compressed program. The user runs that program. It shows the pages, installs, and can undo and uninstall.
@@ -48,7 +48,10 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 | And after a power cut? | Yes, on SFS on QEMU's disks. The machine was cut off at chosen steps and at random moments. An installer that didn't save its plan to the disk lost files in the same test, so the test can notice it |
 | Do the window's pages work? | Yes: keyboard, mouse, wheel, resizing, links, stopping half way, updating, an older version |
 
-**Not tried yet:** a real Amiga, other file systems, a browser download, screens with 256 colours, non-Latin text, and the
+**On the X5000** (26 December 2026, system on SFS, programs on NGF): `sample.txt` without its crash test, `actions.txt`,
+`script.txt`, and installing and uninstalling through the window. Crashes and power cuts were only tried on QEMU.
+
+**Not tried yet:** other file systems than these two, a browser download, screens with 256 colours, non-Latin text, and the
 stack each way of starting gives.
 
 ## The parts
@@ -211,6 +214,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - Files the user has changed or added are kept, and listed.
 - Workbench keeps a drawer in use while its window is open. If the program's drawer is empty at the end, Alpaca asks
   Workbench to close the window, and then removes the drawer.
+- After uninstalling the last program with its icon, an empty `SYS:Alpaca` stays. Probably Workbench keeps the drawer of a
+  program it started in use until that program ends. The next installation uses it again.
 
 ## Problem report
 

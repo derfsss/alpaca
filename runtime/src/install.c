@@ -295,13 +295,19 @@ static int inside(const char *path, const char *drawer)
     return n && !strncmp(path, drawer, n) && (!path[n] || path[n] == '/' || drawer[n - 1] == ':');
 }
 
-/* A variable in ENV:, which has to have the drawer of a name like "app/mode". value NULL deletes it. */
+/* A variable in ENV:, which has to have the drawer of a name like "app/mode". value NULL deletes it, and its drawer if
+   that is empty and isn't in ENVARC: either. */
 static void set_variable(const char *name, const char *value)
 {
-    char d[80];
-    if (!value) { IDOS->DeleteVar(name, GVF_GLOBAL_ONLY); return; }
+    char d[80], saved[96];
     snprintf(d, sizeof d, "ENV:%s", name);
     *IDOS->PathPart(d) = 0;
+    if (!value) {
+        IDOS->DeleteVar(name, GVF_GLOBAL_ONLY);
+        snprintf(saved, sizeof saved, "ENVARC:%s", d + 4);
+        if (strchr(name, '/') && !look(saved, NULL)) IDOS->Delete(d);
+        return;
+    }
     if (strchr(name, '/') && !look(d, NULL)) { BPTR l = IDOS->CreateDirTree(d); if (l) IDOS->UnLock(l); }
     IDOS->SetVar(name, value, (LONG)strlen(value), GVF_GLOBAL_ONLY);
 }
