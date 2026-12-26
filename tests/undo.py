@@ -6,9 +6,12 @@
   undo.py judge <base output> <output>...
 Files go to Test:u on the Amiga, and the program is installed in Test:t."""
 import hashlib, os, re, shutil, subprocess, sys
-U, CLEAN = 'Test:u/', 'Delete >NIL: Test:t SYS:Alpaca ALL FORCE QUIET'
+U = 'Test:u/'
+KEEP = f'If NOT EXISTS {U}keep\nCopy S:User-Startup {U}keep CLONE QUIET\nEndIf'      # the machine's own one
+CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ALL FORCE QUIET\nCopy {U}keep S:User-Startup CLONE QUIET'
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
-SUM = U + 'treesum Test:t -n SYS:Alpaca'
+SUM = U + 'treesum Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
+N = 5   # drawers in SUM
 SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App QUIET'),
     'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET'], V2 + ' QUIET'),
@@ -24,6 +27,7 @@ def make(d, alpaca, runtime, newer, treesum):
     same = {'same': b'same in both\n', 'conf': b'default settings\n', 'docs/a/b/deep': b'deep\n', 'ro/locked': b'version 1\n'}
     one = {**same, 'prog': b'\x7fELF one' + bytes(90000), 'old/gone': b'only in 1\n', 'docs/guide': b'1\n' * 999}
     two = {**same, 'prog': b'\x7fELF two' + bytes(99000), 'new/fresh': b'only in 2\n', 'docs/guide': b'2\n' * 999, 'ro/locked': b'version 2\n', 'conf': b'new defaults\n'}
+    for v in (1, 2): put(f'src{v}/lib/x.library', b'\x7fELF $VER: x.library %d.0 (1.1.2026)\0' % v)
     for v, files in ((1, one), (2, two)):
         for n, b in files.items(): put(f'src{v}/{n}', b)
         put(f'v{v}.toml', f'''[package]
@@ -37,7 +41,22 @@ id = "files"
 name = "All"
 files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/docs" }},
   {{ from = "src{v}/ro/*", to = "{{drawer}}/ro", protect = "r" }},
-  {{ from = "src{v}/{'old' if v == 1 else 'new'}/*", to = "{{drawer}}/{'old' if v == 1 else 'new'}" }} ]
+  {{ from = "src{v}/{'old' if v == 1 else 'new'}/*", to = "{{drawer}}/{'old' if v == 1 else 'new'}" }},
+  {{ from = "src{v}/lib/*", to = "LIBS:alpacatest" }} ]
+[[assign]]
+name = "ALPTEST"
+path = "{{drawer}}/{'old' if v == 1 else 'new'}"
+[[startup]]
+line = "Echo >NIL: {v} {{drawer}}"
+[[variable]]
+name = "alpacatest/both"
+value = "{v}"
+[[variable]]
+name = "alpacatest/only{v}"
+value = "{{drawer}}"
+[[write]]
+file = "{{drawer}}/settings"
+text = "version {v}\\n"
 '''.encode())
         subprocess.run([alpaca, 'build', os.path.join(d, f'v{v}.toml'), '-o', os.path.join(d, f'v{v}'), '--runtime', runtime if v == 1 else newer], check=True)
     noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')
@@ -48,10 +67,10 @@ files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/
     put('half.undo', seal('ALPACA-JOURNAL 1\nn 00000000 Test:u/user\t\n')[:-9])  # and one that was never finished
     put('user', b'the user wrote this\n')
     shutil.copy(treesum, os.path.join(d, 'treesum'))
-    lines = ['FailAt 100', OFF + ' >NIL:']
+    lines = ['FailAt 100', KEEP, OFF + ' >NIL:']
     for k, (before, cmd) in SETUP.items():
         lines += [f'{U}treesum -t "## {k} base"', CLEAN, *before, SUM, cmd, SUM]
-    lines += [f'{U}treesum -t "## contents"', CLEAN, *SETUP['update'][0], SETUP['update'][1], U + 'treesum -v Test:t SYS:Alpaca', CLEAN]
+    lines += [f'{U}treesum -t "## contents"', CLEAN, *SETUP['update'][0], SETUP['update'][1], U + 'treesum -v Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest', 'Type S:User-Startup', CLEAN]
     open(os.path.join(d, 'base.txt'), 'w', newline='\n').write('\n'.join(lines) + '\n')
 
 def base(text):
@@ -59,7 +78,7 @@ def base(text):
     for k in SETUP:
         part = text.split(f'## {k} base')[1].split('##')[0]
         t = re.findall(r'^tree .*', part, re.M)
-        r[k] = (t[-4:-2], t[-2:], int(re.findall(r'^steps (\d+)', part, re.M)[-1]))
+        r[k] = (t[-2 * N:-N], t[-N:], int(re.findall(r'^steps (\d+)', part, re.M)[-1]))
     return r
 
 def read(outs): return '\n'.join(open(o, encoding='latin-1').read() for o in outs)
@@ -88,7 +107,7 @@ def script(d, base_out, *outs):
     if outs and not re.search(r'^## update crash (?:(?!^## ).)*shared runtime written', read(outs), re.M | re.S):
         sys.exit('the update did not replace the older shared copy')
     for f in range(0, len(cs), per):
-        lines = ['FailAt 100']
+        lines = ['FailAt 100', KEEP]
         for c in cs[f:f + per]:
             k, one, two = c
             lines += [f'{U}treesum -t "## {title(c)}"', OFF + ' >NIL:', CLEAN, *SETUP[k][0], SUM, f'SetEnv ALPACA_TEST "{one}"', SETUP[k][1]]
@@ -107,8 +126,8 @@ def judge(base_out, *outs):
         again = words[-1] == 'again'
         if again: words.pop()
         want = [f'TEST: {h} at step {n}' for h, n in zip(words[1::2], words[2::2])]
-        before, at_once, after = t[-6:-4], t[-4:-2], t[-2:]
-        good = len(t) >= 6 and all(w in body for w in want)
+        before, at_once, after = t[-3 * N:-2 * N], t[-2 * N:-N], t[-N:]
+        good = len(t) >= 3 * N and all(w in body for w in want)
         # After a failure without a crash, everything must be right already, without another start.
         if again and after != b[words[0]][1]: good = False
         if good and not again and after == before and ('crash' in name or at_once == before): back += 1

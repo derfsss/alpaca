@@ -1,0 +1,177 @@
+#include "script.h"
+#include "actions.h"
+#include "form.h"
+#include "language.h"
+#include "lauxlib.h"
+#include "lua.h"
+#include "lualib.h"
+#include "util.h"
+#include <exec/memory.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static lua_State *L0;
+static Package *pkg;
+static uint8_t *selected;
+static const Record *old;
+static const char *drawer;
+static char stop_text[1000];                                     /* set if the script itself stopped the installation */
+enum { STARTING, PLANNING } when;
+
+static int l_stop(lua_State *L)
+{
+    strlcpy(stop_text, tr(luaL_checkstring(L, 1)), sizeof stop_text);
+    return luaL_error(L, "stop");
+}
+static int l_say(lua_State *L) { tell("%s", tr(luaL_tolstring(L, 1, NULL))); return 0; }
+static int l_value(lua_State *L)
+{
+    const char *id = luaL_checkstring(L, 1), *v = form_value(id);
+    if (!v) return luaL_error(L, "there is no field \"%s\"", id);
+    lua_pushstring(L, v);
+    return 1;
+}
+static int l_set(lua_State *L)
+{
+    Field *f = form_field(luaL_checkstring(L, 1));
+    const char *err = f ? form_set(f, luaL_checkstring(L, 2)) : "there is no such field";
+    return err ? luaL_error(L, "%s", err) : 0;
+}
+static uint32_t component(lua_State *L)
+{
+    const char *id = luaL_checkstring(L, 1);
+    for (uint32_t i = 0; i < pkg->ncomponents; i++) if (!strcmp(pkg->components[i].id, id)) return i;
+    return (uint32_t)luaL_error(L, "there is no component \"%s\"", id);
+}
+static int l_selected(lua_State *L) { lua_pushboolean(L, selected[component(L)]); return 1; }
+static int l_select(lua_State *L)
+{
+    uint32_t i = component(L);
+    if (when == PLANNING) return luaL_error(L, "select() is too late in plan()");
+    selected[i] = lua_toboolean(L, 2) || pkg->components[i].required;
+    return 0;
+}
+static int l_drawer(lua_State *L) { if (drawer) lua_pushstring(L, drawer); else lua_pushnil(L); return 1; }
+static int l_installed(lua_State *L) { if (old) lua_pushstring(L, old->version); else lua_pushnil(L); return 1; }
+static int l_exists(lua_State *L)
+{
+    int n = look(luaL_checkstring(L, 1), NULL);
+    IDOS->SetIoErr(0);
+    if (n) lua_pushstring(L, n == IS_FILE ? "file" : "drawer"); else lua_pushboolean(L, 0);
+    return 1;
+}
+static int l_file_version(lua_State *L)
+{
+    char v[16];
+    if (file_version(luaL_checkstring(L, 1), v)) lua_pushstring(L, v); else lua_pushnil(L);
+    IDOS->SetIoErr(0);
+    return 1;
+}
+static int l_library(lua_State *L)
+{
+    struct Library *l = IExec->OpenLibrary(luaL_checkstring(L, 1), 0);
+    if (!l) { lua_pushnil(L); return 1; }
+    char v[24];
+    snprintf(v, sizeof v, "%u.%u", l->lib_Version, l->lib_Revision);
+    IExec->CloseLibrary(l);
+    lua_pushstring(L, v);
+    return 1;
+}
+static int l_compare(lua_State *L) { lua_pushinteger(L, version_compare(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); return 1; }
+static int l_memory(lua_State *L) { lua_pushinteger(L, IExec->AvailMem(MEMF_TOTAL) >> 20); return 1; }
+static int l_variable_value(lua_State *L)
+{
+    char v[1024];
+    LONG n = IDOS->GetVar(luaL_checkstring(L, 1), v, sizeof v, 0);
+    if (n < 0) lua_pushnil(L); else lua_pushstring(L, v);
+    IDOS->SetIoErr(0);
+    return 1;
+}
+static int l_read(lua_State *L)
+{
+    int problem;
+    char *s = read_text(luaL_checkstring(L, 1), &problem);
+    IDOS->SetIoErr(0);
+    if (s) lua_pushstring(L, s); else lua_pushnil(L);
+    free(s);
+    return 1;
+}
+
+/* These go into the plan, with the same checks as in the settings file. */
+static int add(lua_State *L, int kind, const char *a, const char *b)
+{
+    if (when != PLANNING) return luaL_error(L, "this works only in plan()");
+    if (kind != DO_FILE && strpbrk(b, "\n\r")) return luaL_error(L, "this has to be a single line");
+    if ((kind == DO_ASSIGN || kind == DO_VARIABLE) && (!*a || strlen(a) > 60 || strspn(a, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-/") != strlen(a)))
+        return luaL_error(L, "the name \"%s\" can't be used", a);
+    if (kind == DO_STARTUP && (!strncmp(b, ";BEGIN", 6) || !strncmp(b, ";END", 4))) return luaL_error(L, "this line can't be used");
+    if (kind == DO_FILE && !package_name_ok(a)) return luaL_error(L, "the file name \"%s\" can't be used", a);
+    if (!package_add(pkg, kind, a, b)) return luaL_error(L, "not enough memory");
+    return 0;
+}
+static int l_assign(lua_State *L) { return add(L, DO_ASSIGN, luaL_checkstring(L, 1), luaL_optstring(L, 2, drawer)); }
+static int l_startup(lua_State *L) { return add(L, DO_STARTUP, "", luaL_checkstring(L, 1)); }
+static int l_variable(lua_State *L) { return add(L, DO_VARIABLE, luaL_checkstring(L, 1), luaL_checkstring(L, 2)); }
+static int l_write(lua_State *L) { return add(L, DO_FILE, luaL_checkstring(L, 1), luaL_checkstring(L, 2)); }
+static int l_run(lua_State *L) { return add(L, DO_RUN, "", luaL_checkstring(L, 1)); }
+
+static const luaL_Reg functions[] = {
+    {"stop", l_stop}, {"say", l_say}, {"value", l_value}, {"set", l_set}, {"selected", l_selected}, {"select", l_select}, {"drawer", l_drawer},
+    {"installed", l_installed}, {"exists", l_exists}, {"file_version", l_file_version}, {"library", l_library}, {"compare", l_compare},
+    {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
+    {"variable", l_variable}, {"write", l_write}, {"run", l_run}, {NULL, NULL}};
+
+static void watch(lua_State *L, lua_Debug *d) { (void)d; if (stopped()) { strlcpy(stop_text, STOPPED, sizeof stop_text); luaL_error(L, "stop"); } }
+
+static const char *result(int bad)
+{
+    static char why[1300];
+    if (!bad) return NULL;
+    const char *m = lua_tostring(L0, -1);
+    if (*stop_text) strlcpy(why, stop_text, sizeof why);
+    else snprintf(why, sizeof why, "%s\n%.1000s", tr("The script of this installer has a mistake. Please tell its author:"), m ? m : "?");
+    lua_settop(L0, 0);
+    return why;
+}
+
+const char *script_open(Package *p, uint8_t *parts, const Record *before)
+{
+    static const char *const out[] = {"dofile", "loadfile", "load", "collectgarbage"};
+    pkg = p; selected = parts; old = before; drawer = NULL;
+    if (!p->script) return NULL;
+    char *text = (char *)package_resource(p, p->script - 1);
+    if (!text || !(L0 = luaL_newstate())) { free(text); return NO_MEMORY; }
+    to_local(text);
+    luaL_requiref(L0, "_G", luaopen_base, 1);
+    luaL_requiref(L0, "string", luaopen_string, 1);
+    luaL_requiref(L0, "math", luaopen_math, 1);
+    luaL_requiref(L0, "table", luaopen_table, 1);
+    luaL_newlib(L0, functions);
+    lua_setglobal(L0, "alpaca");
+    for (unsigned i = 0; i < sizeof out / sizeof *out; i++) { lua_pushnil(L0); lua_setglobal(L0, out[i]); }
+    lua_pushcfunction(L0, l_say);
+    lua_setglobal(L0, "print");
+    lua_settop(L0, 0);
+    lua_sethook(L0, watch, LUA_MASKCOUNT, 100000);               /* a script that never ends can be stopped */
+    *stop_text = 0;
+    when = STARTING;
+    const char *err = result(luaL_loadbufferx(L0, text, strlen(text), "=line", "t") || lua_pcall(L0, 0, 0, 0));
+    free(text);
+    return err ? err : script_call("start", NULL);
+}
+
+const char *script_call(const char *function, const char *where)
+{
+    if (!L0) return NULL;
+    lua_getglobal(L0, function);
+    if (!lua_isfunction(L0, -1)) { lua_settop(L0, 0); return NULL; }
+    drawer = where;
+    when = !strcmp(function, "plan") ? PLANNING : STARTING;
+    *stop_text = 0;
+    return result(lua_pcall(L0, 0, 0, 0));
+}
+
+void script_close(void) { if (L0) lua_close(L0); L0 = NULL; }

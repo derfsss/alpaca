@@ -1,0 +1,141 @@
+#include "actions.h"
+#include "record.h"
+#include <exec/memory.h>
+#include <proto/dos.h>
+#include <proto/exec.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void fill_in(Text *t, const Action *a, const Fill *f)
+{
+    const char *s = a->b;
+    if (a->script) { text_add(t, "%s", s); return; }
+    while (*s) {
+        const char *e = *s == '{' ? strchr(s, '}') : NULL;
+        if (!e) { text_add(t, "%c", *s++); continue; }
+        char id[64];
+        snprintf(id, sizeof id, "%.*s", (int)(e - s - 1), s + 1);
+        const char *v = !strcmp(id, "drawer") ? f->drawer : f->value ? f->value(id) : NULL;
+        for (; v && *v; v++) if ((unsigned char)*v >= 32) text_add(t, "%c", *v); /* never a second line */
+        s = e + 1;
+    }
+}
+
+/* Is this line ;BEGIN name or ;END name? AmigaOS's own Installer marks its blocks in the same way. */
+static int mark(const char *line, const char *which, const char *name)
+{
+    size_t k = strlen(which), n = strlen(name);
+    return !strncmp(line, which, k) && line[k] == ' ' && !strncmp(line + k + 1, name, n) && (!line[k + 1 + n] || line[k + 1 + n] == '\n');
+}
+
+void block_edit(Text *out, const char *old, const char *name, const char *lines)
+{
+    int done = 0;
+    for (const char *l = old; *l;) {
+        size_t n = strcspn(l, "\n");
+        const char *next = l + n + (l[n] != 0);
+        if (mark(l, ";BEGIN", name)) {
+            const char *e = next;
+            while (*e && !mark(e, ";END", name)) { e += strcspn(e, "\n"); if (*e) e++; }
+            if (*e) {                                            /* without an end it isn't a block, so it stays */
+                if (lines && !done) text_add(out, ";BEGIN %s\n%s;END %s\n", name, lines, name);
+                done = 1;
+                l = e + strcspn(e, "\n");
+                if (*l) l++;
+                continue;
+            }
+        }
+        text_add(out, "%.*s", (int)(next - l), l);
+        l = next;
+    }
+    if (lines && !done) {
+        if (out->len && out->s[out->len - 1] != '\n') text_add(out, "\n");
+        text_add(out, ";BEGIN %s\n%s;END %s\n", name, lines, name);
+    }
+    text_add(out, "%s", "");
+}
+
+char *read_text(const char *path, int *problem)
+{
+    *problem = 0;
+    if (look(path, NULL) == NOTHING) { IDOS->SetIoErr(0); return NULL; }
+    BPTR fh = IDOS->Open(path, MODE_OLDFILE);
+    int64 n = fh ? IDOS->GetFileSize(fh) : -1;
+    char *s = n >= 0 && n < (4 << 20) ? malloc((size_t)n + 1) : NULL;
+    if (s && IDOS->Read(fh, s, (int32)n) != (int32)n) { free(s); s = NULL; }
+    if (fh) IDOS->Close(fh);
+    if (s) s[n] = 0;
+    if (!s || strlen(s) != (size_t)n) { *problem = 1; free(s); return NULL; }
+    return s;
+}
+
+const char *check_requirements(const Package *p)
+{
+    static char why[300];
+    for (uint32_t i = 0; i < p->nactions; i++) {
+        const Action *a = &p->actions[i];
+        if (a->kind == DO_LIBRARY) {
+            unsigned long major = strtoul(a->b, NULL, 10);
+            char have[24] = "none";
+            struct Library *l = IExec->OpenLibrary(a->a, 0);
+            if (l) { snprintf(have, sizeof have, "%u.%u", l->lib_Version, l->lib_Revision); IExec->CloseLibrary(l); }
+            if (l && version_compare(have, a->b) >= 0) continue;
+            if (major || version_compare(a->b, "0.0")) snprintf(why, sizeof why, translate("%.60s %.20s or newer is needed. This Amiga has %s."), a->a, a->b, have);
+            else snprintf(why, sizeof why, translate("%.60s is needed, and this Amiga doesn't have it."), a->a);
+            return why;
+        }
+        if (a->kind == DO_MEMORY) {
+            unsigned long need = strtoul(a->b, NULL, 10), have = IExec->AvailMem(MEMF_TOTAL) >> 20;
+            if (have >= need) continue;
+            snprintf(why, sizeof why, translate("%lu MB of memory are needed. This Amiga has %lu MB."), need, have);
+            return why;
+        }
+    }
+    return NULL;
+}
+
+int file_version(const char *path, char out[16])
+{
+    enum { SIZE = 64 << 10, OVER = 256 };
+    char *b = malloc(SIZE + OVER + 1);
+    BPTR fh = b ? IDOS->Open(path, MODE_OLDFILE) : 0;
+    int found = 0;
+    int32 keep = 0, n;
+    out[0] = 0;
+    while (fh && !found && (n = IDOS->Read(fh, b + keep, SIZE)) > 0) {
+        int32 len = keep + n, last = n < SIZE;                   /* the text may cross the end of a piece */
+        b[len] = 0;
+        for (int32 i = 0; !found && i + 5 < (last ? len : len - OVER + 5); i++) {
+            if (memcmp(b + i, "$VER:", 5)) continue;
+            for (const char *s = b + i + 5, *end = s + 200; s < end && (unsigned char)*s >= 32 && !found;) {
+                while (*s == ' ') s++;
+                size_t k = strcspn(s, " \r\n\t"), d1 = strspn(s, "0123456789"), d2 = d1 && s[d1] == '.' ? strspn(s + d1 + 1, "0123456789") : 0;
+                if (d1 < 6 && d2 && d2 < 6 && d1 + 1 + d2 == k) { snprintf(out, 16, "%.*s", (int)k, s); found = 1; }
+                s += k;
+            }
+        }
+        keep = len < OVER ? len : OVER;
+        memmove(b, b + len - keep, (size_t)keep);
+    }
+    if (fh) IDOS->Close(fh);
+    free(b);
+    return found;
+}
+
+void assign_now(const char *name, const char *path)
+{
+    BPTR l = path ? IDOS->Lock(path, SHARED_LOCK) : 0;
+    if (path && !l) return;
+    if (!IDOS->AssignLock(name, l) && l) IDOS->UnLock(l);        /* otherwise the lock belongs to the assign */
+}
+
+void assign_path(const char *name, char *out, int size)
+{
+    char n[80];
+    snprintf(n, sizeof n, "%.70s:", name);
+    BPTR l = IDOS->Lock(n, SHARED_LOCK);
+    if (!l || !IDOS->NameFromLock(l, out, size)) *out = 0;
+    if (l) IDOS->UnLock(l);
+}

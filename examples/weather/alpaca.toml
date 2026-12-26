@@ -1,0 +1,79 @@
+# An example with a form, a script, two languages, and changes to the system.
+# Build it with: alpaca build examples/weather/alpaca.toml
+[package]
+id = "org.alpaca.example.weather"
+name = "Weather Window"
+version = "1.1"
+drawer = "WeatherWindow"
+date = 2026-12-26
+
+[output]
+make = ["file", "lha"]          # the .lha also has an icon for the installer
+
+[[icon]]
+for = "{drawer}"
+picture = "art/drawer.png"
+
+[[icon]]                        # with any [[icon]], there is also one that uninstalls
+for = "{drawer}/Weather"
+picture = "art/weather.png"
+type = "project"
+tool = "C:IconX"
+
+[[language]]
+code = "de"                     # welcome.de.md is used instead of welcome.md
+texts = "texts/de.toml"
+
+[[page]]
+type = "text"
+file = "welcome.md"
+
+[[page]]
+type = "form"
+title = "Your weather"
+intro = "You can change these later in the settings file."
+
+[[page.field]]
+id = "town"
+label = "Your town"
+type = "text"
+required = true
+
+[[page.field]]
+id = "units"
+label = "Temperatures in"
+type = "choice"
+choices = ["Celsius", "Fahrenheit"]
+
+[[page.field]]
+id = "start"
+label = "Start it with the Amiga"
+type = "check"
+
+[scripts]
+file = "install.lua"
+
+[[requires]]
+library = "intuition.library"
+version = "53.1"
+
+[[component]]
+id = "program"
+name = "Weather Window"
+description = "Always installed"
+required = true
+files = [{ from = "files/*" }]
+
+[[assign]]
+name = "WEATHER"
+
+[[variable]]
+name = "weather/units"
+value = "{units}"
+
+[[write]]
+file = "{drawer}/settings"
+text = """
+TOWN={town}
+UNITS={units}
+"""

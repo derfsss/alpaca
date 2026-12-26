@@ -3,7 +3,9 @@
 An installer is one file: the runtime (an AmigaOS program), the blocks, the index and the trailer. Nothing lies between
 them. Numbers are unsigned and big-endian. Positions count from the start of the file.
 
-A **string** is a 16-bit length, that many ISO 8859-1 characters, and a zero byte that the length doesn't count.
+A **string** is a 16-bit length, that many bytes, and a zero byte that the length doesn't count. Texts for the user are
+UTF-8, and the runtime converts them to the character set of the user's Amiga. File names, comments, ids and lines for
+AmigaOS are ISO 8859-1.
 
 ## Trailer: the last 72 bytes
 
@@ -26,11 +28,33 @@ A **string** is a 16-bit length, that many ISO 8859-1 characters, and a zero byt
 5. Number of resources (4 bytes). For each: 0 for a page text or 1 for a picture (1), width and height (2 each, 0 for a
    text), size (4).
 6. The banner (4 bytes): 1 more than the number of its resource, or 0 if there is none.
-7. Number of pages (4 bytes). For each: kind (1): 1 text, 2 licence, 3 finish; title (string); number of its text (4).
-8. Number of files (4 bytes). For each: name and comment (strings), number of its component (2), size (8), protection bits as AmigaOS has them (4),
+7. Number of pages (4 bytes). For each: kind (1): 1 text, 2 licence, 3 finish, 4 form; title (string); number of its text
+   (4, and 0 for a form). A form goes on with a line of text (string) and its fields (1). For each field: kind (1): 1 text,
+   2 yes or no, 3 choice; 1 if it can't be empty (1); id, label and default (strings); number of choices (1) and the
+   choices (strings).
+8. The script (4 bytes): 1 more than the number of its resource, or 0.
+9. Number of languages (1 byte). For each: its names in AmigaOS with `|` between them (string); number of texts (4), and
+   for each the original and the translation (strings); number of pages (4), and for each the number of the original text
+   and of the translated one (4 each).
+10. Number of actions (4 bytes). For each: kind (1), number of its component or 65535 for always (2), and two strings:
+
+    | Kind | First | Second |
+    |---|---|---|
+    | 1 assign | Name | Path |
+    | 2 startup line | | Line |
+    | 3 variable | Name | Value |
+    | 4 command | | Command |
+    | 5 needs a library | Name | Oldest version |
+    | 6 needs memory | | MB |
+    | 7 text file | Name | Contents |
+
+    In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
+11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
    date in seconds since 1 January 1978 (4), SHA-256 of the contents (32).
 
-Names use `/` between drawers and are always inside the chosen drawer.
+Names use `/` between drawers. They are inside the chosen drawer, or start with one of `C:` `CLASSES:` `DEVS:` `ENVARC:`
+`FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
+there already is never replaced, and uninstalling leaves them.
 
 ## Blocks
 
@@ -63,4 +87,4 @@ Lines that end with a line feed. The first letter of each says what it is:
 Inside a line, byte 1 switches bold and byte 2 italic. A link is byte 3, the address, byte 4, the text, byte 5.
 Pictures are rows of alpha, red, green and blue, one byte each.
 
-Version 1 is not final until Alpaca 1.1 is released. Later stages add scripts and more to the index.
+Version 1 is not final until Alpaca 1.1 is released.

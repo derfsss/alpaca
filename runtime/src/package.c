@@ -1,4 +1,5 @@
 #include "package.h"
+#include "language.h"
 #include "sha256.h"
 #include "util.h"
 #include "xz.h"
@@ -37,6 +38,14 @@ static const char *str(In *in)
     return s;
 }
 
+/* A text for the user, converted once. */
+static const char *text(In *in)
+{
+    const char *s = str(in);
+    if (*s) to_local((char *)s);
+    return s;
+}
+
 static void sha(In *in, uint8_t out[32])
 {
     if (in->end - in->p < 32) { in->bad = 1; return; }
@@ -49,9 +58,12 @@ static int read_at(BPTR fh, uint64_t pos, void *buf, uint32_t n)
     return IDOS->ChangeFilePosition(fh, (int64)pos, OFFSET_BEGINNING) && IDOS->Read(fh, buf, (int32)n) == (int32)n;
 }
 
-/* Only names inside the chosen drawer: no volume, no leading or double slash. */
+/* Names inside the chosen drawer, without a leading or double slash, or in one of a few system places. */
 static int safe_name(const char *s)
 {
+    static const char *const places[] = {"C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SOBJS:", "SYS:"};
+    for (unsigned i = 0; strchr(s, ':') && i < sizeof places / sizeof *places; i++)
+        if (!strncmp(s, places[i], strlen(places[i]))) { s += strlen(places[i]); break; }
     if (!*s || *s == '/') return 0;
     for (; *s; s++)
         if (*s == ':' || (unsigned char)*s < 32 || (*s == '/' && (s[1] == '/' || !s[1]))) return 0;
@@ -80,7 +92,7 @@ const char *package_open(Package *p, const char *path)
     in = (In){p->index, p->index + len, 0};
     if (num(&in, 8) != p->start) return DAMAGED;
     sha(&in, p->runtime_sha);
-    p->id = str(&in); p->name = str(&in); p->version = str(&in); p->drawer = str(&in);
+    p->id = str(&in); p->name = text(&in); p->version = str(&in); p->drawer = str(&in);
     p->nblocks = (uint32_t)num(&in, 4);
     if (in.bad || p->nblocks > len / 49) return DAMAGED;
     if (!(p->blocks = calloc(p->nblocks + 1, sizeof *p->blocks))) return MEMORY;
@@ -101,7 +113,7 @@ const char *package_open(Package *p, const char *path)
     if (!(p->components = calloc(p->ncomponents, sizeof *p->components))) return MEMORY;
     for (uint32_t i = 0; i < p->ncomponents; i++) {
         Component *c = &p->components[i];
-        c->id = str(&in); c->name = str(&in); c->about = str(&in);
+        c->id = str(&in); c->name = text(&in); c->about = text(&in);
         int flags = (int)num(&in, 1);
         c->required = flags & 1; c->selected = flags != 0;
     }
@@ -122,17 +134,61 @@ const char *package_open(Package *p, const char *path)
     if (!(p->pages = calloc(p->npages + 1, sizeof *p->pages))) return MEMORY;
     for (uint32_t i = 0; i < p->npages; i++) {
         Page *g = &p->pages[i];
-        g->kind = (int)num(&in, 1); g->title = str(&in); g->text = (uint32_t)num(&in, 4);
+        g->kind = (int)num(&in, 1); g->title = text(&in); g->text = (uint32_t)num(&in, 4); g->intro = "";
+        if (!in.bad && g->kind == PAGE_FORM) {
+            g->intro = text(&in);
+            g->nfields = (uint32_t)num(&in, 1);
+            if (!(g->fields = calloc(g->nfields + 1, sizeof *g->fields))) return MEMORY;
+            for (uint32_t k = 0; k < g->nfields; k++) {
+                Field *f = &g->fields[k];
+                f->kind = (int)num(&in, 1); f->required = num(&in, 1) != 0; f->id = str(&in); f->label = text(&in); f->start = text(&in);
+                f->nchoices = (uint32_t)num(&in, 1);
+                if (!(f->choices = calloc(f->nchoices + 1, sizeof *f->choices))) return MEMORY;
+                for (uint32_t c = 0; c < f->nchoices; c++) f->choices[c] = text(&in);
+                if (in.bad || f->kind < FIELD_TEXT || f->kind > FIELD_CHOICE || (f->kind == FIELD_CHOICE) != (f->nchoices != 0)) return DAMAGED;
+            }
+            continue;
+        }
         if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_FINISH || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
+    }
+    p->script = (uint32_t)num(&in, 4);
+    if (p->script > p->nresources || (p->script && p->resources[p->script - 1].picture)) return DAMAGED;
+    p->nlanguages = (uint32_t)num(&in, 1);
+    if (!(p->languages = calloc(p->nlanguages + 1, sizeof *p->languages))) return MEMORY;
+    for (uint32_t i = 0; i < p->nlanguages; i++) {
+        Language *l = &p->languages[i];
+        l->names = text(&in);
+        l->n = (uint32_t)num(&in, 4);
+        if (in.bad || l->n > len / 6) return DAMAGED;
+        l->keys = calloc(l->n + 1, sizeof *l->keys);
+        l->values = calloc(l->n + 1, sizeof *l->values);
+        if (!l->keys || !l->values) return MEMORY;
+        for (uint32_t k = 0; k < l->n; k++) { l->keys[k] = text(&in); l->values[k] = text(&in); }
+        l->npages = (uint32_t)num(&in, 4);
+        if (in.bad || l->npages > len / 8) return DAMAGED;
+        if (!(l->pages = calloc(l->npages + 1, sizeof *l->pages))) return MEMORY;
+        for (uint32_t k = 0; k < l->npages; k++) {
+            l->pages[k].from = (uint32_t)num(&in, 4);
+            uint32_t to = l->pages[k].to = (uint32_t)num(&in, 4);
+            if (in.bad || to >= p->nresources || p->resources[to].picture) return DAMAGED;
+        }
+    }
+    p->nactions = (uint32_t)num(&in, 4);
+    if (in.bad || p->nactions > len / 9) return DAMAGED;
+    if (!(p->actions = calloc(p->nactions + 1, sizeof *p->actions))) return MEMORY;
+    for (uint32_t i = 0; i < p->nactions; i++) {
+        Action *a = &p->actions[i];
+        a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = str(&in);
+        if (in.bad || a->kind < 1 || a->kind > DO_LAST || (a->kind == DO_FILE && !safe_name(a->a)) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 54) return DAMAGED;
     if (!(p->files = calloc(p->nfiles + 1, sizeof *p->files))) return MEMORY;
     for (uint32_t i = 0; i < p->nfiles; i++) {
         File *f = &p->files[i];
-        f->name = str(&in); f->comment = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
+        f->name = str(&in); f->comment = str(&in); f->version = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
         f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); sha(&in, f->sha);
-        if (in.bad || !safe_name(f->name) || f->component >= p->ncomponents || f->size > total) return DAMAGED;
+        if (in.bad || !safe_name(f->name) || (f->component != 0xffff && f->component >= p->ncomponents) || f->size > total) return DAMAGED;
         total -= f->size;
     }
     if (total || in.p != in.end) return DAMAGED;
@@ -234,9 +290,36 @@ uint8_t *package_resource(Package *p, uint32_t n)
     return b;
 }
 
+int package_name_ok(const char *name) { return safe_name(name); }
+
+int package_add(Package *p, int kind, const char *a, const char *b)
+{
+    Action *l = realloc(p->actions, (p->nactions + 1) * sizeof *l);
+    if (!l) return 0;
+    p->actions = l;
+    Action n = {kind, 1, 0xffff, strdup(a), strdup(b)};
+    if (!n.a || !n.b) { free((void *)n.a); free((void *)n.b); return 0; }
+    l[p->nactions++] = n;
+    return 1;
+}
+void package_drop_added(Package *p)
+{
+    while (p->nactions && p->actions[p->nactions - 1].script) {
+        Action *a = &p->actions[--p->nactions];
+        free((void *)a->a); free((void *)a->b);
+    }
+}
+
 void package_close(Package *p)
 {
+    package_drop_added(p);
+    for (uint32_t i = 0; p->pages && i < p->npages; i++) {
+        for (uint32_t k = 0; p->pages[i].fields && k < p->pages[i].nfields; k++) free(p->pages[i].fields[k].choices);
+        free(p->pages[i].fields);
+    }
+    for (uint32_t i = 0; p->languages && i < p->nlanguages; i++) { free(p->languages[i].keys); free(p->languages[i].values); free(p->languages[i].pages); }
+    free(p->languages);
     if (p->fh) IDOS->Close(p->fh);
-    free(p->components); free(p->resources); free(p->pages); free(p->files); free(p->blocks); free(p->index);
+    free(p->components); free(p->resources); free(p->pages); free(p->actions); free(p->files); free(p->blocks); free(p->index);
     memset(p, 0, sizeof *p);
 }

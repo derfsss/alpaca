@@ -1,0 +1,109 @@
+//! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
+use crate::files::amiga_text;
+use crate::settings::Settings;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kind {
+    Assign = 1,
+    Startup = 2,
+    Variable = 3,
+    Run = 4,
+    Library = 5,
+    Memory = 6,
+    File = 7,
+}
+
+#[derive(Debug)]
+pub struct Action {
+    pub kind: Kind,
+    /// The number of its component, or 0xffff if it is always done.
+    pub component: u16,
+    pub a: Vec<u8>,
+    pub b: Vec<u8>,
+}
+
+/// Places outside the drawer where files may go. Other programs can use what is there.
+pub const PLACES: [&str; 12] = ["C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SOBJS:", "SYS:"];
+
+/// {drawer} and the names of form fields are filled in on the Amiga.
+pub fn template(s: &str, fields: &[&str]) -> Result<Vec<u8>, String> {
+    let mut rest = s;
+    while let Some((_, r)) = rest.split_once('{') {
+        let Some((name, r)) = r.split_once('}') else { return Err(format!("\"{s}\": a }} is missing")) };
+        if name != "drawer" && !fields.contains(&name) {
+            return Err(format!("\"{s}\": there is no {{{name}}}. Use {{drawer}} or the id of a form field"));
+        }
+        rest = r;
+    }
+    Ok(s.replace("\r\n", "\n").split('\n').map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n'))
+}
+
+fn name(what: &str, s: &str) -> Result<Vec<u8>, String> {
+    if s.is_empty() || s.len() > 60 || !s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b)) || s.starts_with('/') || s.contains("//") || s.ends_with('/') {
+        return Err(format!("{what} \"{s}\": use only letters, digits, dots, hyphens and underscores"));
+    }
+    amiga_text(s)
+}
+
+pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
+    let fields: Vec<&str> = s.pages.iter().flat_map(|p| p.fields.iter().map(|f| f.id.as_str())).collect();
+    let part = |c: &Option<String>| match c {
+        None => Ok(0xffff),
+        Some(id) => s.components.iter().position(|c| c.id == *id).map(|i| i as u16).ok_or(format!("there is no component \"{id}\"")),
+    };
+    let mut out = Vec::new();
+    for r in &s.requires {
+        let (kind, a, b) = match (&r.library, &r.version, r.memory) {
+            (Some(l), v, None) => {
+                let v = v.as_deref().unwrap_or("0.0");
+                if !v.split_once('.').is_some_and(|(a, b)| [a, b].iter().all(|p| !p.is_empty() && p.len() < 6 && p.bytes().all(|c| c.is_ascii_digit()))) {
+                    return Err(format!("requires {l}: version \"{v}\" has to be like 53.12"));
+                }
+                (Kind::Library, name("library", l)?, v.into())
+            }
+            (None, None, Some(m)) => (Kind::Memory, Vec::new(), m.to_string().into_bytes()),
+            _ => return Err("[[requires]] needs either library (and version), or memory in MB".into()),
+        };
+        out.push(Action { kind, component: 0xffff, a, b });
+    }
+    for x in &s.assigns {
+        let n = name("assign", x.name.trim_end_matches(':'))?;
+        if n.contains(&b'/') { return Err(format!("assign \"{}\" can't contain /", x.name)) }
+        out.push(Action { kind: Kind::Assign, component: part(&x.component)?, a: n, b: template(&x.path, &fields)? });
+    }
+    for x in &s.startup {
+        if x.line.contains('\n') || x.line.trim().is_empty() || x.line.starts_with(";BEGIN") || x.line.starts_with(";END") { return Err(format!("startup line \"{}\" can't be used", x.line)) }
+        out.push(Action { kind: Kind::Startup, component: part(&x.component)?, a: Vec::new(), b: template(&x.line, &fields)? });
+    }
+    for x in &s.variables {
+        out.push(Action { kind: Kind::Variable, component: part(&x.component)?, a: name("variable", &x.name)?, b: template(&x.value, &fields)? });
+    }
+    for x in &s.write {
+        let to = x.file.strip_prefix("{drawer}/").map(String::from).or_else(|| {
+            let place = PLACES.iter().find(|p| x.file.len() > p.len() && x.file.is_char_boundary(p.len()) && x.file[..p.len()].eq_ignore_ascii_case(p))?;
+            Some(format!("{place}{}", &x.file[place.len()..]))
+        }).ok_or_else(|| format!("write file \"{}\": it has to start with {{drawer}}/ or one of {}", x.file, PLACES.join(" ")))?;
+        for part in to.split_once(':').map_or(to.as_str(), |t| t.1).split('/') { crate::files::check_part(part)?; }
+        out.push(Action { kind: Kind::File, component: part(&x.component)?, a: amiga_text(&to)?, b: template(&x.text, &fields)? });
+    }
+    for x in &s.run {
+        out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });
+    }
+    Ok(out)
+}
+
+/// "53.12" from "$VER: some.library 53.12 (1.2.2026)", or nothing.
+pub fn version(data: &[u8]) -> Vec<u8> {
+    let mut from = 0;
+    while let Some(i) = data[from..].windows(5).position(|w| w == b"$VER:") {
+        let text = &data[from + i + 5..];
+        let line = &text[..text.iter().take(200).position(|b| *b < 32).unwrap_or(text.len().min(200))];
+        for word in line.split(|b| *b == b' ') {
+            let mut p = word.split(|b| *b == b'.');
+            let digits = |x: Option<&[u8]>| x.is_some_and(|x| (1..6).contains(&x.len()) && x.iter().all(u8::is_ascii_digit));
+            if digits(p.next()) && digits(p.next()) && p.next().is_none() { return word.to_vec() }
+        }
+        from += i + 5;
+    }
+    Vec::new()
+}

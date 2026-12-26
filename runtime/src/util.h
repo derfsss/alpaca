@@ -20,8 +20,11 @@ int delete_it(const char *path);                           /* also if it is prot
 int same_name(const char *a, const char *b);               /* as AmigaOS compares names */
 int hash_file(const char *path, uint8_t out[32]);          /* 1 if it could be read */
 int make_drawer(const char *path);                        /* with all drawers on the way. 1 if it is there now */
+int volume_of(const char *path, char *out, size_t size);    /* "Work:" from "Work:A/b", or 0 */
 int full_path(const char *path, char *out, int size);      /* works if the end of the path doesn't exist yet */
 int stopped(void);                                         /* Ctrl-C, or the Cancel button */
+
+extern const char *(*translate)(const char *text);         /* fail() and tell() use it too */
 
 /* How the work talks to the user. The Shell and the window each set their own. */
 extern void (*say)(const char *text);                      /* one line */

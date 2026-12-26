@@ -21,7 +21,10 @@ int record_read(const char *id, Record *r)
     r->files = calloc(lines, sizeof *r->files);
     r->drawers = calloc(lines, sizeof *r->drawers);
     r->parts = calloc(lines, sizeof *r->parts);
-    int ok = r->files && r->drawers && r->parts;
+    r->assigns = calloc(lines, sizeof *r->assigns);
+    r->shared = calloc(lines, sizeof *r->shared);
+    r->values = calloc(lines, sizeof *r->values);
+    int ok = r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -32,6 +35,10 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "version")) r->version = v;
         else if (!strcmp(line, "drawer")) r->drawer = v;
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
+        else if (!strcmp(line, "assign")) r->assigns[r->nassigns++] = v;
+        else if (!strcmp(line, "startup")) r->startup = v;
+        else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
+        else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;
         else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
         else if (!strcmp(line, "file") && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) r->files[r->nfiles++].name = v + 65;
         else ok = 0;
@@ -57,7 +64,7 @@ const Had *record_find(const Record *r, const char *name)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->files); free(r->drawers); free(r->parts);
+    free(r->text); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values);
     memset(r, 0, sizeof *r);
 }
 
@@ -66,7 +73,7 @@ void record_start(Text *t, const char *name, const char *version, const char *dr
     text_add(t, FIRST "\nname %s\nversion %s\ndrawer %s\n", name, version, drawer);
 }
 
-static int each(int print)
+int record_each(void (*use)(const char *, const Record *))
 {
     int n = 0;
     struct ExamineData *x;
@@ -75,16 +82,20 @@ static int each(int print)
         Record r;
         if (strncmp(x->Name, "alpaca-old-", 11) == 0) continue;
         n++;
-        if (!print) continue;
-        if (record_read(x->Name, &r) == 1) printf("%-30s %s %s in %s\n", x->Name, r.name, r.version, r.drawer);
-        else printf("%-30s (its record is damaged)\n", x->Name);
+        if (!use) continue;
+        use(x->Name, record_read(x->Name, &r) == 1 ? &r : NULL);
         record_free(&r);
     }
     if (d) IDOS->ReleaseDirContext(d);
     return n;
 }
-void record_list(void) { if (!each(1)) puts("Alpaca has installed nothing."); }
-int record_count(void) { return each(0); }
+static void list_one(const char *id, const Record *r)
+{
+    if (r) printf("%-30s %s %s: %s\n", id, r->name, r->version, r->drawer);
+    else printf("%-30s (%s)\n", id, translate("its record is damaged"));
+}
+void record_list(void) { if (!record_each(list_one)) puts(translate("Alpaca has installed nothing.")); }
+int record_count(void) { return record_each(NULL); }
 
 int version_compare(const char *a, const char *b)
 {

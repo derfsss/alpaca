@@ -1,5 +1,5 @@
 //! alpaca.toml. An unknown setting is an error, so a typing mistake is never ignored.
-use crate::files::{amiga_text, check_part};
+use crate::files::{check_part, shown};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -11,6 +11,26 @@ pub struct Settings {
     pub look: Look,
     #[serde(default, rename = "page")]
     pub pages: Vec<Page>,
+    #[serde(default, rename = "icon")]
+    pub icons: Vec<IconFor>,
+    #[serde(default)]
+    pub output: Output,
+    #[serde(default)]
+    pub requires: Vec<Requires>,
+    #[serde(default, rename = "assign")]
+    pub assigns: Vec<Assign>,
+    #[serde(default)]
+    pub startup: Vec<Startup>,
+    #[serde(default, rename = "variable")]
+    pub variables: Vec<Variable>,
+    #[serde(default)]
+    pub run: Vec<Run>,
+    #[serde(default)]
+    pub write: Vec<Write>,
+    #[serde(default)]
+    pub scripts: Scripts,
+    #[serde(default, rename = "language")]
+    pub languages: Vec<Language>,
     #[serde(default, rename = "component")]
     pub components: Vec<Component>,
 }
@@ -24,12 +44,47 @@ pub struct Package {
     pub drawer: String,
     /// Given to every file. Without it each file keeps its own date.
     pub date: Option<toml::value::Datetime>,
+    /// An icon in the drawer that uninstalls. Without this setting, there is one if there is any [[icon]].
+    pub uninstall_icon: Option<bool>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IconFor {
+    /// {drawer} itself, or a file or drawer in it.
+    #[serde(rename = "for")]
+    pub of: String,
+    pub picture: String,
+    pub selected: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: Option<crate::icon::Type>,
+    #[serde(default)]
+    pub tool: String,
+    #[serde(default)]
+    pub tooltypes: Vec<String>,
+    pub stack: Option<u32>,
+    pub component: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind { File, Lha }
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Output {
+    pub make: Vec<Kind>,
+}
+impl Default for Output {
+    fn default() -> Self { Output { make: vec![Kind::File] } }
 }
 
 #[derive(Deserialize, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Look {
     pub banner: Option<String>,
+    /// The icon of the installer itself, in the .lha.
+    pub icon: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -39,6 +94,8 @@ pub enum PageKind {
     Licence = 2,
     /// Shown at the end, when everything is installed.
     Finish = 3,
+    /// Questions from the developer.
+    Form = 4,
 }
 
 #[derive(Deserialize, Debug)]
@@ -46,8 +103,62 @@ pub enum PageKind {
 pub struct Page {
     #[serde(rename = "type")]
     pub kind: PageKind,
-    pub file: String,
+    pub file: Option<String>,
     pub title: Option<String>,
+    /// For a form: a line above the questions.
+    pub intro: Option<String>,
+    #[serde(default, rename = "field")]
+    pub fields: Vec<Field>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    Text = 1,
+    /// "yes" or "no"
+    Check = 2,
+    Choice = 3,
+}
+
+/// {id} stands for the answer in assigns, startup lines, variables, commands and written files.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Field {
+    pub id: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    pub kind: FieldKind,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub choices: Vec<String>,
+    /// A text that can't be left empty.
+    #[serde(default)]
+    pub required: bool,
+}
+
+/// A small text file, made when installing.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Write {
+    pub file: String,
+    pub text: String,
+    pub component: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Scripts {
+    pub file: Option<String>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Language {
+    /// Two letters, like de. A page welcome.md is then translated by welcome.de.md.
+    pub code: String,
+    /// "English text" = "translation"
+    pub texts: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -64,6 +175,48 @@ pub struct Component {
     #[serde(default = "yes")]
     pub selected: bool,
     pub files: Vec<Files>,
+}
+
+/// Checked before anything is changed: a library, or memory in MB.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Requires {
+    pub library: Option<String>,
+    pub version: Option<String>,
+    pub memory: Option<u32>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Assign {
+    pub name: String,
+    #[serde(default = "drawer")]
+    pub path: String,
+    pub component: Option<String>,
+}
+
+/// A line for S:User-Startup.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Startup {
+    pub line: String,
+    pub component: Option<String>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Variable {
+    pub name: String,
+    pub value: String,
+    pub component: Option<String>,
+}
+
+/// A command for after the installation. Alpaca can't undo what it does.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub command: String,
+    pub component: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -106,7 +259,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if p.name.is_empty() {
         return Err("package.name is empty".into());
     }
-    amiga_text(&p.name)?;
+    shown(&p.name)?;
     check_part(&p.drawer)?;
     if s.components.is_empty() {
         return Err("there is no [[component]], so nothing would be installed".into());
@@ -114,6 +267,27 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if s.pages.iter().filter(|p| p.kind == PageKind::Finish).count() > 1 {
         return Err("there can be only one page of type \"finish\"".into());
     }
+    let mut fields = std::collections::HashSet::new();
+    for p in &s.pages {
+        let form = p.kind == PageKind::Form;
+        if form == p.file.is_some() { return Err(if form { "a page of type \"form\" has fields, not a file".into() } else { "a [[page]] needs a file".into() }) }
+        if form == p.fields.is_empty() { return Err("a page of type \"form\" needs [[page.field]], and only that type can have it".into()) }
+        if p.fields.len() > 8 { return Err("a form can have 8 fields. Make another page for the rest".into()) }
+        for f in &p.fields {
+            if f.id.is_empty() || f.id.len() > 40 || !f.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') || f.id == "drawer" {
+                return Err(format!("field id \"{}\": use only a-z, 0-9 and hyphens, and not \"drawer\"", f.id));
+            }
+            if !fields.insert(&f.id) { return Err(format!("two fields have the id \"{}\"", f.id)) }
+            shown(&f.label)?;
+            let good = match f.kind {
+                FieldKind::Text => f.choices.is_empty(),
+                FieldKind::Check => f.choices.is_empty() && ["", "yes", "no"].contains(&f.default.as_str()),
+                FieldKind::Choice => (2..=30).contains(&f.choices.len()) && (f.default.is_empty() || f.choices.contains(&f.default)),
+            };
+            if !good { return Err(format!("field \"{}\": a choice needs 2 to 30 choices with the default among them, and a check is \"yes\" or \"no\"", f.id)) }
+        }
+    }
+    for l in &s.languages { crate::language::names(&l.code)?; }
     let mut seen = std::collections::HashSet::new();
     for c in &s.components {
         if !seen.insert(&c.id) {
@@ -122,8 +296,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if c.id.is_empty() || !c.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') || c.id == "all" {
             return Err(format!("component id \"{}\": use only a-z, 0-9 and hyphens, and not \"all\"", c.id));
         }
-        amiga_text(&c.name)?;
-        amiga_text(&c.description)?;
+        shown(&c.name)?;
+        shown(&c.description)?;
         if c.files.is_empty() {
             return Err(format!("component \"{}\" has no files", c.id));
         }
@@ -144,4 +318,15 @@ pub fn amiga_date(d: &toml::value::Datetime) -> Result<u32, String> {
     let days = 365 * y2 + y2 / 4 - y2 / 100 + y2 / 400 + (m2 * 306 + 5) / 10 + day - 1 - 722_390;
     let t = d.time.map_or(0, |t| t.hour as i64 * 3600 + t.minute as i64 * 60 + t.second as i64);
     u32::try_from(days * 86400 + t).map_err(|_| "package.date must be between 1978 and 2114".into())
+}
+
+/// A date as MS-DOS stored it, in an .lha.
+#[derive(Debug, Clone, Copy)]
+pub struct DosDate(pub u32);
+pub fn dos_date(d: Option<&toml::value::Datetime>) -> Result<DosDate, String> {
+    let Some(d) = d else { return Ok(DosDate((46 << 9 | 1 << 5 | 1) << 16)) }; // no date is given, so always the same one
+    let date = d.date.ok_or("package.date needs a day, for example 2026-12-26")?;
+    let t = d.time.map_or(0, |t| (t.hour as u32) << 11 | (t.minute as u32) << 5 | t.second as u32 / 2);
+    let year = (date.year as u32).checked_sub(1980).filter(|y| *y < 128).ok_or("package.date is too early for an .lha")?;
+    Ok(DosDate((year << 9 | (date.month as u32) << 5 | date.day as u32) << 16 | t))
 }

@@ -1,7 +1,11 @@
 /* Alpaca's runtime: the program at the front of every installer, and the shared copy that uninstalls.
    Without arguments, and from Workbench, it opens a window. */
 #include "install.h"
+#include "actions.h"
 #include "journal.h"
+#include "form.h"
+#include "language.h"
+#include "script.h"
 #include "record.h"
 #include "window.h"
 #include <proto/dos.h>
@@ -23,6 +27,34 @@ static int own_path(char *path, int size)
     return home && IDOS->NameFromLock(home, path, size) && IDOS->AddPart(path, IDOS->FilePart(name), size);
 }
 
+/* The shared copy has no package. It uninstalls. */
+static int is_shared(void)
+{
+    BPTR l = IDOS->Lock(HOME, SHARED_LOCK);
+    int r = l && IDOS->GetProgramDir() && IDOS->SameLock(l, IDOS->GetProgramDir()) == LOCK_SAME;
+    if (l) IDOS->UnLock(l);
+    return r;
+}
+
+/* The program's own "Uninstall" icon starts the shared copy, with the package id in the icon's file. Workbench keeps that
+   drawer in use until we end, and then it couldn't be deleted. So another copy does the work. */
+static int start_uninstall(struct WBArg *of)
+{
+    static const char first[] = "alpaca-uninstall ";
+    static char path[PATHLEN], line[300];
+    int problem, ok = 0;
+    if (!IDOS->NameFromLock(of->wa_Lock, path, sizeof path) || !IDOS->AddPart(path, of->wa_Name, sizeof path)) return 0;
+    char *t = read_text(path, &problem), *id = t && !strncmp(t, first, sizeof first - 1) ? t + sizeof first - 1 : NULL;
+    if (id) id[strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789.-")] = 0;
+    if (id && *id && strlen(id) <= 100) {
+        snprintf(line, sizeof line, SHARED " UNINSTALL %s WINDOW", id);
+        BPTR in = IDOS->Open("NIL:", MODE_OLDFILE), out = IDOS->Open("NIL:", MODE_NEWFILE);
+        ok = IDOS->SystemTags(line, SYS_Input, in, SYS_Output, out, SYS_Asynch, TRUE, NP_CurrentDir, IDOS->Lock("SYS:", SHARED_LOCK), TAG_DONE) != -1;
+    }
+    free(t);
+    return ok;
+}
+
 static const char *protection(uint32_t bits, char out[9])
 {
     for (int i = 0; i < 8; i++) {
@@ -33,15 +65,15 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S"
 
-static void shell_say(const char *t) { puts(t); }
+static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
 {
     static char last[256];
     (void)done; (void)total;
-    if (strncmp(last, what, sizeof last - 1)) puts(what);
+    if (strncmp(last, what, sizeof last - 1)) puts(tr(what));
     strlcpy(last, what, sizeof last);
 }
 
@@ -72,7 +104,7 @@ static const char *work(Package *p, LONG *a)
         if (a[LIST]) {
             for (uint32_t i = 0; i < p->ncomponents; i++) {
                 const Component *c = &p->components[i];
-                printf("\n%s (%s%s)\n", c->name, c->id, c->required ? "" : c->selected ? ", optional" : ", optional, not chosen at first");
+                printf("\n%s (%s%s)\n", c->name, c->id, c->required ? "" : tr(c->selected ? ", optional" : ", optional, not chosen at first"));
                 for (uint32_t k = 0; k < p->nfiles; k++)
                     if (p->files[k].component == i)
                         printf("%s %10llu %s\n", protection(p->files[k].protection, bits), (unsigned long long)p->files[k].size, p->files[k].name);
@@ -84,21 +116,28 @@ static const char *work(Package *p, LONG *a)
     }
     if (!lock_home()) return fail("Another installation is running, or this drawer can't be used", HOME);
     Job job = {0};
+    Record old = {0};
     uint8_t *selected = calloc(p->ncomponents + 1, 1);
     if (!selected) err = NO_MEMORY;
     if (!err) err = journal_recover(a[FORGET] != 0);
     if (!err && a[UNINSTALL]) err = job_uninstall(&job, (const char *)a[UNINSTALL]);
     else if (!err) {
-        Record old;
         int had = record_read(p->id, &old);
         default_selection(p, had == 1 ? &old : NULL, selected);
-        record_free(&old);
-        if (a[COMPONENTS]) err = choose(p, (const char *)a[COMPONENTS], selected);
+        form_start(p, had == 1 ? &old : NULL);
+        err = script_open(p, selected, had == 1 ? &old : NULL);
+        if (!err && a[COMPONENTS]) err = choose(p, (const char *)a[COMPONENTS], selected);
+        if (!err && a[SET]) err = form_set_all((const char *)a[SET]);
+        if (!err) err = form_missing();
+        if (!err) err = script_call("check", NULL);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, a[OLDER] != 0);
     }
     if (!err && a[DRYRUN]) { job_show(&job); say("Nothing was changed."); }
     else if (!err && !(err = job_run(&job))) say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
     job_free(&job);
+    script_close();
+    form_end();
+    record_free(&old);
     free(selected);
     unlock_home();
     return err;
@@ -116,20 +155,25 @@ int main(int argc, char **argv)
         if (!IDOS->NameFromLock(me->wa_Lock, path, sizeof path) || !IDOS->AddPart(path, me->wa_Name, sizeof path)) path[0] = 0;
     } else {
         if (!(rd = IDOS->ReadArgs(TEMPLATE, a, NULL))) { IDOS->PrintFault(IDOS->IoErr(), "Alpaca"); return RETURN_FAIL; }
-        window = 1;                                              /* without any argument */
-        for (int i = 0; i < ARGS; i++) if (a[i]) window = 0;
+        window = 1;                                              /* without arguments, except LANGUAGE */
+        for (int i = 0; i < ARGS; i++) if (a[i] && i != LANGUAGE) window = 0;
+        if (a[WINDOW]) window = 1;
         if (!own_path(path, sizeof path)) path[0] = 0;
     }
     APTR old = IDOS->SetProcWindow((APTR)-1);                    /* no "please insert volume" windows */
     const char *err = NULL;
-    if (!a[UNINSTALL] && !a[INSTALLED]) err = *path ? package_open(&p, path) : "The installer could not find its own file.";
+    int shared = is_shared();
+    if (shared && !window && !a[UNINSTALL] && !a[INSTALLED]) err = "This copy of Alpaca only knows INSTALLED and UNINSTALL.";
+    else if (!shared && !a[UNINSTALL] && !a[INSTALLED]) err = *path ? package_open(&p, path) : "The installer could not find its own file.";
+    if (!err && p.index) choose_language(&p, (const char *)a[LANGUAGE]);
     if (window && err) window_message(err);
-    else if (window) rc = window_install(&p);
+    else if (window && shared && !rd && ((struct WBStartup *)argv)->sm_NumArgs > 1 && start_uninstall(&((struct WBStartup *)argv)->sm_ArgList[1])) rc = RETURN_OK;
+    else if (window) rc = shared ? window_uninstall((const char *)a[UNINSTALL]) : window_install(&p);
     else {
         if (!a[QUIET]) progress = shell_progress;
         say = shell_say;
         if (!err) err = work(&p, a);
-        if (err) puts(err);
+        if (err) puts(tr(err));
     }
     if (err) rc = RETURN_FAIL;
     package_close(&p);

@@ -1,4 +1,6 @@
 //! Finds the files, and gives each its AmigaOS name, protection bits and date.
+use crate::actions::PLACES;
+use crate::icon::{self, Icon, Type};
 use crate::settings::{Settings, amiga_date};
 use globset::GlobBuilder;
 use std::collections::BTreeMap;
@@ -17,7 +19,13 @@ pub struct Entry {
     pub data: Vec<u8>,
 }
 
-/// AmigaOS uses one byte for each letter (ISO 8859-1).
+/// A text for the user. It stays UTF-8, and the runtime converts it to what the user's Amiga can show.
+pub fn shown(s: &str) -> Result<Vec<u8>, String> {
+    if let Some(c) = s.chars().find(|c| c.is_control()) { return Err(format!("\"{s}\" contains a control character: {c:?}")) }
+    Ok(s.as_bytes().to_vec())
+}
+
+/// A name or a line for AmigaOS itself, in ISO 8859-1.
 pub fn amiga_text(s: &str) -> Result<Vec<u8>, String> {
     s.chars()
         .map(|c| match c as u32 {
@@ -69,12 +77,19 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
     for (component, c) in s.components.iter().enumerate() {
         for f in &c.files {
             let whom = |e: String| format!("component \"{}\": {e}", c.id);
-            let rest = f.to.strip_prefix("{drawer}").ok_or_else(|| whom(format!("to = \"{}\": only places inside {{drawer}} work so far", f.to)))?;
-            if !rest.is_empty() && !rest.starts_with('/') {
-                return Err(whom(format!("to = \"{}\": put a / after {{drawer}}", f.to)));
-            }
             let mut to = Vec::new();
-            for part in rest.split('/').skip(1).filter(|p| !p.is_empty()) {
+            let rest = if let Some(rest) = f.to.strip_prefix("{drawer}") {
+                if !rest.is_empty() && !rest.starts_with('/') {
+                    return Err(whom(format!("to = \"{}\": put a / after {{drawer}}", f.to)));
+                }
+                rest
+            } else {
+                let place = f.to.find(':').map(|i| &f.to[..=i]).and_then(|p| PLACES.iter().find(|q| q.eq_ignore_ascii_case(p)));
+                let place = place.ok_or_else(|| whom(format!("to = \"{}\": use {{drawer}} or one of {}", f.to, PLACES.join(" "))))?;
+                to.extend(place.bytes());
+                &f.to[place.len()..]
+            };
+            for part in rest.split('/').filter(|p| !p.is_empty()) {
                 to.extend(check_part(part).map_err(whom)?);
                 to.push(b'/');
             }
@@ -121,6 +136,52 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
         }
     }
     Ok(all.into_values().collect())
+}
+
+/// The picture of an icon that Alpaca brings.
+pub fn builtin(png: &'static [u8]) -> Result<crate::icon::Picture, String> {
+    let r = crate::pages::decode(std::io::Cursor::new(png), Path::new("built in"))?;
+    let (w, h) = r.picture.unwrap_or_default();
+    Ok(crate::icon::Picture(w.into(), h.into(), r.data))
+}
+
+/// The icons from the settings, and one that uninstalls.
+pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<(), String> {
+    let date = match &s.package.date { Some(d) => amiga_date(d)?, None => files.iter().map(|f| f.date).max().unwrap_or(0) };
+    let mut add = |component: usize, name: Vec<u8>, protection: u32, data: Vec<u8>| -> Result<(), String> {
+        if files.iter().any(|f| fold(&f.name) == fold(&name)) {
+            return Err(format!("{} is made by an [[icon]] or by Alpaca, so it can't be one of the files", String::from_utf8_lossy(&name)));
+        }
+        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, data });
+        Ok(())
+    };
+    for i in &s.icons {
+        let whom = |e: String| format!("icon for \"{}\": {e}", i.of);
+        let rest = i.of.strip_prefix("{drawer}").ok_or_else(|| whom("it has to start with {drawer}".into()))?;
+        let mut name = Vec::new();
+        for part in rest.split('/').skip(1) {
+            if !name.is_empty() { name.push(b'/') }
+            name.extend(check_part(part).map_err(whom)?);
+        }
+        if rest.is_empty() { name.extend(b"{drawer}") } // its icon lies beside it, not in it
+        let kind = i.kind.unwrap_or(if rest.is_empty() { Type::Drawer } else { Type::Tool });
+        if kind == Type::Project && i.tool.is_empty() { return Err(whom("a project needs a tool, for example tool = \"SYS:Utilities/MultiView\"".into())) }
+        if rest.is_empty() != (kind == Type::Drawer) && rest.is_empty() { return Err(whom("{drawer} is a drawer".into())) }
+        name.extend(b".info");
+        let component = match &i.component { None => 0xffff, Some(c) => s.components.iter().position(|x| x.id == *c).ok_or_else(|| whom(format!("there is no component \"{c}\"")))? };
+        let icon = Icon {
+            kind, picture: icon::load(&root.join(&i.picture)).map_err(whom)?, selected: i.selected.as_ref().map(|f| icon::load(&root.join(f))).transpose().map_err(whom)?,
+            tool: &i.tool, tooltypes: &i.tooltypes, stack: i.stack.unwrap_or(65536),
+        };
+        add(component, name, 2, icon::make(&icon).map_err(whom)?)?;
+    }
+    // A program that is used from Workbench is uninstalled from there too.
+    if s.package.uninstall_icon.unwrap_or(!s.icons.is_empty()) {
+        let icon = Icon { kind: Type::Project, picture: builtin(crate::UNINSTALL)?, selected: None, tool: "SYS:Alpaca/Alpaca", tooltypes: &[], stack: 131072 };
+        add(0xffff, b"Uninstall".to_vec(), 2, format!("alpaca-uninstall {}\n", s.package.id).into_bytes())?;
+        add(0xffff, b"Uninstall.info".to_vec(), 2, icon::make(&icon)?)?;
+    }
+    Ok(())
 }
 
 /// Files that match, each with its path below the last folder named without a pattern.

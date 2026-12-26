@@ -25,7 +25,7 @@ void journal_add(Journal *j, Kind kind, const char *path)
 {
     char backup[PATHLEN];
     uint32_t protection = 0;
-    if (kind != MOVE_AWAY) { put(j, kind, 0, path, NULL); return; }
+    if (kind != MOVE_AWAY && kind != EDIT_FILE) { put(j, kind, 0, path, NULL); return; }
     look(path, &protection);
     for (int tries = 0; tries < 10000; tries++) {                /* a short name of its own in the same drawer */
         strlcpy(backup, path, sizeof backup);
@@ -94,6 +94,18 @@ const char *journal_apply(Change *c)
     return step("change made") ? TESTED : NULL;
 }
 
+/* The file is missing only for a moment, which matters for S:User-Startup. */
+const char *journal_swap(const Change *c, const char *ready)
+{
+    if (c->protection & (EXDF_NO_DELETE | EXDF_NO_WRITE)) IDOS->SetProtection(c->path, 0);
+    if (step("edit: protection cleared")) return TESTED;
+    if (!IDOS->Rename(c->path, c->backup)) return fail("Could not replace", c->path);
+    if (step("edit: old file moved")) return TESTED;
+    if (!IDOS->Rename(ready, c->path)) return fail("Could not replace", c->path);
+    IDOS->SetProtection(c->path, c->protection);
+    return step("edit: new file in place") ? TESTED : NULL;
+}
+
 /* Everything here can be repeated, because a crash may also happen while undoing or finishing. */
 static const char *undo_one(const Change *c)
 {
@@ -105,6 +117,7 @@ static const char *undo_one(const Change *c)
         if (look(c->path, NULL) == IS_DRAWER) IDOS->Delete(c->path); /* stays if somebody put something in it */
         break;
     case MOVE_AWAY:
+    case EDIT_FILE:
         if (look(c->backup, NULL)) {
             if (!delete_it(c->path)) return fail("Could not remove", c->path);
             if (step("undo: new file removed")) return TESTED;
@@ -123,7 +136,7 @@ static const char *finish(Journal *j)
     const char *err = NULL;
     for (uint32_t i = 0; i < j->n; i++) {
         Change *c = &j->list[i];
-        if (c->kind == MOVE_AWAY && !delete_it(c->backup)) err = fail("Could not remove the old file", c->backup);
+        if ((c->kind == MOVE_AWAY || c->kind == EDIT_FILE) && !delete_it(c->backup)) err = fail("Could not remove the old file", c->backup);
         if (step("finish: old file removed")) return TESTED;
     }
     for (uint32_t i = 0; i < j->n; i++)
@@ -196,8 +209,7 @@ static const char *recover_one(const char *file)
     const char *err = j.bad ? NO_MEMORY : NULL;
     for (uint32_t i = 0; i < j.n && !err; i++) {                 /* a disk that isn't there must not look like an empty one */
         char v[256];
-        strlcpy(v, j.list[i].path, sizeof v);
-        v[strcspn(v, ":") + 1] = 0;
+        if (!volume_of(j.list[i].path, v, sizeof v)) { err = "The plan of an interrupted installation can't be used."; break; }
         if (i && !strncmp(v, j.list[i - 1].path, strlen(v))) continue;
         if (!look(v, NULL)) err = fail("An unfinished installation can't be undone, because this disk is missing.\nInsert it, or add FORGET to give up undoing it. Missing", v);
     }

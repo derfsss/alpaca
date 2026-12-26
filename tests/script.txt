@@ -1,0 +1,51 @@
+FailAt 30
+Copy S:User-Startup Test:a/keep CLONE QUIET
+Assign >NIL: WEATHER: REMOVE
+Delete >NIL: Test:out SYS:Alpaca ENVARC:weather ENV:weather ALL FORCE QUIET
+Test:a/weather TO Test:out
+Test:u/treesum -t "required answer missing rc $RC, expected 20"
+Test:a/weather TO Test:out SET "town=<x>"
+Test:u/treesum -t "refused by the script rc $RC, expected 20"
+Test:a/weather TO Test:out SET "town=Bath;units=Kelvin"
+Test:u/treesum -t "not a choice rc $RC, expected 20"
+Test:a/weather TO Test:out SET "place=Bath"
+Test:u/treesum -t "unknown field rc $RC, expected 20"
+Test:u/treesum Test:out SYS:Alpaca
+Test:a/weather TO Test:out SET "town=St. Ives;start=yes;units=Fahrenheit"
+Test:u/treesum -t "install rc $RC, expected 0"
+Type Test:out/settings
+Search >NIL: Test:out/settings "TOWN=St. Ives" QUIET
+Test:u/treesum -t "answer written rc $RC, expected 0"
+Search >NIL: Test:out/extra/fahrenheit "freezing" QUIET
+Test:u/treesum -t "script wrote a file rc $RC, expected 0"
+Search >NIL: SYS:S/User-Startup "Test:out/Weather" QUIET
+Test:u/treesum -t "script added a startup line rc $RC, expected 0"
+Search >NIL: ENV:weather/units "Fahrenheit" QUIET
+Test:u/treesum -t "variable from an answer rc $RC, expected 0"
+Type SYS:Alpaca/records/org.alpaca.example.weather
+Test:a/weather SET "units=Celsius;start=no" LANGUAGE deutsch
+Test:u/treesum -t "change rc $RC, expected 0"
+Search >NIL: Test:out/settings "TOWN=St. Ives" QUIET
+Test:u/treesum -t "old answer remembered rc $RC, expected 0"
+Search >NIL: Test:out/settings "UNITS=Celsius" QUIET
+Test:u/treesum -t "new answer rc $RC, expected 0"
+Search >NIL: SYS:S/User-Startup "org.alpaca.example" QUIET
+Test:u/treesum -t "startup line kept for the assign rc $RC, expected 0"
+Search >NIL: SYS:S/User-Startup "Test:out/Weather" QUIET
+Test:u/treesum -t "startup line of the script gone rc $RC, expected 5"
+Test:u/treesum -v Test:out
+Echo >>Test:out/settings "mine"
+Test:a/weather SET "units=Fahrenheit" LANGUAGE deutsch
+Test:u/treesum -t "settings changed by the user rc $RC, expected 0"
+Search >NIL: Test:out/settings "mine" QUIET
+Test:u/treesum -t "kept rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.example.weather
+Test:u/treesum -t "uninstall rc $RC, expected 0"
+Search >NIL: SYS:S/User-Startup "org.alpaca" QUIET
+Test:u/treesum -t "startup as before rc $RC, expected 5"
+Test:u/treesum -v Test:out SYS:Alpaca ENVARC:weather
+Test:a/mistake TO Test:out LANGUAGE english
+Test:u/treesum -t "script with a mistake rc $RC, expected 20"
+Test:u/treesum SYS:Alpaca
+Copy Test:a/keep S:User-Startup CLONE QUIET
+Delete >NIL: Test:out SYS:Alpaca ALL FORCE QUIET

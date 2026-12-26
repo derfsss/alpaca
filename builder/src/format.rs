@@ -1,5 +1,6 @@
 //! Writes the package. The layout is in docs/FORMAT.md, and runtime/src/package.c reads it.
-use crate::files::{Entry, amiga_text};
+use crate::actions::Action;
+use crate::files::{Entry, amiga_text, shown};
 use crate::pages::Look;
 use crate::settings::Settings;
 use liblzma::stream::{Check, Filters, LzmaOptions, Stream};
@@ -70,7 +71,7 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     done.into_iter().map(|r| r.into_inner().unwrap()).collect()
 }
 
-pub fn write(runtime: &[u8], s: &Settings, look: &Look, mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
+pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
     // Similar files next to each other compress better: programs first, then by the end of the name.
     files.sort_by_cached_key(|f| {
         let dot = f.name.iter().rposition(|b| *b == b'.').map_or(f.name.len(), |i| i);
@@ -84,7 +85,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, mut files: Vec<Entry>) -
     ix.n(8, start);
     ix.sha(runtime);
     let p = &s.package;
-    for s in [&p.id, &p.name, &p.version, &p.drawer] { ix.str(&amiga_text(s)?) }
+    for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);
     for (data, (method, packed)) in all.chunks(BLOCK).zip(pack_all(&all)?) {
         ix.n(8, out.len() as u64);
@@ -99,7 +100,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, mut files: Vec<Entry>) -
     let only = s.components.len() == 1;
     ix.n(4, s.components.len() as u64);
     for c in &s.components {
-        for t in [&c.id, &c.name, &c.description] { ix.str(&amiga_text(t)?) }
+        for t in [&c.id, &c.name, &c.description] { ix.str(&shown(t)?) }
         ix.n(1, (c.required || only) as u64 | (c.selected as u64) << 1);
     }
     ix.n(4, look.resources.len() as u64);
@@ -115,12 +116,42 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, mut files: Vec<Entry>) -
     for p in &look.pages {
         ix.n(1, p.kind as u64);
         ix.str(&p.title);
-        ix.n(4, p.text as u64);
+        let form = p.kind == crate::settings::PageKind::Form;
+        ix.n(4, if form { 0 } else { p.text as u64 });
+        if !form { continue }
+        let g = &s.pages[p.text as usize];
+        ix.str(&shown(g.intro.as_deref().unwrap_or(""))?);
+        ix.n(1, g.fields.len() as u64);
+        for f in &g.fields {
+            ix.n(1, f.kind as u64);
+            ix.n(1, f.required as u64);
+            for t in [&f.id, &f.label, &f.default] { ix.str(&shown(t)?) }
+            ix.n(1, f.choices.len() as u64);
+            for c in &f.choices { ix.str(&shown(c)?) }
+        }
+    }
+    ix.n(4, look.script.map_or(0, |s| s as u64 + 1));
+    ix.n(1, look.languages.len() as u64);
+    for l in &look.languages {
+        ix.str(&shown(&l.names)?);
+        ix.n(4, l.texts.len() as u64);
+        for (k, v) in &l.texts { ix.str(k.as_bytes()); ix.str(v.as_bytes()) }
+        ix.n(4, l.pages.len() as u64);
+        for (a, b) in &l.pages { ix.n(4, *a as u64); ix.n(4, *b as u64) }
+    }
+    ix.n(4, actions.len() as u64);
+    for a in actions {
+        ix.n(1, a.kind as u64);
+        ix.n(2, a.component as u64);
+        ix.str(&a.a);
+        ix.str(&a.b);
     }
     ix.n(4, files.len() as u64);
     for f in &files {
         ix.str(&f.name);
         ix.str(&f.comment);
+        // The version decides whether a shared file replaces the one that is there.
+        ix.str(&if f.name.contains(&b':') { crate::actions::version(&f.data) } else { Vec::new() });
         ix.n(2, f.component as u64);
         ix.n(8, f.data.len() as u64);
         ix.n(4, f.protection as u64);

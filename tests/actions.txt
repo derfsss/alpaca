@@ -1,0 +1,62 @@
+FailAt 30
+Copy S:User-Startup Test:a/keep CLONE QUIET
+Delete >NIL: Test:out SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest T:alpaca-ran ALL FORCE QUIET
+Test:a/nolib TO Test:out QUIET
+Test:u/treesum -t "no library rc $RC, expected 20"
+Test:a/oldlib TO Test:out QUIET
+Test:u/treesum -t "old library rc $RC, expected 20"
+Test:a/nomem TO Test:out QUIET
+Test:u/treesum -t "no memory rc $RC, expected 20"
+Test:u/treesum Test:out SYS:Alpaca LIBS:alpacatest
+Test:a/one TO Test:out DRYRUN
+Test:a/one TO Test:out
+Test:u/treesum -t "install rc $RC, expected 0"
+Assign ALPACT: EXISTS
+Test:u/treesum -t "assign there rc $RC, expected 0"
+Assign >NIL: ALPEXTRA: EXISTS
+Test:u/treesum -t "assign of a part that isn't installed rc $RC, expected 5"
+Search >NIL: SYS:S/User-Startup "alpaca-actions Test:out" QUIET
+Test:u/treesum -t "startup line rc $RC, expected 0"
+Search >NIL: ENV:alpacatest/mode "first Test:out" QUIET
+Test:u/treesum -t "variable rc $RC, expected 0"
+Search >NIL: ENVARC:alpacatest/mode "first Test:out" QUIET
+Test:u/treesum -t "saved variable rc $RC, expected 0"
+Search >NIL: T:alpaca-ran one QUIET
+Test:u/treesum -t "command ran rc $RC, expected 0"
+Type S:User-Startup
+Type SYS:Alpaca/records/org.alpaca.actions
+Test:a/two COMPONENTS extra
+Test:u/treesum -t "update rc $RC, expected 0"
+Assign ALPEXTRA: EXISTS
+Test:u/treesum -t "assign of the new part rc $RC, expected 0"
+Search >NIL: SYS:S/User-Startup "alpaca-actions" QUIET
+Test:u/treesum -t "old startup line rc $RC, expected 5"
+Search >NIL: SYS:S/User-Startup "alpaca-newer Test:out" QUIET
+Test:u/treesum -t "new startup line rc $RC, expected 0"
+Search >NIL: ENV:alpacatest/mode "second" QUIET
+Test:u/treesum -t "new variable rc $RC, expected 0"
+Version LIBS:alpacatest/y.library FILE
+Search >NIL: SYS:Libs/alpacatest/y.library "library 1.10" QUIET
+Test:u/treesum -t "newer library rc $RC, expected 0"
+Test:a/three TO Test:out
+Test:u/treesum -t "without changes rc $RC, expected 0"
+Search >NIL: SYS:Libs/alpacatest/y.library "library 1.10" QUIET
+Test:u/treesum -t "older library left alone rc $RC, expected 0"
+Assign >NIL: ALPACT: EXISTS
+Test:u/treesum -t "assign gone rc $RC, expected 5"
+Search >NIL: SYS:S/User-Startup "alpaca-newer" QUIET
+Test:u/treesum -t "startup line gone rc $RC, expected 5"
+Test:u/treesum -v ENVARC:alpacatest ENV:alpacatest
+Test:a/one OLDER QUIET
+Echo >ENVARC:alpacatest/mode "mine"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.actions
+Test:u/treesum -t "uninstall rc $RC, expected 0"
+Search >NIL: ENVARC:alpacatest/mode "mine" QUIET
+Test:u/treesum -t "changed variable kept rc $RC, expected 0"
+Assign >NIL: ALPACT: EXISTS
+Test:u/treesum -t "assign gone again rc $RC, expected 5"
+Search >NIL: SYS:S/User-Startup "org.alpaca" QUIET
+Test:u/treesum -t "startup as before rc $RC, expected 5"
+Test:u/treesum -v Test:out SYS:Alpaca LIBS:alpacatest
+Copy Test:a/keep S:User-Startup CLONE QUIET
+Delete >NIL: Test:out SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest T:alpaca-ran ALL FORCE QUIET

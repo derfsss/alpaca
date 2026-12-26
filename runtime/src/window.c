@@ -1,8 +1,13 @@
 #include "window.h"
 #include "install.h"
+#include "form.h"
+#include "language.h"
+#include "script.h"
 #include "view.h"
 #include <classes/window.h>
 #include <gadgets/button.h>
+#include <gadgets/checkbox.h>
+#include <gadgets/chooser.h>
 #include <gadgets/fuelgauge.h>
 #include <gadgets/layout.h>
 #include <gadgets/listbrowser.h>
@@ -16,6 +21,8 @@
 #include <intuition/icclass.h>
 #include <proto/asl.h>
 #include <proto/button.h>
+#include <proto/checkbox.h>
+#include <proto/chooser.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/fuelgauge.h>
@@ -33,9 +40,9 @@
 #include <string.h>
 
 enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE };          /* gadgets, and what the user asked for */
-enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK };          /* the pages of the page gadget */
-typedef enum { S_TEXT, S_LICENCE, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
-typedef struct { StepKind kind; const char *title; uint32_t text; } Step;
+enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
+typedef enum { S_TEXT, S_LICENCE, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
+typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
 
 static Package *pkg;
 static struct Window *win;
@@ -126,8 +133,8 @@ static void scroll_to(int top)
 
 static int ask(const char *text, const char *buttons)
 {
-    struct EasyStruct es = {.es_StructSize = sizeof es, .es_Title = (STRPTR)"Alpaca", .es_TextFormat = (STRPTR)"%s", .es_GadgetFormat = (STRPTR)buttons};
-    return IIntuition->EasyRequest(win, &es, NULL, text);
+    struct EasyStruct es = {.es_StructSize = sizeof es, .es_Title = (STRPTR)"Alpaca", .es_TextFormat = (STRPTR)"%s", .es_GadgetFormat = (STRPTR)tr(buttons)};
+    return IIntuition->EasyRequest(win, &es, NULL, tr(text));
 }
 void window_message(const char *text) { ask(text, "OK"); }
 
@@ -139,7 +146,7 @@ static void open_link(void)
     if (!showing_text || !view_link(&view, win->MouseX - b.Left, win->MouseY - b.Top, url + 4, sizeof url - 4)) return;
     BPTR f = IDOS->Open(url, MODE_OLDFILE);                      /* AmigaOS starts the user's browser */
     if (f) IDOS->Close(f);
-    else { char t[1300]; snprintf(t, sizeof t, "This address could not be opened:\n%s", url + 4); window_message(t); }
+    else { char t[1300]; snprintf(t, sizeof t, tr("This address could not be opened:\n%s"), url + 4); window_message(t); }
 }
 
 static void show_space(void);
@@ -189,8 +196,8 @@ static void events(void)
 static int busy_poll(void)
 {
     events();
-    if (wanted == CANCEL && working_now && !aborted)
-        aborted = ask("Stop the installation?\nEverything will be put back as it was.", "Stop|Continue");
+    if (wanted == CANCEL && !aborted)                            /* before anything is changed there is no need to ask */
+        aborted = !working_now || ask("Stop the installation?\nEverything will be put back as it was.", "Stop|Continue");
     wanted = 0;
     return aborted;
 }
@@ -200,18 +207,18 @@ static void busy_progress(const char *what, uint64_t done, uint64_t total)
     static uint32_t shown = 1000;
     static const char *last;
     uint32_t p = total ? (uint32_t)(done * 100 / total) : 0;
-    if (what != last) SET_IN(working, GA_Text, what);
+    if (what != last) SET_IN(working, GA_Text, tr(what));
     if (p != shown) SET_IN(gauge, FUELGAUGE_Level, p);
     last = what; shown = p;
 }
-static void note(const char *t) { view_add(&notes, 'p', t); }
+static void note(const char *t) { view_add(&notes, 'p', tr(t)); }
 
 /* ---- the pages ---- */
 
 static void buttons(const char *next_text, int can_back, int can_next, int can_cancel)
 {
     SET(back, GA_Disabled, !can_back);
-    SET(next, GA_Text, next_text, GA_Disabled, !can_next);
+    SET(next, GA_Text, tr(next_text), GA_Disabled, !can_next);
     SET(cancel, GA_Disabled, !can_cancel);
 }
 static void show(int page)
@@ -229,7 +236,7 @@ static const char *size_text(uint64_t n)
     static char t[4][24];
     static int i;
     i = (i + 1) & 3;
-    if (n < 10240) snprintf(t[i], sizeof t[i], "%lu bytes", (unsigned long)n);
+    if (n < 10240) snprintf(t[i], sizeof t[i], tr("%lu bytes"), (unsigned long)n);
     else if (n < 10240 * 1024) snprintf(t[i], sizeof t[i], "%lu KB", (unsigned long)(n >> 10));
     else snprintf(t[i], sizeof t[i], "%lu MB", (unsigned long)(n >> 20));
     return t[i];
@@ -238,21 +245,25 @@ static uint64_t part_size(int only)                              /* -1: all that
 {
     uint64_t n = 0;
     for (uint32_t i = 0; i < pkg->nfiles; i++)
-        if (only < 0 ? selected[pkg->files[i].component] : pkg->files[i].component == (uint32_t)only) n += pkg->files[i].size;
+        if (only < 0 ? is_chosen(selected, pkg->files[i].component) : pkg->files[i].component == (uint32_t)only) n += pkg->files[i].size;
     return n;
 }
 
 static void make_parts(void)
 {
+    SET_IN(parts, LISTBROWSER_Labels, ~0);
+    IListBrowser->FreeListBrowserList(&part_nodes);
+    IExec->NewList(&part_nodes);
     for (uint32_t i = 0; i < pkg->ncomponents; i++) {
         const Component *c = &pkg->components[i];
         struct Node *n = IListBrowser->AllocListBrowserNode(3, LBNA_CheckBox, TRUE, LBNA_Checked, selected[i], LBNA_UserData, i,
             LBNA_Flags, c->required ? LBFLG_READONLY : 0,
             LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, c->name,
             LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_Text, size_text(part_size((int)i)),
-            LBNA_Column, 2, LBNCA_CopyText, TRUE, LBNCA_Text, *c->about ? c->about : c->required ? "Always installed" : "", TAG_DONE);
+            LBNA_Column, 2, LBNCA_CopyText, TRUE, LBNCA_Text, *c->about ? c->about : c->required ? tr("Always installed") : "", TAG_DONE);
         if (n) IExec->AddTail(&part_nodes, n);
     }
+    SET_IN(parts, LISTBROWSER_Labels, &part_nodes);
 }
 static void read_parts(void)
 {
@@ -277,7 +288,7 @@ static void choose_drawer(void)
     strlcpy(t, target(), sizeof t);
     *IDOS->PathPart(t) = 0;                                      /* start with the drawer around it */
     struct FileRequester *f = IAsl->AllocAslRequestTags(ASL_FileRequest, ASLFR_Window, win, ASLFR_SleepWindow, TRUE, ASLFR_DrawersOnly, TRUE,
-        ASLFR_TitleText, "Where should its drawer go?", ASLFR_InitialDrawer, t, TAG_DONE);
+        ASLFR_TitleText, tr("Where should its drawer go?"), ASLFR_InitialDrawer, t, TAG_DONE);
     if (f && IAsl->AslRequestTags(f, TAG_DONE)) {
         strlcpy(t, f->fr_Drawer, sizeof t);
         size_t n = strlen(t);
@@ -293,15 +304,13 @@ static void show_space(void)
     static char b[400];
     char v[256];
     uint64_t space = 0;
-    strlcpy(v, target(), sizeof v);
-    v[strcspn(v, ":") + 1] = 0;
     struct InfoData *id = IDOS->AllocDosObject(DOS_INFODATA, NULL);
-    if (id && IDOS->GetDiskInfoTags(GDI_StringNameInput, v, GDI_InfoData, id, TAG_DONE))
+    if (!volume_of(target(), v, sizeof v)) v[0] = 0;
+    else if (id && IDOS->GetDiskInfoTags(GDI_StringNameInput, v, GDI_InfoData, id, TAG_DONE))
         space = (uint64_t)(uint32)(id->id_NumBlocks - id->id_NumBlocksUsed) * (uint32)id->id_BytesPerBlock;
     if (id) IDOS->FreeDosObject(DOS_INFODATA, id);
-    if (space) snprintf(b, sizeof b, "It needs %s. %s has %s free%s", size_text(part_size(-1)), v, size_text(space),
-                        space < part_size(-1) ? ", which is not enough." : ".");
-    else snprintf(b, sizeof b, "It needs %s.", size_text(part_size(-1)));
+    if (space) snprintf(b, sizeof b, tr(space < part_size(-1) ? "It needs %s. %s has only %s free." : "It needs %s. %s has %s free."), size_text(part_size(-1)), v, size_text(space));
+    else snprintf(b, sizeof b, tr("It needs %s."), size_text(part_size(-1)));
     SET_IN(space_text, GA_Text, b);
 }
 
@@ -310,13 +319,18 @@ static const char *plan(int update)
 {
     static int older;
     const char *err;
+    if (!update && !strchr(target(), ':')) {
+        job_free(&job);
+        text_free(&notes);
+        return "Please write the complete name of the drawer, for example Work:MyDrawer.";
+    }
     for (;;) {
         job_free(&job);
         text_free(&notes);
         err = job_install(&job, pkg, update ? NULL : target(), selected, older);
         if (err != IS_OLDER) return err;
         char t[300];
-        snprintf(t, sizeof t, "Version %.40s is installed, and it is newer.\nThis installer has version %.40s.", job.old.version, pkg->version);
+        snprintf(t, sizeof t, tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), job.old.version, pkg->version);
         if (!ask(t, "Install the older version|Cancel")) return IS_OLDER;
         older = 1;
     }
@@ -326,23 +340,23 @@ static const char *ready_text(const char *err, int update)
     char t[PATHLEN + 100];
     text_free(&page_text);
     if (err) {
-        text_add(&page_text, "hThis can't be installed\n");
-        view_add(&page_text, 'p', err);
+        view_add(&page_text, 'h', tr("This can't be installed"));
+        view_add(&page_text, 'p', tr(err));
     } else {
-        snprintf(t, sizeof t, "Ready to %s %s %s", !update ? "install" : strcmp(job.old.version, pkg->version) ? "update to" : "change", pkg->name, pkg->version);
+        snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
         view_add(&page_text, 'h', t);
-        snprintf(t, sizeof t, "Drawer: %s", job.drawer);
+        snprintf(t, sizeof t, tr("Drawer: %s"), job.drawer);
         view_add(&page_text, 'p', t);
         if (pkg->ncomponents > 1)
             for (uint32_t i = 0; i < pkg->ncomponents; i++) if (selected[i]) view_add(&page_text, 'l', pkg->components[i].name);
-        snprintf(t, sizeof t, "Files: %lu new, %lu replaced, %lu removed. %s will be written.", (unsigned long)job.fresh,
+        snprintf(t, sizeof t, tr("Files: %lu new, %lu replaced, %lu removed. %s will be written."), (unsigned long)job.fresh,
                  (unsigned long)job.replaced, (unsigned long)job.removed, size_text(job.bytes));
         text_add(&page_text, "b\n");
         view_add(&page_text, 'p', t);
-        view_add(&page_text, 'p', "Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was.");
+        view_add(&page_text, 'p', tr("Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was."));
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
-    return page_text.bad ? "pThere is not enough free memory.\n" : page_text.s;
+    return page_text.bad ? "p-\n" : page_text.s;
 }
 static const char *end_text(const char *err)
 {
@@ -350,21 +364,21 @@ static const char *end_text(const char *err)
     uint8_t *own = NULL;
     text_free(&page_text);
     if (err) {
-        text_add(&page_text, "h%s\n", "Not installed");
-        view_add(&page_text, 'p', err);
+        view_add(&page_text, 'h', tr("Not installed"));
+        view_add(&page_text, 'p', tr(err));
     } else {
         for (uint32_t i = 0; i < pkg->npages && !own; i++) if (pkg->pages[i].kind == PAGE_FINISH) own = package_resource(pkg, pkg->pages[i].text);
-        if (own) text_add(&page_text, "%s", (char *)own);
+        if (own) { to_local((char *)own); text_add(&page_text, "%s", (char *)own); }
         else {
-            snprintf(t, sizeof t, "%s %s is installed", pkg->name, pkg->version);
+            snprintf(t, sizeof t, tr("%s %s is installed"), pkg->name, pkg->version);
             view_add(&page_text, 'h', t);
         }
-        snprintf(t, sizeof t, "It is in %s", job.drawer);
+        snprintf(t, sizeof t, tr("It is in %s"), job.drawer);
         view_add(&page_text, 'p', t);
         free(own);
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
-    return page_text.bad ? "pThere is not enough free memory.\n" : page_text.s;
+    return page_text.bad ? "p-\n" : page_text.s;
 }
 
 static void add_step(StepKind k, const char *title, uint32_t text)
@@ -376,15 +390,15 @@ static int make_steps(int update)
     if (!(steps = calloc(pkg->npages + 6, sizeof *steps))) return 0;
     for (uint32_t i = 0; i < pkg->npages; i++) {
         const Page *g = &pkg->pages[i];
-        if (g->kind != PAGE_FINISH) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : S_TEXT, g->title, g->text);
+        if (g->kind != PAGE_FINISH) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
     }
     int choice = 0;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;
-    if (choice) add_step(S_PARTS, "Components", 0);
-    if (!update) add_step(S_DRAWER, "Drawer", 0);
-    add_step(S_READY, "Ready", 0);
-    add_step(S_WORK, "Installing", 0);
-    const char *t = "Finished";
+    if (choice) add_step(S_PARTS, tr("Components"), 0);
+    if (!update) add_step(S_DRAWER, tr("Drawer"), 0);
+    add_step(S_READY, tr("Ready"), 0);
+    add_step(S_WORK, tr("Installing"), 0);
+    const char *t = tr("Finished");
     for (uint32_t i = 0; i < pkg->npages; i++) if (pkg->pages[i].kind == PAGE_FINISH) t = pkg->pages[i].title;
     add_step(S_END, t, 0);
     return 1;
@@ -399,16 +413,82 @@ static Object *label(void)
 }
 static Object *button(int id, const char *text)
 {
-    return IIntuition->NewObject(IButton->BUTTON_GetClass(), NULL, GA_ID, id, GA_RelVerify, TRUE, GA_Text, text, TAG_DONE);
+    return IIntuition->NewObject(IButton->BUTTON_GetClass(), NULL, GA_ID, id, GA_RelVerify, TRUE, GA_Text, tr(text), TAG_DONE);
 }
 static Object *space(struct Hook *h, int width, int height)
 {
     return IIntuition->NewObject(ISpace->SPACE_GetClass(), NULL, GA_ReadOnly, TRUE, SPACE_Transparent, TRUE, SPACE_MinWidth, width,
                                  SPACE_MinHeight, height, SPACE_RenderHook, h, SPACE_BevelStyle, BVS_FIELD, TAG_DONE);
 }
+/* A form: each question has its label above it, or beside a checkbox. */
+static Object *form_page(Page *g)
+{
+    struct TagItem tags[8 * 5 + 8];
+    int n = 0;
+#define CHILD(o, weight) (tags[n++] = (struct TagItem){LAYOUT_AddChild, (uint32)(o)}, tags[n++] = (struct TagItem){CHILD_WeightedHeight, weight})
+    tags[n++] = (struct TagItem){LAYOUT_Orientation, LAYOUT_ORIENT_VERT};
+    tags[n++] = (struct TagItem){LAYOUT_SpaceOuter, TRUE};
+    if (*g->intro) { Object *t = label(); if (t) IIntuition->SetAttrs(t, GA_Text, g->intro, TAG_DONE); CHILD(t, 0); }
+    for (uint32_t i = 0; i < g->nfields && i < 8; i++) {
+        Field *f = &g->fields[i];
+        if (f->kind == FIELD_CHECK)
+            f->gadget = IIntuition->NewObject(ICheckBox->CHECKBOX_GetClass(), NULL, GA_Text, f->label, GA_RelVerify, TRUE, GA_TabCycle, TRUE, TAG_DONE);
+        else {
+            Object *t = label();
+            if (t) IIntuition->SetAttrs(t, GA_Text, f->label, TAG_DONE);
+            CHILD(t, 0);
+            if (f->kind == FIELD_TEXT)
+                f->gadget = IIntuition->NewObject(IString->STRING_GetClass(), NULL, GA_RelVerify, TRUE, GA_TabCycle, TRUE, STRINGA_MaxChars, 1000, TAG_DONE);
+            else {
+                const char **shown = calloc(f->nchoices + 1, sizeof *shown);     /* kept for as long as the program runs */
+                for (uint32_t k = 0; shown && k < f->nchoices; k++) shown[k] = tr(f->choices[k]);
+                f->gadget = !shown ? NULL : IIntuition->NewObject(IChooser->CHOOSER_GetClass(), NULL, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+                    CHOOSER_PopUp, TRUE, CHOOSER_LabelArray, shown, TAG_DONE);
+            }
+        }
+        if (!f->gadget) return NULL;
+        CHILD(f->gadget, 0);
+    }
+    tags[n++] = (struct TagItem){LAYOUT_AddChild, (uint32)label()};
+    tags[n] = (struct TagItem){TAG_DONE, 0};
+#undef CHILD
+    return IIntuition->NewObjectA(ILayout->LAYOUT_GetClass(), NULL, tags);
+}
+static int form_number(uint32_t page)                            /* the forms come after the other pages of the page gadget */
+{
+    int n = 0;
+    for (uint32_t i = 0; i < page; i++) n += pkg->pages[i].kind == PAGE_FORM;
+    return n;
+}
+static void fill_form(const Page *g)
+{
+    for (uint32_t i = 0; i < g->nfields; i++) {
+        const Field *f = &g->fields[i];
+        const char *v = form_value(f->id);
+        if (f->kind == FIELD_TEXT) SET_IN(f->gadget, STRINGA_TextVal, v);
+        else if (f->kind == FIELD_CHECK) SET_IN(f->gadget, GA_Selected, !strcmp(v, "yes"));
+        else for (uint32_t k = 0; k < f->nchoices; k++) if (!strcmp(v, f->choices[k])) SET_IN(f->gadget, CHOOSER_Selected, k);
+    }
+}
+static int read_form(Page *g, int check)
+{
+    const char *err = NULL;
+    for (uint32_t i = 0; i < g->nfields && !err; i++) {
+        Field *f = &g->fields[i];
+        uint32 v = 0;
+        IIntuition->GetAttr(f->kind == FIELD_TEXT ? STRINGA_TextVal : f->kind == FIELD_CHECK ? GA_Selected : CHOOSER_Selected, f->gadget, &v);
+        err = form_set(f, f->kind == FIELD_TEXT ? v ? (const char *)v : "" : f->kind == FIELD_CHECK ? v ? "yes" : "no" : f->choices[v < f->nchoices ? v : 0]);
+    }
+    if (!check) return 1;
+    if (!err) err = form_missing_in(g);
+    if (!err) err = script_call("check", NULL);
+    if (err) window_message(err);
+    return !err;
+}
+
 static int open_window(void)
 {
-    static struct ColumnInfo columns[] = {{45, "Component", CIF_WEIGHTED}, {15, "Size", CIF_WEIGHTED}, {40, "Description", CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
+    struct ColumnInfo columns[] = {{45, tr("Component"), CIF_WEIGHTED}, {15, tr("Size"), CIF_WEIGHTED}, {40, tr("Description"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
     static char title[200];
     struct Screen *s = IIntuition->LockPubScreen(NULL);
     if (!s) return 0;
@@ -426,7 +506,7 @@ static int open_window(void)
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
     Object *where = label();
-    if (where) IIntuition->SetAttrs(where, GA_Text, "Install it in this drawer:", TAG_DONE);
+    if (where) IIntuition->SetAttrs(where, GA_Text, tr("Install it in this drawer:"), TAG_DONE);
     Object *drawer_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, where, CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
@@ -440,8 +520,21 @@ static int open_window(void)
         LAYOUT_AddChild, gauge = IIntuition->NewObject(IFuelGauge->FUELGAUGE_GetClass(), NULL, FUELGAUGE_Min, 0, FUELGAUGE_Max, 100, FUELGAUGE_Percent, TRUE,
             FUELGAUGE_Justification, FGJ_CENTER, TAG_DONE), CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, label(), TAG_DONE);
-    pages = IIntuition->NewObject(ILayout->PAGE_GetClass(), NULL, PAGE_Add, text_page, PAGE_Add, parts, PAGE_Add, drawer_page, PAGE_Add, work_page,
-        PAGE_Current, SHOW_WORK, TAG_DONE);
+    struct TagItem *tags = calloc(pkg->npages + 6, sizeof *tags);
+    if (!tags) return 0;
+    int n = 0;
+    Object *const first[] = {text_page, parts, drawer_page, work_page};
+    for (int i = 0; i < 4; i++) tags[n++] = (struct TagItem){PAGE_Add, (uint32)first[i]};
+    for (uint32_t i = 0; i < pkg->npages; i++) {
+        if (pkg->pages[i].kind != PAGE_FORM) continue;
+        Object *o = form_page(&pkg->pages[i]);
+        if (!o) { free(tags); return 0; }
+        tags[n++] = (struct TagItem){PAGE_Add, (uint32)o};
+    }
+    tags[n++] = (struct TagItem){PAGE_Current, SHOW_WORK};
+    tags[n] = (struct TagItem){TAG_DONE, 0};
+    pages = IIntuition->NewObjectA(ILayout->PAGE_GetClass(), NULL, tags);
+    free(tags);
     Object *middle = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
         LAYOUT_AddChild, steps_space = space(&steps_hook, 130, 100), CHILD_WeightedWidth, 0, LAYOUT_AddChild, pages, TAG_DONE);
     Object *bottom = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
@@ -489,12 +582,14 @@ static int walk(int update)
         text = NULL;
         switch (s->kind) {
         case S_LICENCE: next_text = "I _agree"; __attribute__((fallthrough));
-        case S_TEXT: text = package_resource(pkg, s->text); show_text(text ? (char *)text : "pThis page could not be read.\n"); break;
-        case S_PARTS: show(SHOW_PARTS); break;
+        case S_TEXT: text = package_resource(pkg, s->text); if (text) to_local((char *)text); show_text(text ? (char *)text : "p?\n"); break;
+        case S_FORM: fill_form(&pkg->pages[s->text]); show(SHOW_FORM + form_number(s->text)); break;
+        case S_PARTS: make_parts(); show(SHOW_PARTS); break;
         case S_DRAWER: show(SHOW_DRAWER); show_space(); break;
         case S_READY:
+            aborted = 0;
             err = plan(update);
-            if (err == IS_OLDER) { free(text); return RETURN_WARN; }
+            if (err == IS_OLDER || aborted) { free(text); return RETURN_WARN; }
             show_text(ready_text(err, update));
             next_text = "_Install";
             can_next = !err;
@@ -513,13 +608,27 @@ static int walk(int update)
         }
         buttons(next_text, now > 0, can_next, 1);
         switch (answer()) {
-        case NEXT: if (can_next) { if (s->kind == S_PARTS) read_parts(); now++; } break;
-        case BACK: if (s->kind == S_PARTS) read_parts(); if (now) now--; break;
+        case NEXT:
+            if (!can_next) break;
+            if (s->kind == S_PARTS) read_parts();
+            if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
+            now++;
+            break;
+        case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
         case CANCEL: free(text); return RETURN_WARN;
         }
     }
     free(text);
     return RETURN_WARN;
+}
+
+static const char *recover(void)
+{
+    const char *err = journal_recover(0);
+    static char t[PATHLEN + 500];
+    if (!err) return NULL;
+    snprintf(t, sizeof t, tr("%s\n\nYou can try again later, or give up undoing the old installation."), tr(err));
+    return ask(t, "Try again later|Give up undoing it") ? "Nothing was changed." : journal_recover(1);
 }
 
 int window_install(Package *p)
@@ -536,21 +645,21 @@ int window_install(Package *p)
         say = note; progress = busy_progress; poll_user = busy_poll;
         buttons("_Next", 0, 0, 1);
         working_now = 0;
+        aborted = 0;
         const char *err = package_check(p);
         if (!err && !(locked = lock_home())) err = fail("Another installation is running, or this drawer can't be used", HOME);
-        if (!err) err = journal_recover(0);
+        if (!err) err = recover();
         int had = err ? 0 : record_read(p->id, &old);
         if (!err && had < 0) err = "The record of the installed version is damaged.";
         if (!err && notes.s) window_message("An earlier installation was interrupted, so it was undone first.");
         text_free(&notes);
         if (!err) {
             default_selection(p, had ? &old : NULL, selected);
-            SET_IN(parts, LISTBROWSER_Labels, ~0);
-            make_parts();
-            SET_IN(parts, LISTBROWSER_Labels, &part_nodes);
-            if (!make_steps(had)) err = NO_MEMORY;
+            form_start(p, had ? &old : NULL);
+            err = script_open(p, selected, had ? &old : NULL);
+            if (!err && !make_steps(had)) err = NO_MEMORY;
         }
-        if (err) window_message(err); else rc = walk(had);
+        if (aborted) rc = RETURN_WARN; else if (err) window_message(err); else rc = walk(had);
     }
     say = tell_nobody; progress = progress_nobody; poll_user = poll_nobody;
     if (locked) unlock_home();
@@ -558,8 +667,94 @@ int window_install(Package *p)
     win = NULL;
     IListBrowser->FreeListBrowserList(&part_nodes);
     view_fonts_close();
+    script_close(); form_end();
     job_free(&job); record_free(&old); text_free(&page_text); text_free(&notes);
     for (int i = 0; i < VIEW_PICTURES; i++) free((void *)pictures[i].argb);
     free((void *)banner.argb); free(steps); free(selected);
     return rc;
+}
+
+/* ---- uninstalling ---- */
+
+static struct List programs;
+static void add_program(const char *id, const Record *r)
+{
+    struct Node *n = IListBrowser->AllocListBrowserNode(3, LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, r ? r->name : id,
+        LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_Text, r ? r->version : "?", LBNA_Column, 2, LBNCA_CopyText, TRUE, LBNCA_Text, r ? r->drawer : tr("(damaged)"), TAG_DONE);
+    char *copy = strdup(id);
+    if (n && copy) { n->ln_Name = copy; IExec->AddTail(&programs, n); }
+    else { free(copy); if (n) IListBrowser->FreeListBrowserNode(n); }
+}
+static void free_programs(void)
+{
+    struct Node *n;
+    while ((n = IExec->RemHead(&programs))) { free(n->ln_Name); IListBrowser->FreeListBrowserNode(n); }
+}
+static void list_programs(Object *list)
+{
+    SET(list, LISTBROWSER_Labels, ~0);
+    free_programs();
+    record_each(add_program);
+    SET(list, LISTBROWSER_Labels, &programs, LISTBROWSER_Selected, -1);
+}
+
+int window_uninstall(const char *id)
+{
+    struct ColumnInfo columns[] = {{40, tr("Program"), CIF_WEIGHTED}, {15, tr("Version"), CIF_WEIGHTED}, {45, tr("Drawer"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
+    const char *err = NULL;
+    int one = 0;
+    IExec->NewList(&programs);
+    Object *list = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
+        LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &programs, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
+    Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE, LAYOUT_AddChild, list,
+        LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
+            LAYOUT_AddChild, button(NEXT, "_Uninstall..."), LAYOUT_AddChild, button(CANCEL, "_Close"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
+    window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
+        WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 560, WA_Height, 320,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_RAWKEY, WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_Layout, all, TAG_DONE);
+    if (!window || !(win = (struct Window *)IIntuition->IDoMethod(window, WM_OPEN, NULL))) { window_message("The window could not be opened."); return RETURN_FAIL; }
+    say = note;
+    if (!lock_home()) err = fail("Another installation is running, or this drawer can't be used", HOME);
+    if (!err) err = recover();
+    if (err) window_message(err);
+    else for (;;) {
+        list_programs(list);
+        struct Node *n = NULL;
+        if (id) {                                                /* from its icon: only this one */
+            for (n = IExec->GetHead(&programs); n && strcmp(n->ln_Name, id); n = IExec->GetSucc(n)) ;
+            id = NULL;
+            if (!n) { window_message("This program is not installed any more."); continue; }
+            one = 1;
+        } else if (one || answer() == CANCEL) break;
+        else IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&n);
+        if (!n) continue;
+        static char t[PATHLEN + 4000];
+        text_free(&notes);
+        IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
+        err = job_uninstall(&job, n->ln_Name);
+        if (!err) {
+            snprintf(t, sizeof t, tr("Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
+            if (!ask(t, "Uninstall|Cancel")) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); continue; }
+            text_free(&notes);
+            err = job_run(&job);
+        }
+        IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
+        size_t k = snprintf(t, sizeof t, "%s", tr(err ? err : "It is uninstalled."));
+        for (const char *c = notes.s ? notes.s : ""; *c && k + 2 < sizeof t;) {   /* without the letters for the kind of line */
+            size_t len = strcspn(c + 1, "\n");
+            k += snprintf(t + k, sizeof t - k, "\n%.*s", (int)len, c + 1);
+            if (k >= sizeof t) break;
+            c += len + 1;
+            if (*c) c++;
+        }
+        job_free(&job);
+        window_message(t);
+    }
+    say = tell_nobody;
+    unlock_home();
+    IIntuition->DisposeObject(window);
+    window = NULL; win = NULL;
+    free_programs();
+    text_free(&notes);
+    return err ? RETURN_FAIL : RETURN_OK;
 }

@@ -12,13 +12,16 @@
 const char NO_MEMORY[] = "There is not enough free memory.";
 const char STOPPED[] = "Stopped.";
 
+static const char *same(const char *s) { return s; }
+const char *(*translate)(const char *) = same;
+
 const char *fail(const char *what, const char *path)
 {
     static char message[PATHLEN + 300];
     char why[128] = "";
     LONG e = IDOS->IoErr();
     if (e) IDOS->Fault(e, NULL, why, sizeof why);
-    snprintf(message, sizeof message, "%s: %s%s%s%s", what, path, *why ? " (" : "", why, *why ? ")" : "");
+    snprintf(message, sizeof message, "%s: %s%s%s%s", translate(what), path, *why ? " (" : "", why, *why ? ")" : "");
     IDOS->SetIoErr(0);
     return message;
 }
@@ -68,10 +71,19 @@ int make_drawer(const char *path)
     return l != 0;
 }
 
+int volume_of(const char *path, char *out, size_t size)
+{
+    size_t n = strcspn(path, ":");
+    if (!path[n] || n + 2 > size) return 0;
+    memcpy(out, path, n + 1);
+    out[n + 1] = 0;
+    return 1;
+}
+
 int full_path(const char *path, char *out, int size)
 {
     char part[PATHLEN];
-    if (strlcpy(part, path, sizeof part) >= sizeof part) return 0;
+    if (!*path || strlcpy(part, path, sizeof part) >= sizeof part) return 0;
     size_t n = strlen(part);
     while (n > 1 && part[n - 1] == '/' && part[n - 2] != '/' && part[n - 2] != ':') part[--n] = 0;
     BPTR l = IDOS->Lock(part, SHARED_LOCK);
@@ -102,7 +114,7 @@ void tell(const char *format, ...)
     static char line[PATHLEN + 300];
     va_list a;
     va_start(a, format);
-    vsnprintf(line, sizeof line, format, a);
+    vsnprintf(line, sizeof line, translate(format), a);
     va_end(a);
     say(line);
 }

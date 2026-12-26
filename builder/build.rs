@@ -6,5 +6,12 @@ fn main() {
     if !from.exists() {
         panic!("{} is missing. Build it first: see README.md, Building.", from.display());
     }
+    // The runtime's own Lua, to check scripts with.
+    let lua = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../third_party/lua");
+    let files = std::fs::read_dir(&lua).unwrap().map(|f| f.unwrap().path());
+    let mut files: Vec<_> = files.filter(|f| f.extension().is_some_and(|e| e == "c") && !f.ends_with("lua.c")).collect();
+    files.sort();
+    println!("cargo:rerun-if-changed={}", lua.display());
+    cc::Build::new().files(files).include(&lua).warnings(false).compile("alpacalua");
     println!("cargo:rustc-env=ALPACA_RUNTIME={}", from.canonicalize().unwrap().display());
 }

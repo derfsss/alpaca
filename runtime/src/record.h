@@ -9,7 +9,10 @@ typedef struct {
     Had *files;                  /* names inside the drawer */
     const char **drawers;        /* full paths of the drawers Alpaca made, outer ones first */
     const char **parts;          /* "1 id" for each component that was chosen, "0 id" for the others */
-    uint32_t nfiles, ndrawers, nparts;
+    const char **values;         /* "field answer" */
+    const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
+    const char *startup;         /* the name of its block in S:User-Startup, or NULL */
+    uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues;
 } Record;
 void record_path(const char *id, char *out, int size);
 int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged */
@@ -18,6 +21,7 @@ const Had *record_find(const Record *r, const char *name);
 void record_free(Record *r);
 void record_start(Text *t, const char *name, const char *version, const char *drawer);
 void record_list(void);
+int record_each(void (*use)(const char *id, const Record *r));    /* r is NULL if it is damaged. Returns how many */
 int record_count(void);
 int version_compare(const char *a, const char *b);             /* major.minor, as numbers */
 #endif

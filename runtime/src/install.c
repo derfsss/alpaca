@@ -1,4 +1,7 @@
 #include "install.h"
+#include "form.h"
+#include "language.h"
+#include "script.h"
 #include "sha256.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -11,9 +14,29 @@ static const char TESTED[] = "A test made this step fail.";
 static const char LONG_NAME[] = "A file name is too long.";
 const char IS_OLDER[] = "A newer version is installed. Add OLDER to replace it.";
 
+/* The drawer's own icon lies beside it. A whole disk has none. */
+static const char OWN_ICON[] = "{drawer}.info";
+static int is_icon(const char *name)                             /* Workbench writes in icons too, when the user moves them */
+{
+    size_t n = strlen(name);
+    return n > 5 && same_name(name + n - 5, ".info");
+}
+
 static int join(char *out, const char *drawer, const char *name)
 {
+    if (!strcmp(name, OWN_ICON)) return strlcpy(out, drawer, PATHLEN) < PATHLEN && strlcat(out, ".info", PATHLEN) < PATHLEN;
     return strlcpy(out, drawer, PATHLEN) < PATHLEN && IDOS->AddPart(out, name, PATHLEN);
+}
+
+/* Where a file goes: in the drawer, or its real place if it has a colon, since LIBS: can stand for several drawers. */
+static int place(char *out, const char *drawer, const char *name)
+{
+    char full[PATHLEN];
+    if (!join(out, drawer, name)) return 0;
+    if (!strchr(name, ':')) return 1;
+    if (!full_path(out, full, sizeof full)) return 0;
+    IDOS->SetIoErr(0);
+    return strlcpy(out, full, PATHLEN) < PATHLEN;
 }
 
 /* Plans every drawer on the way to this file that doesn't exist yet. */
@@ -92,22 +115,22 @@ static uint8_t *load(BPTR fh, uint32_t n)
     return NULL;
 }
 
-/* The shared copy that uninstalls. Planned if there is none, or an older one. */
+/* The shared copy that uninstalls. Planned if there is none, an older one, or a different one of the same version. */
 static const char *plan_shared(Package *p, Journal *j, uint8_t **runtime)
 {
     char ours[16], theirs[16] = "";
     if (!(*runtime = load(p->fh, (uint32_t)p->start))) return NO_MEMORY;
     runtime_version(*runtime, p->start, ours);
-    int there = look(SHARED, NULL);
+    int there = look(SHARED, NULL), same = 0;
     if (there) {
         BPTR fh = IDOS->Open(SHARED, MODE_OLDFILE);
         int64 n = fh ? IDOS->GetFileSize(fh) : 0;
         uint8_t *b = n > 0 && n < (16 << 20) ? load(fh, (uint32_t)n) : NULL;
-        if (b) runtime_version(b, (size_t)n, theirs);
+        if (b) { runtime_version(b, (size_t)n, theirs); same = n == (int64)p->start && !memcmp(b, *runtime, (size_t)n); }
         free(b);
         if (fh) IDOS->Close(fh);
     }
-    if (there && version_compare(theirs, ours) >= 0) { free(*runtime); *runtime = NULL; return NULL; }
+    if (there && (same || version_compare(theirs, ours) > 0)) { free(*runtime); *runtime = NULL; return NULL; }
     journal_add(j, there ? MOVE_AWAY : MAKE_FILE, SHARED);
     return NULL;
 }
@@ -127,16 +150,192 @@ static const char *check_space(const char *drawer, uint64_t need)
 {
     char v[256];
     struct InfoData *id = IDOS->AllocDosObject(DOS_INFODATA, NULL);
-    strlcpy(v, drawer, sizeof v);
-    v[strcspn(v, ":") + 1] = 0;
     const char *err = NULL;
-    if (id && IDOS->GetDiskInfoTags(GDI_StringNameInput, v, GDI_InfoData, id, TAG_DONE)) {
+    if (id && volume_of(drawer, v, sizeof v) && IDOS->GetDiskInfoTags(GDI_StringNameInput, v, GDI_InfoData, id, TAG_DONE)) {
         uint64_t free_ = (uint64_t)(uint32)(id->id_NumBlocks - id->id_NumBlocksUsed) * (uint32)id->id_BytesPerBlock;
         IDOS->SetIoErr(0);
         if (free_ && free_ < need) err = fail("There is not enough free space on", v); /* RAM: always says 0 */
     }
     if (id) IDOS->FreeDosObject(DOS_INFODATA, id);
     return err;
+}
+
+/* Plans a new text for this file. It is written beside it first, so the old one is missing only for a moment. */
+static void plan_text(Job *o, const char *path, Text *text)
+{
+    Edit *l = realloc(o->edits, (o->nedits + 1) * sizeof *l);
+    char ready[PATHLEN], name[24];
+    if (!l || text->bad) { if (l) o->edits = l; text_free(text); o->j.bad = 1; return; }
+    o->edits = l;
+    plan_drawers(&o->j, path);
+    int n = 0;
+    do {
+        strlcpy(ready, path, sizeof ready);
+        *IDOS->PathPart(ready) = 0;
+        snprintf(name, sizeof name, "alpaca-new-%d", ++n + (int)o->nedits);
+        IDOS->AddPart(ready, name, sizeof ready);
+    } while (look(ready, NULL) && n < 10000);
+    Edit *e = &l[o->nedits++];
+    *e = (Edit){strdup(path), strdup(ready), *text, -1};
+    memset(text, 0, sizeof *text);
+    if (!e->path || !e->ready) { o->j.bad = 1; return; }
+    if (look(path, NULL)) { journal_add(&o->j, MAKE_FILE, ready); e->swap = (int)o->j.n; journal_add(&o->j, EDIT_FILE, path); }
+    else journal_add(&o->j, MAKE_FILE, path);
+}
+
+static const char *write_text(Job *o, const Edit *e)
+{
+    const char *to = e->swap < 0 ? e->path : e->ready;
+    BPTR fh = IDOS->Open(to, MODE_NEWFILE);
+    if (!fh) return fail("Could not make the file", to);
+    int ok = IDOS->Write(fh, e->text.s, (int32)e->text.len) == (int32)e->text.len;
+    ok = IDOS->Close(fh) && ok;
+    if (!ok) return fail("Could not write", to);
+    if (step("text written")) return TESTED;
+    return e->swap < 0 ? NULL : journal_swap(&o->j.list[e->swap], e->ready);
+}
+
+/* The block in S:User-Startup. lines NULL takes it out. */
+static const char *plan_startup(Job *o, const char *name, const char *lines)
+{
+    static char path[PATHLEN];
+    int problem;
+    if (!full_path("S:User-Startup", path, sizeof path)) return fail("This file can't be used", "S:User-Startup");
+    char *old = read_text(path, &problem);
+    if (problem) { IDOS->SetIoErr(0); return fail("This file can't be read as a text", path); }
+    Text t = {0};
+    block_edit(&t, old ? old : "", name, lines);
+    if (!t.bad && (old || lines) && strcmp(t.s, old ? old : "")) plan_text(o, path, &t);
+    if (t.bad) o->j.bad = 1;
+    text_free(&t);
+    free(old);
+    return NULL;
+}
+
+static int wanted(const Job *o, const Action *a) { return is_chosen(o->selected, a->component); }
+
+/* The name in the record of a file that Alpaca writes itself, or NULL. */
+static const char *written_name(const Action *a)
+{
+    static char name[80];
+    if (a->kind == DO_FILE) return a->a;
+    if (a->kind != DO_VARIABLE) return NULL;
+    snprintf(name, sizeof name, "ENVARC:%s", a->a);
+    return name;
+}
+
+static void kept(const char *path) { tell("You changed this file, so it is kept: %s", path); }
+
+/* Assigns, startup lines, variables and small files. */
+static const char *plan_actions(Job *o, int had)
+{
+    static char path[PATHLEN];
+    Text lines = {0};
+    const char *err = NULL;
+    for (uint32_t i = 0; !err && i < o->p->nactions; i++) {
+        const Action *a = &o->p->actions[i];
+        if (!wanted(o, a)) continue;
+        if (a->kind == DO_ASSIGN) {
+            text_add(&lines, "Assign >NIL: %s: \"", a->a);
+            fill_in(&lines, a, &o->fill);
+            text_add(&lines, "\"\n");
+            text_add(&o->record, "assign %s\n", a->a);
+        } else if (a->kind == DO_STARTUP) {
+            fill_in(&lines, a, &o->fill);
+            text_add(&lines, "\n");
+        } else if (written_name(a)) {
+            Text v = {0};
+            uint8_t sha[32], new_sha[32];
+            const char *name = written_name(a);
+            char h[65];
+            Sha256 s;
+            text_add(&v, "%s", "");
+            fill_in(&v, a, &o->fill);
+            if (v.bad) { err = NO_MEMORY; break; }
+            sha256_init(&s); sha256_add(&s, v.s, v.len); sha256_end(&s, new_sha);
+            hex(new_sha, h);
+            const Had *was = had ? record_find(&o->old, name) : NULL;
+            if (!place(path, o->drawer, name)) err = LONG_NAME;
+            else if (!look(path, NULL)) plan_text(o, path, &v);
+            else if (!hash_file(path, sha)) err = fail("Could not read", path);
+            else if (!memcmp(sha, new_sha, 32)) { if (!was) { text_free(&v); continue; } }
+            else if (was && !memcmp(sha, was->sha, 32)) plan_text(o, path, &v);
+            else { kept(path); if (was) hex(was->sha, h); else { text_free(&v); continue; } }
+            text_free(&v);
+            text_add(&o->record, "file %s %s\n", h, name);
+        }
+    }
+    if (!err && had && o->old.startup && !lines.len) err = plan_startup(o, o->old.startup, NULL);
+    if (!err && lines.len) {
+        text_add(&o->record, "startup %s\n", o->p->id);           /* names aren't unique, ids are */
+        err = plan_startup(o, o->p->id, lines.s);
+    }
+    if (lines.bad) err = NO_MEMORY;
+    text_free(&lines);
+    return err;
+}
+
+/* A shared file is replaced only by a newer version. Returns 1 if ours has to be written. */
+static int plan_shared_file(Job *o, const File *f, const char *path, const uint8_t sha[32])
+{
+    char theirs[16];
+    for (uint32_t i = 0; i < o->old.nshared; i++) {              /* the one we installed, unchanged */
+        uint8_t was[32];
+        if (same_name(o->old.shared[i] + 65, f->name) && unhex(o->old.shared[i], was) && !memcmp(was, sha, 32) && !*f->version) return 1;
+    }
+    if (!file_version(path, theirs) || !*f->version) { tell("Another file is there already, so it stays: %s", path); return 0; }
+    if (version_compare(theirs, f->version) >= 0) { tell("%s stays, because version %s is not older than %s.", path, theirs, f->version); return 0; }
+    tell("%s %s is replaced by version %s. Restart the Amiga after the installation if it is in use.", path, theirs, f->version);
+    return 1;
+}
+
+static int inside(const char *path, const char *drawer)
+{
+    size_t n = strlen(drawer);
+    return n && !strncmp(path, drawer, n) && (!path[n] || path[n] == '/' || drawer[n - 1] == ':');
+}
+
+/* A variable in ENV:, which has to have the drawer of a name like "app/mode". value NULL deletes it. */
+static void set_variable(const char *name, const char *value)
+{
+    char d[80];
+    if (!value) { IDOS->DeleteVar(name, GVF_GLOBAL_ONLY); return; }
+    snprintf(d, sizeof d, "ENV:%s", name);
+    *IDOS->PathPart(d) = 0;
+    if (strchr(name, '/') && !look(d, NULL)) { BPTR l = IDOS->CreateDirTree(d); if (l) IDOS->UnLock(l); }
+    IDOS->SetVar(name, value, (LONG)strlen(value), GVF_GLOBAL_ONLY);
+}
+
+/* What isn't on a disk, once everything is certain. */
+static void set_now(Job *o)
+{
+    for (uint32_t i = 0; i < o->old.nfiles; i++)                 /* variables that went away */
+        if (!strncmp(o->old.files[i].name, "ENVARC:", 7) && !look(o->old.files[i].name, NULL)) set_variable(o->old.files[i].name + 7, NULL);
+    for (uint32_t i = 0; o->p && i < o->p->nactions; i++) {
+        const Action *a = &o->p->actions[i];
+        if (!wanted(o, a) || a->kind > DO_RUN) continue;
+        Text t = {0};
+        text_add(&t, "%s", "");
+        fill_in(&t, a, &o->fill);
+        if (!t.bad && a->kind == DO_ASSIGN) assign_now(a->a, t.s);
+        if (!t.bad && a->kind == DO_VARIABLE) {              /* what is saved, which may be the user's own value */
+            char name[80];
+            int problem;
+            snprintf(name, sizeof name, "ENVARC:%s", a->a);
+            char *v = read_text(name, &problem);
+            if (v) set_variable(a->a, v);
+            free(v);
+        }
+        if (!t.bad && a->kind == DO_RUN) {
+            progress(t.s, 1, 1);
+            BPTR in = IDOS->Open("NIL:", MODE_OLDFILE), out = IDOS->Open("NIL:", MODE_NEWFILE);
+            int rc = IDOS->SystemTags(t.s, SYS_Input, in, SYS_Output, out, TAG_DONE);
+            if (in) IDOS->Close(in);
+            if (out) IDOS->Close(out);
+            if (rc) tell("This command did not work (%d): %s", rc, t.s);
+        }
+        text_free(&t);
+    }
 }
 
 /* Does the work once the plan is on the disk. */
@@ -154,14 +353,16 @@ static const char *carry_out(Job *o)
         err = stream_open(&s, p);
         for (uint32_t i = 0; !err && i < p->nfiles; at += p->files[i++].size) {
             if (!o->todo[i]) continue;
-            join(path, o->drawer, p->files[i].name);
+            if (!place(path, o->drawer, p->files[i].name)) { err = LONG_NAME; break; }
             progress(p->files[i].name, written, to_write);
             err = write_file(&s, &p->files[i], at, path);
         }
         stream_close(&s);
         if (!err && o->runtime) err = write_shared(o->runtime, (uint32_t)p->start);
+        for (uint32_t i = 0; !err && i < o->nedits; i++) err = write_text(o, &o->edits[i]);
         if (!err) err = sealed_write(o->record_file, &o->record);
     }
+    for (uint32_t i = 0; !err && !p && i < o->nedits; i++) err = write_text(o, &o->edits[i]);
     if (!err && step("record written")) err = TESTED;
     if (!err && stopped()) err = STOPPED;
     return err;
@@ -169,11 +370,19 @@ static const char *carry_out(Job *o)
 
 const char *job_run(Job *o)
 {
-    static char why[PATHLEN + 400];
+    static char why[PATHLEN + 400], points[16][256];
     const char *err = journal_begin(&o->j);
     if (!err) err = carry_out(o);
+    /* An assign keeps its drawer in use, so it has to go before the drawer can be deleted. */
+    for (uint32_t i = 0; !err && i < o->old.nassigns && i < 16; i++) {
+        assign_path(o->old.assigns[i], points[i], sizeof points[i]);
+        if (!inside(points[i], o->drawer)) points[i][0] = 0;     /* somebody else's by now */
+        else assign_now(o->old.assigns[i], NULL);
+    }
+    int unassigned = !err;
     if (!err) err = journal_commit(&o->j);
-    if (!err) return NULL;
+    if (!err) { set_now(o); return NULL; }
+    for (uint32_t i = 0; unassigned && i < o->old.nassigns && i < 16; i++) if (points[i][0]) assign_now(o->old.assigns[i], points[i]);
     strlcpy(why, err, sizeof why);
     err = journal_undo(&o->j);
     if (err) {
@@ -189,12 +398,14 @@ void job_show(const Job *o)
         const Change *c = &o->j.list[i];
         if (!strncmp(c->path, HOME, sizeof HOME - 1) && strchr("/", c->path[sizeof HOME - 1])) continue;
         tell("%s %s", c->kind == MAKE_DRAWER ? "make drawer    " : c->kind == MAKE_FILE ? "new            " :
-             c->kind == MOVE_AWAY ? "replace/remove " : "drop if empty  ", c->path);
+             c->kind == EDIT_FILE ? "edit           " : c->kind == MOVE_AWAY ? "replace/remove " : "drop if empty  ", c->path);
     }
 }
 
 void job_free(Job *o)
 {
+    for (uint32_t i = 0; i < o->nedits; i++) { free(o->edits[i].path); free(o->edits[i].ready); text_free(&o->edits[i].text); }
+    free(o->edits);
     journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime);
     memset(o, 0, sizeof *o);
 }
@@ -208,8 +419,6 @@ void default_selection(const Package *p, const Record *old, uint8_t *selected)
     }
 }
 
-static void kept(const char *path) { tell("You changed this file, so it is kept: %s", path); }
-
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int older)
 {
     static char path[PATHLEN];
@@ -219,6 +428,9 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     int n;
     memset(o, 0, sizeof *o);
     o->p = p;
+    o->selected = selected;
+    o->fill = (Fill){o->drawer, form_value};
+    if ((err = check_requirements(p))) return err;
     if (!(o->todo = calloc(p->nfiles + 1, 1))) return NO_MEMORY;
     record_path(p->id, o->record_file, sizeof o->record_file);
     int had = record_read(p->id, &o->old);
@@ -235,14 +447,20 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         strlcpy(o->drawer, o->old.drawer, sizeof o->drawer);
         if (version_compare(o->old.version, p->version) > 0 && !older) return IS_OLDER;
     }
+    package_drop_added(p);
+    if ((err = script_call("plan", o->drawer))) return err;
     record_start(&o->record, p->name, p->version, o->drawer);
     for (uint32_t i = 0; i < p->ncomponents; i++) text_add(&o->record, "part %d %s\n", selected[i] != 0, p->components[i].id);
+    form_record(&o->record);
 
     for (uint32_t i = 0; i < p->nfiles; i++) {
         const File *f = &p->files[i];
-        if (!selected[f->component]) continue;
+        if (!is_chosen(selected, f->component)) continue;
         if (stopped()) return STOPPED;
-        if (!join(path, o->drawer, f->name)) return LONG_NAME;
+        if (!strcmp(f->name, OWN_ICON) && o->drawer[strlen(o->drawer) - 1] == ':') continue;
+        if (!place(path, o->drawer, f->name)) return LONG_NAME;
+        int shared = strchr(f->name, ':') != NULL, ours = 0;
+        for (uint32_t k = 0; shared && k < o->old.nshared; k++) ours |= same_name(o->old.shared[k] + 65, f->name);
         const Had *was = had ? record_find(&o->old, f->name) : NULL;
         IDOS->SetIoErr(0);
         hex(f->sha, h);
@@ -252,18 +470,26 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             o->todo[i] = 1; o->fresh++;
         } else if (n == IS_DRAWER) { IDOS->SetIoErr(0); return fail("There is a drawer with the name of a file", path); }
         else if (!hash_file(path, sha)) return fail("Could not read", path);
-        else if (!memcmp(sha, f->sha, 32)) { if (!was) continue; }  /* the same file; not ours if it was there first */
+        else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours) continue; }  /* the same file; not ours if it was there first */
+        else if (shared) {
+            if (plan_shared_file(o, f, path, sha)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
+            else if (!ours) continue;
+        }
+        else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
         else if (!was) { IDOS->SetIoErr(0); return fail("This file exists and doesn't belong to an earlier version, so nothing was changed", path); }
         else if (!memcmp(sha, was->sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->todo[i] = 1; o->replaced++; }
-        else { hex(was->sha, h); kept(path); }
+        else { hex(was->sha, h); if (!is_icon(f->name)) kept(path); }
         if (o->todo[i]) o->bytes += f->size;
-        text_add(&o->record, "file %s %s\n", h, f->name);
+        text_add(&o->record, "%s %s %s\n", shared ? "shared" : "file", h, f->name);
     }
+    if ((err = plan_actions(o, had))) return err;
     for (uint32_t i = 0; i < o->old.nfiles; i++) {               /* files that are no longer wanted */
         uint32_t k = 0;
-        while (k < p->nfiles && !(selected[p->files[k].component] && same_name(p->files[k].name, o->old.files[i].name))) k++;
-        if (k < p->nfiles || !join(path, o->drawer, o->old.files[i].name) || look(path, NULL) != IS_FILE) continue;
-        if (hash_file(path, sha) && !memcmp(sha, o->old.files[i].sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
+        while (k < p->nfiles && !(is_chosen(selected, p->files[k].component) && same_name(p->files[k].name, o->old.files[i].name))) k++;
+        uint32_t v = 0;                                          /* or Alpaca writes it itself? */
+        while (v < p->nactions && !(written_name(&p->actions[v]) && wanted(o, &p->actions[v]) && same_name(written_name(&p->actions[v]), o->old.files[i].name))) v++;
+        if (k < p->nfiles || v < p->nactions || !place(path, o->drawer, o->old.files[i].name) || look(path, NULL) != IS_FILE) continue;
+        if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
     for (uint32_t i = o->old.ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, o->old.drawers[i]); /* if they are empty now */
@@ -294,10 +520,15 @@ const char *job_uninstall(Job *o, const char *id)
     tell("Uninstalling %s %s", r->name, r->version);
     for (uint32_t i = 0; i < r->nfiles; i++) {
         if (stopped()) return STOPPED;
-        if (!join(path, r->drawer, r->files[i].name)) return LONG_NAME;
+        if (!place(path, r->drawer, r->files[i].name)) return LONG_NAME;
         if (look(path, NULL) != IS_FILE) continue;
-        if (hash_file(path, sha) && !memcmp(sha, r->files[i].sha, 32)) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
+        if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, r->files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
+    }
+    for (uint32_t i = 0; i < r->nshared; i++) tell("Stays, because other programs may use it: %s", r->shared[i] + 65);
+    if (r->startup) {
+        const char *err = plan_startup(o, r->startup, NULL);
+        if (err) return err;
     }
     journal_add(&o->j, MOVE_AWAY, o->record_file);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);

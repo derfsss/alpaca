@@ -1,9 +1,10 @@
+use alpaca::settings::Kind;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 const HELP: &str = "Alpaca 1.1: makes self-running installers for AmigaOS 4
 
-  alpaca build [<alpaca.toml>] [-o <file>]    make the installer
+  alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
   alpaca --version | --help";
 
 fn run() -> Result<(), String> {
@@ -26,9 +27,18 @@ fn run() -> Result<(), String> {
     let settings = PathBuf::from(settings);
     let (s, data, sum) = alpaca::build(&settings, runtime.as_deref().unwrap_or(alpaca::RUNTIME))?;
     let name = format!("{}-{}-Install", s.package.name.replace([' ', '/', ':', '\\'], "-"), s.package.version);
-    let out = out.map(PathBuf::from).unwrap_or_else(|| settings.parent().unwrap_or("".as_ref()).join(name));
-    std::fs::write(&out, &data).map_err(|e| format!("{}: {e}", out.display()))?;
-    println!("{}: {} files, {} bytes, packed into {}", out.display(), sum.files, sum.unpacked, data.len());
+    let folder = settings.parent().unwrap_or("".as_ref());
+    // With -o there is one file, and its name says what it is.
+    let make = match out {
+        Some(o) => vec![(if o.to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, PathBuf::from(o))],
+        None => s.output.make.iter().map(|k| (*k, folder.join(if *k == Kind::Lha { format!("{name}.lha") } else { name.clone() }))).collect(),
+    };
+    for (kind, file) in make {
+        let archive;
+        let bytes = if kind == Kind::File { &data } else { archive = alpaca::archive(&s, folder, &name, &data)?; &archive };
+        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        println!("{}: {} files, {} bytes, packed into {}", file.display(), sum.files, sum.unpacked, bytes.len());
+    }
     Ok(())
 }
 

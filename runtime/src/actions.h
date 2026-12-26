@@ -1,0 +1,17 @@
+/* Changes outside the drawer: text blocks in S:User-Startup, assigns, variables, and checks of what a package needs. */
+#ifndef ALPACA_ACTIONS_H
+#define ALPACA_ACTIONS_H
+#include "package.h"
+#include "util.h"
+/* Fills in {drawer} and the form fields. Adds the result to t. */
+typedef struct { const char *drawer; const char *(*value)(const char *id); } Fill;
+void fill_in(Text *t, const Action *a, const Fill *f);     /* a script has filled in its own texts already */
+/* The text of a file with a block for this program: replaced, added at the end, or taken out if lines is NULL. */
+void block_edit(Text *out, const char *old, const char *name, const char *lines);
+char *read_text(const char *path, int *problem);           /* NULL with problem 0: there is no such file */
+/* What the package needs and this Amiga doesn't have, or NULL. */
+const char *check_requirements(const Package *p);
+int file_version(const char *path, char out[16]);          /* 1 if it has one */
+void assign_now(const char *name, const char *path);       /* path NULL removes it */
+void assign_path(const char *name, char *out, int size);   /* where it points now, or "" */
+#endif

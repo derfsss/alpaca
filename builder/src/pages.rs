@@ -1,5 +1,6 @@
 //! Turns page texts and pictures into the simple form that the runtime draws (docs/FORMAT.md, "Page text").
-use crate::files::amiga_text;
+use crate::files::shown;
+use crate::language::{self, Language};
 use crate::settings::{PageKind, Settings};
 use std::path::Path;
 
@@ -14,6 +15,7 @@ pub struct Resource {
 pub struct Page {
     pub kind: PageKind,
     pub title: Vec<u8>,
+    /// Its text, or for a form its number in the settings.
     pub text: u32,
 }
 
@@ -22,12 +24,25 @@ pub struct Look {
     pub banner: Option<u32>,
     pub pages: Vec<Page>,
     pub resources: Vec<Resource>,
+    pub script: Option<u32>,
+    pub languages: Vec<Language>,
 }
 
 impl Look {
     fn picture(&mut self, file: &Path) -> Result<u32, String> {
         let r = picture(file)?;
         self.add(r)
+    }
+    fn text(&mut self, path: &Path, root: &Path) -> Result<u32, String> {
+        let whom = |e: String| format!("page {}: {e}", path.display());
+        let text = std::fs::read(path).map_err(|e| whom(e.to_string()))?;
+        // Licences are often old text files.
+        let text = String::from_utf8(text).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
+        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
+        let folder = path.parent().unwrap_or(root).to_path_buf();
+        let data = if markdown { self::markdown(&text, &mut |f| self.picture(&folder.join(f))) } else { plain(&text) }.map_err(whom)?;
+        self.add(Resource { picture: None, data })
     }
     fn add(&mut self, r: Resource) -> Result<u32, String> {
         let i = self.resources.iter().position(|o| *o == r).unwrap_or_else(|| { self.resources.push(r); self.resources.len() - 1 });
@@ -38,21 +53,33 @@ impl Look {
 pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     let mut look = Look::default();
     if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.join(b))?) }
-    for p in &s.pages {
-        let path = root.join(&p.file);
-        let whom = |e: String| format!("page {}: {e}", path.display());
-        let text = std::fs::read(&path).map_err(|e| whom(e.to_string()))?;
-        // Licences are often old text files.
-        let text = String::from_utf8(text).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
-        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
-        let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
-        let folder = path.parent().unwrap_or(root).to_path_buf();
-        let data = if markdown { self::markdown(&text, &mut |f| look.picture(&folder.join(f))) } else { plain(&text) }.map_err(whom)?;
+    for l in &s.languages {
+        look.languages.push(Language { names: language::names(&l.code)?.into(), texts: language::texts(s, l, root)?, pages: Vec::new() });
+    }
+    for (number, p) in s.pages.iter().enumerate() {
+        let mut text = number as u32;
+        if let Some(file) = &p.file {
+            text = look.text(&root.join(file), root)?;
+            for (i, l) in s.languages.iter().enumerate() {
+                let path = root.join(file);
+                let end = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+                let other = path.with_extension(format!("{}{end}", l.code));
+                if other.exists() {
+                    let n = look.text(&other, root)?;
+                    look.languages[i].pages.push((text, n));
+                }
+            }
+        }
         let title = p.title.clone().unwrap_or_else(|| match p.kind {
-            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished",
+            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Form => "Settings",
         }.into());
-        let text = look.add(Resource { picture: None, data })?;
-        look.pages.push(Page { kind: p.kind, title: amiga_text(&title)?, text });
+        look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
+    }
+    if let Some(f) = &s.scripts.file {
+        let path = root.join(f);
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?.replace("\r\n", "\n");
+        crate::script::check(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        look.script = Some(look.add(Resource { picture: None, data: text.into_bytes() })?);
     }
     Ok(look)
 }
@@ -72,7 +99,7 @@ fn simple(s: &str) -> Result<Vec<u8>, String> {
             _ => t.push(c),
         }
     }
-    amiga_text(&t)
+    shown(&t)
 }
 
 /// A text without Markdown keeps its lines.
@@ -167,10 +194,13 @@ fn inline(s: &str) -> Result<Vec<u8>, String> {
 }
 
 /// A PNG as rows of alpha, red, green and blue.
-fn picture(file: &Path) -> Result<Resource, String> {
+pub fn picture(file: &Path) -> Result<Resource, String> {
+    decode(std::fs::File::open(file).map(std::io::BufReader::new).map_err(|e| format!("picture {}: {e}", file.display()))?, file)
+}
+
+pub fn decode(f: impl std::io::BufRead + std::io::Seek, file: &Path) -> Result<Resource, String> {
     let err = |e: &dyn std::fmt::Display| format!("picture {}: {e}", file.display());
-    let f = std::fs::File::open(file).map_err(|e| err(&e))?;
-    let mut d = png::Decoder::new(std::io::BufReader::new(f));
+    let mut d = png::Decoder::new(f);
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().map_err(|e| err(&e))?;
     let (w, h) = r.info().size();

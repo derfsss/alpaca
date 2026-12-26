@@ -56,7 +56,11 @@ def restart():
     if run: hub('stop-run', run[1], ok=False)     # otherwise the hub looks for it for more than a minute
     end = time.time() + 120
     while time.time() < end and not re.search(rf'^{machine} +off', hub('machines'), re.M): time.sleep(1)
-    print(hub('start', machine).strip().splitlines()[-1], flush=True)
+    while True:
+        out = hub('start', machine, ok=False).strip().splitlines()[-1]
+        if 'the limit is' not in out: break
+        time.sleep(10)                            # another session took the free place meanwhile
+    print(out, flush=True)
 
 def steps(text): return int((re.findall(r'^steps (\d+)', text, re.M) or [0])[-1])
 def trees(text): return re.findall(r'^tree .*', text, re.M)

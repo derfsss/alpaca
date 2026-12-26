@@ -1,4 +1,4 @@
-use alpaca::{files, pages, settings};
+use alpaca::{actions, files, pages, settings};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
@@ -73,8 +73,8 @@ fn everything_is_where_the_format_says() {
     p += 4;
     for _ in 0..3 { p += n(p, 2) + 3 }
     assert_eq!(out[p], 3); // the only component is required, and chosen
-    assert_eq!((n(p + 1, 4), n(p + 5, 4), n(p + 9, 4)), (0, 0, 0)); // no texts or pictures, no banner, no pages
-    p += 13;
+    assert_eq!((n(p + 1, 4), n(p + 5, 4), n(p + 9, 4), n(p + 13, 5), n(p + 18, 4)), (0, 0, 0, 0, 0)); // no texts or pictures, banner, pages, script and languages, actions
+    p += 22;
     assert_eq!(n(p, 4), 3);
     assert_eq!(all.len(), noise.len() + 11);
     assert!(all.starts_with(b"\x7fELFprogram"));
@@ -85,7 +85,7 @@ fn page_texts() {
     let mut asked = Vec::new();
     let mut md = |t: &str| {
         let r = pages::markdown(t, &mut |f| { asked.push(f.to_string()); Ok(7) });
-        r.map(|b| b.iter().map(|b| *b as char).collect::<String>())
+        r.map(|b| String::from_utf8(b).unwrap())
     };
     let link = "a [link](https://x.org/a) b";
     assert_eq!(md("# Title\nline *one*\nline **two**\n\n- item\n  goes on\n- next\n").unwrap(),
@@ -94,9 +94,18 @@ fn page_texts() {
     assert_eq!(md("## Part ##\n![x](a.png)\n2 * 3 \\*no\\*").unwrap(), "HPart\ni7\np2 * 3 *no*\n");
     assert_eq!(md("\u{201c}caf\u{e9}\u{201d} \u{2013} **open").unwrap(), "p\"caf\u{e9}\" - **open\n");
     assert!(md("[x](file:RAM:)").unwrap_err().contains("https://"));
-    assert!(md("\u{4e2d}").is_err());
+    assert_eq!(md("\u{4e2d}").unwrap(), "p\u{4e2d}\n"); // the Amiga decides what it can show
+    assert!(md("a\u{1}b").is_err());
     assert_eq!(asked, ["a.png"]);
     assert_eq!(pages::plain("  one\n\ntwo\n\n").unwrap(), b"v  one\nb\nvtwo\n");
+}
+
+#[test]
+fn versions() {
+    let v = |t: &[u8]| String::from_utf8(actions::version(t)).unwrap();
+    assert_eq!(v(b"xx$VER: my.library 53.12 (1.2.2026)\0"), "53.12");
+    assert_eq!(v(b"$VER: \0 then $VER: tool 1.2.3 4.5\n"), "4.5");
+    assert_eq!(v(b"no version 1.2"), "");
 }
 
 #[test]
@@ -129,7 +138,7 @@ fn mistakes_are_reported() {
     error(&d, &one("{ from = \"b/*\" }, { from = \"c/*\" }"), "same name on AmigaOS");
     error(&d, &one("{ from = \"b/*\" }, { from = \"e/**\" }"), "drawer of");
     error(&d, &one("{ from = \"u/*\" }"), "can't show");
-    error(&d, &one("{ from = \"b/*\", to = \"LIBS:\" }"), "inside {drawer}");
+    error(&d, &one("{ from = \"b/*\", to = \"RAM:\" }"), "or one of");
     error(&d, &one("{ from = \"b/*\", to = \"{drawer}/a:b\" }"), "valid file or drawer name");
     error(&d, &one("{ from = \"b/*\", protect = \"rwx\" }"), "hsparwed");
     let files = one("{ from = \"b/*\" }");
@@ -137,6 +146,24 @@ fn mistakes_are_reported() {
     error(&d, &format!("[[page]]\ntype = \"other\"\nfile = \"b/x\"\n{files}"), "unknown variant");
     error(&d, &format!("[look]\nbanner = \"b/x\"\n{files}"), "picture");
     error(&d, &files.replace("\"a\"", "\"all\""), "component id");
+    let after = |t: &str| format!("{files}{t}\n");
+    error(&d, &after("[[assign]]\nname = \"a b\""), "use only letters");
+    error(&d, &after("[[assign]]\nname = \"A\"\npath = \"{home}\""), "there is no {home}");
+    error(&d, &after("[[startup]]\nline = \"Run x\"\ncomponent = \"b\""), "no component");
+    error(&d, &after("[[requires]]\nlibrary = \"x.library\"\nversion = \"5\""), "53.12");
+    let form = "[[page]]\ntype = \"form\"\n";
+    let field = |t: &str| after(&format!("{form}[[page.field]]\nid = \"a\"\nlabel = \"A\"\n{t}"));
+    error(&d, &after(form), "needs [[page.field]]");
+    error(&d, &field("type = \"choice\"\nchoices = [\"x\"]"), "2 to 30 choices");
+    error(&d, &field("type = \"check\"\ndefault = \"maybe\""), "\"yes\" or \"no\"");
+    error(&d, &field("type = \"text\"\n[[write]]\nfile = \"{drawer}/x\"\ntext = \"{b}\""), "there is no {b}");
+    error(&d, &after("[[write]]\nfile = \"RAM:x\"\ntext = \"\""), "start with {drawer}/");
+    error(&d, &after("[[language]]\ncode = \"xx\""), "not known");
+    std::fs::write(d.join("bad.lua"), "function plan()\n  if\nend\n").unwrap();
+    error(&d, &after("[scripts]\nfile = \"bad.lua\""), "line:3:");
+    std::fs::write(d.join("de.toml"), "\"Hello\" = \"Hallo\"\n").unwrap();
+    error(&d, &after("[[language]]\ncode = \"de\"\ntexts = \"de.toml\""), "nothing in the installer says \"Hello\"");
+    error(&d, &after("[[requires]]\nversion = \"5.1\""), "either library");
     for id in ["alpaca-old-1".into(), "a".repeat(101)] {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("org.test.a", &id);
         assert!(settings::parse(&t).unwrap_err().contains("longer than 100"), "{id}");
@@ -156,4 +183,68 @@ fn accents_and_stars() {
     };
     assert_eq!(list("b/*"), [b"caf\xe9".to_vec()]);
     assert_eq!(list("b/**").len(), 2);
+}
+
+/// Every text in the runtime's sources that goes through a translating function, against the German list.
+#[test]
+fn translations_are_complete() {
+    let mut source = String::new();
+    for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../runtime/src")).unwrap() {
+        let f = f.unwrap().path();
+        if f.extension().is_some_and(|e| e == "c") { source += &std::fs::read_to_string(f).unwrap() }
+    }
+    let mut said = std::collections::BTreeSet::new();
+    let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall "];
+    let starts = ["tr(", "fail(", "tell(", "translate(", "say(", "button(", "ask(", "window_message(", "return ", "err = ", "progress(", "next_text = ", "NO_MEMORY[] = ", "STOPPED[] = ", "[] = ", "|| ask("];
+    let lines = source.replace("\\\n", "");
+    let bytes = lines.as_bytes();
+    let string = |at: usize| { let mut e = at + 1; while bytes[e] != b'"' { e += if bytes[e] == b'\\' { 2 } else { 1 } } (lines[at + 1..e].to_string(), e + 1) };
+    for s in starts {
+        for (i, _) in lines.match_indices(s) {
+            // The rest of this call, up to its first string that isn't an argument of something else, and both sides of a ?:
+            let end = i + lines[i..].find([';', '\n']).unwrap();
+            let mut at = i + s.len();
+            let direct = bytes[at] == b'"';
+            let choice = lines[at..end].find('?').filter(|q| !lines[at..at + q].contains('"')).map(|q| at + q);
+            if !direct && choice.is_none() { continue }
+            if let Some(q) = choice.filter(|_| !direct) { at = q }
+            while let Some(q) = lines[at..end.max(at)].find('"') {
+                let (t, next) = string(at + q);
+                said.insert(t);
+                let rest = lines[next..].trim_start();
+                if direct || !(rest.starts_with(':')) { break }
+                at = next;
+            }
+        }
+    }
+    // Lua's own messages for developers stay English.
+    let german = alpaca::language::own("de");
+    let plain = |s: &str| s.replace("\\n", "\n").replace("\\\"", "\"");
+    let missing: Vec<_> = said.iter().filter(|t| !skip.contains(&t.as_str()) && !t.starts_with('$') && t.contains(' ') || t.starts_with('_')).map(|t| plain(t)).filter(|t| !german.contains_key(t)).collect();
+    assert!(missing.is_empty(), "not in builder/texts/de.toml: {missing:#?}");
+    let source = plain(&lines);
+    let unused: Vec<_> = german.keys().filter(|k| !source.contains(&format!("\"{k}\""))).collect();
+    assert!(unused.is_empty(), "nothing says these any more: {unused:#?}");
+    for (k, v) in &german { assert_eq!(alpaca::language::formats(k), alpaca::language::formats(v), "{k}") }
+}
+
+#[test]
+fn icons_and_archive() {
+    let png = |n: &str| std::fs::read(format!("{}/art/{n}.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let d = folder("icons", &[("p", b"\x7fELF"), ("a.png", &png("installer"))]);
+    let body = |t: &str| format!("[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\" }}]\n[[icon]]\nfor = \"{{drawer}}/p\"\npicture = \"a.png\"\n{t}");
+    let out = make(&d, &body("[[icon]]\nfor = \"{drawer}\"\npicture = \"a.png\"\n")).unwrap();
+    for name in ["p.info", "{drawer}.info", "Uninstall", "Uninstall.info"] {
+        assert!(out.windows(name.len() + 1).any(|w| w[..name.len()] == *name.as_bytes() && w[name.len()] == 0), "{name}");
+    }
+    error(&d, &body("type = \"project\""), "needs a tool");
+    error(&d, &body("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"a.png\""), "made by an [[icon]]");
+    error(&d, &body("[[icon]]\nfor = \"C:p\"\npicture = \"a.png\""), "start with {drawer}");
+    make(&d, &body("")).unwrap();
+    let s = alpaca::settings::read(&d.join("alpaca.toml")).unwrap();
+    let a = alpaca::archive(&s, &d, "Test-Install", b"123456789").unwrap();
+    assert_eq!(a[2..7], *b"-lh0-");
+    assert_eq!((a[19], a[20], a[21]), (0, 1, 12));                 // rwed, level 1, length of the name
+    assert_eq!(a[34..37], [0x3d, 0xbb, b'A']);                     // the well-known checksum of "123456789" is BB3D
+    assert_eq!(a[..a[0] as usize + 2][2..].iter().fold(0u8, |s, b| s.wrapping_add(*b)), a[1]);
 }
