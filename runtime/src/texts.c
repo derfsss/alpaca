@@ -1,7 +1,7 @@
 /* Made from builder/texts by "ALPACA_WRITE=1 cargo test". For each language: its names, then English and translation in turn, then "". */
 char own_texts[] =
     "deutsch|german\0"
-    "\n\nYour settings and your work are there too (files: %lu):\0" "\n\nIhre Einstellungen und Ihre Arbeit sind auch dort (Dateien: %lu):\0"
+    "\n\nYour settings and your work (files: %lu):\0" "\n\nIhre Einstellungen und Ihre Arbeit (Dateien: %lu):\0"
     "\"%.100s\" can't be used for %.60s.\0" "\"%.100s\" ist f\303\274r %.60s nicht zul\303\244ssig.\0"
     "%.200s has been installed in %.1800s\0" "%.200s wurde in %.1800s installiert\0"
     "%.60s %.20s or newer is needed. This Amiga has %s.\0" "%.60s %.20s oder neuer wird ben\303\266tigt. Dieser Amiga hat %s.\0"

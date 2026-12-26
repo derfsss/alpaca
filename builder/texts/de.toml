@@ -114,7 +114,7 @@
 "The copy can't be in the drawer that is uninstalled" = "Die Kopie kann nicht in der Schublade liegen, die deinstalliert wird"
 "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to." = "SETTINGS sagt, was UNINSTALL mit Ihren Einstellungen macht: KEEP, REMOVE oder eine neue Schublade für eine Kopie."
 "Where should the copy go?" = "Wohin soll die Kopie?"
-"\n\nYour settings and your work are there too (files: %lu):" = "\n\nIhre Einstellungen und Ihre Arbeit sind auch dort (Dateien: %lu):"
+"\n\nYour settings and your work (files: %lu):" = "\n\nIhre Einstellungen und Ihre Arbeit (Dateien: %lu):"
 "Keep them|Copy them, then remove...|Remove them too|Cancel" = "Behalten|Kopieren, dann entfernen...|Auch entfernen|Abbrechen"
 "Remove your settings and your work too (files: %lu)? You can't get them back." = "Auch Ihre Einstellungen und Ihre Arbeit entfernen (Dateien: %lu)? Sie sind dann endgültig weg."
 "Remove them|Back" = "Entfernen|Zurück"

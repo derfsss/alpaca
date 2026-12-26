@@ -184,7 +184,7 @@ int main(int argc, char **argv)
     if (a[LICENCES] && !window) licences_print(err || !p.index ? NULL : &p);
     if (window && err) window_message(err);
     else if (window && shared && !rd && ((struct WBStartup *)argv)->sm_NumArgs > 1 && start_uninstall(&((struct WBStartup *)argv)->sm_ArgList[1])) rc = RETURN_OK;
-    else if (window) rc = shared ? window_uninstall((const char *)a[UNINSTALL]) : window_install(&p);
+    else if (window) rc = shared ? window_uninstall((const char *)a[UNINSTALL]) : window_install(&p, (const char *)a[TO]);
     else {
         if (!a[QUIET]) progress = shell_progress;
         say = shell_say;

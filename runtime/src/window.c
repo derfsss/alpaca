@@ -43,6 +43,7 @@
 
 enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
+static const char *first_drawer;                                 /* TO in the Shell, or NULL */
 typedef enum { S_TEXT, S_LICENCE, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
 
@@ -540,7 +541,8 @@ static int open_window(void)
     if (!ok) return 0;
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
-    snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
+    if (first_drawer) strlcpy(start, first_drawer, sizeof start);
+    else snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
     Object *text_page = make_text_page();
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
@@ -697,12 +699,13 @@ static const char *recover(void)
     return ask(t, "Try again later|Give up undoing it") ? "Nothing was changed." : journal_recover(1);
 }
 
-int window_install(Package *p)
+int window_install(Package *p, const char *to)
 {
     int rc = RETURN_FAIL, locked = 0;
     Record old = {0};
     pkg = p;
     view.picture = picture;
+    first_drawer = to;
     if (p->banner) banner = (Picture){package_resource(p, p->banner - 1), (int)p->resources[p->banner - 1].w, (int)p->resources[p->banner - 1].h};
     selected = calloc(p->ncomponents + 1, 1);
     IExec->NewList(&part_nodes);
@@ -795,7 +798,7 @@ static int ask_settings(const char *id, char *question, size_t size, const char 
 {
     static char to[PATHLEN], sure[200];
     size_t k = strlen(question);
-    k += snprintf(question + k, size - k, tr("\n\nYour settings and your work are there too (files: %lu):"), (unsigned long)job.nsettings);
+    k += snprintf(question + k, size - k, tr("\n\nYour settings and your work (files: %lu):"), (unsigned long)job.nsettings);
     int lines = 0;
     for (const char *s = job.where.s; *s && k < size; s += strcspn(s, "\n") + 1) {
         if (++lines > 8) { snprintf(question + k, size - k, "\n..."); break; }
