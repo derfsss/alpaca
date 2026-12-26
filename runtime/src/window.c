@@ -75,6 +75,10 @@ static uint32 render(struct Hook *h, Object *o, struct gpRender *m)
         set_colour(l->rp, PAPER);
         IGraphics->RectFill(l->rp, 0, 0, b.Width - 1, b.Height - 1);
         ((Draw)h->h_Data)(l->rp, b.Width, b.Height);
+        if (o == paper) {                                        /* inside its frame, where the page before left its marks */
+            set_colour(m->gpr_RPort, PAPER);
+            IGraphics->RectFill(m->gpr_RPort, b.Left - 1, b.Top - 1, b.Left + b.Width, b.Top + b.Height);
+        }
         IGraphics->BltBitMapRastPort(bm, 0, 0, m->gpr_RPort, b.Left, b.Top, b.Width, b.Height, 0xC0);
         ILayers->DeleteLayer(0, l);
     }

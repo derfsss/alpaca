@@ -41,7 +41,7 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 | And without an icon? | Workbench shows it only with "Show All", and asks "Execute a file" first |
 | Can a page show headings, bold, italic, colours, a transparent picture and links? | Yes, with clicks on links, a scroll bar and automatic line breaks |
 | Does stage 1's installer keep bits, dates, comments and accented names? | Yes. Damaged copies were refused before anything was written |
-| Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared in about 3 minutes |
+| Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared |
 | Does our own build of Lua work? | Yes, and a script that never ends can be stopped |
 
 | Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 2,600 cases, with files, a shared library, a variable, startup lines and icons |
@@ -51,8 +51,18 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 **On the X5000** (26 December 2026, system on SFS, programs on NGF): `sample.txt` without its crash test, `actions.txt`,
 `script.txt`, and installing and uninstalling through the window. Crashes and power cuts were only tried on QEMU.
 
-**Not tried yet:** other file systems than these two, a browser download, screens with 256 colours, non-Latin text, and the
-stack each way of starting gives.
+**Later the same day, on QEMU:**
+
+- **Other file systems:** `actions.txt`, `script.txt` and `sample.txt` with the program on FFS, FFS with long names, and
+  JXFS. All 2,629 crash cases also came out right with the program on FFS with long names.
+- **Screens with 256 colours**, 800 x 600 and 640 x 480: every page. Texts and pictures were invisible at first, because
+  such a screen needs a pen for each colour. Pictures are now made of 125 colours in a pattern.
+- **Other alphabets:** Polish (ISO 8859-2) and Russian (Amiga-1251) in pages, lists, forms and buttons.
+- **A download with IBrowse:** the installer and the `.lha` arrive unchanged, and both start.
+- **2.35 GB again:** about 6 minutes to install and 2 to uninstall, with another machine busy on the same PC.
+
+**Not tried yet:** power cuts on other file systems than SFS, disks that can't keep protection bits or comments (FAT), and
+the stack each way of starting gives.
 
 ## The parts
 
