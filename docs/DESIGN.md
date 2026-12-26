@@ -1,6 +1,6 @@
 # Alpaca: design
 
-Draft 1, 26 December 2026. Nothing here is built yet, apart from the experiments.
+Draft 1, 26 December 2026. Stage 1 is built; the rest is the plan.
 
 Alpaca makes installers for AmigaOS 4. A developer describes a package in a text file, and Alpaca's builder turns it into
 one compressed program. The user runs that program. It shows the pages, installs, and can undo and uninstall.
@@ -40,10 +40,13 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `expe
 | Does a double-click on its icon start it? | Yes, with an icon made on the PC by `Installers\tools\mkinfo.py` |
 | And without an icon? | Workbench shows it only with "Show All", and asks "Execute a file" first |
 | Can a page show headings, bold, italic, colours, a transparent picture and links? | Yes, with clicks on links, a scroll bar and automatic line breaks |
+| Does stage 1's installer keep bits, dates, comments and accented names? | Yes. Damaged copies were refused before anything was written |
+| Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared in about 3 minutes |
+| Does our own build of Lua work? | Yes, and a script that never ends can be stopped |
 
-**Not tried yet:** undo after a crash or power cut, a real Amiga, a browser download, the mouse wheel, resizing the page, files over 2 GB, opening a link in
+**Not tried yet:** undo after a crash or power cut, a real Amiga, a browser download, the mouse wheel, resizing the page, opening a link in
 a browser, screens with 256 colours,
-accented and non-Latin text, our own build of Lua (the test used the SDK's), and the stack each way of starting gives.
+accented and non-Latin text, and the stack each way of starting gives.
 
 ## The parts
 
