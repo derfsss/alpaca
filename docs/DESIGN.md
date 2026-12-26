@@ -230,7 +230,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - Files the user has changed or added are kept, and listed.
 - **Repair** is installing the same version again, with changed files replaced. Files with settings that Alpaca wrote from
   a template, icons, saved variables and shared files stay as they are. Missing ones come back, also without repair.
-  The record marks files with settings, so checking doesn't call them damaged.
+  The record marks files with settings, so checking doesn't call them damaged. Builds from before 27 December 2026 can't
+  read such a record: delete `SYS:Alpaca` on test machines that have one.
 - Workbench keeps a drawer in use while its window is open. If the program's drawer is empty at the end, Alpaca asks
   Workbench to close the window, and then removes the drawer.
 - After uninstalling the last program with its icon, an empty `SYS:Alpaca` stays. Probably Workbench keeps the drawer of a

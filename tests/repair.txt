@@ -5,6 +5,13 @@ EndIf
 Delete >NIL: Test:t Test:rf SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ALL FORCE QUIET
 Test:u/v1 VERIFY org.alpaca.undo
 Test:u/treesum -t "verify what isn't there rc $RC, expected 20"
+Test:u/v1 CHECK
+Test:u/treesum -t "check with a licence of others rc $RC, expected 0"
+Test:u/v1 LICENCES >T:lic
+Search T:lic "Zlib test"
+Test:u/treesum -t "it is named rc $RC, expected 0"
+Search T:lic "Words of the zlib test licence"
+Test:u/treesum -t "and shown rc $RC, expected 0"
 Test:u/v1 REPAIR QUIET
 Test:u/treesum -t "repair what isn't there rc $RC, expected 20"
 Test:u/v1 TO Test:t/App QUIET
