@@ -31,6 +31,8 @@ pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]
 
 /// The program that records what another one opens. It isn't in any installer.
 pub static TRACER: &[u8] = include_bytes!(env!("ALPACA_TRACER"));
+/// The program that downloads. Only packages with a download have it.
+pub static FETCHER: &[u8] = include_bytes!(env!("ALPACA_FETCHER"));
 pub static INSTALLER: &[u8] = include_bytes!("../art/installer.png");
 pub static UNINSTALL: &[u8] = include_bytes!("../art/uninstall.png");
 

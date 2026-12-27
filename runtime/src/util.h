@@ -9,6 +9,8 @@
 #define RECORDS HOME "/records"
 #define LOGS HOME "/logs"
 #define JOURNALS HOME "/journals"
+#define DOWNLOADS "RAM:Alpaca-downloads"                   /* a system disk that is nearly full can freeze, see docs/DESIGN.md */
+#define DOWNLOADS_ON_DISK HOME "/downloads"                /* only if there isn't enough memory */
 #define SHARED HOME "/Alpaca"
 
 /* An error text with the path and AmigaOS's own reason. Valid until the next call. */

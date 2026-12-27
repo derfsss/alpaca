@@ -32,6 +32,9 @@ This can't be added to AmiDock, because there is no place for it: %s
 MSG_0377ACD4 (58174676//)
 Remove your settings and your work too (files: %lu)? You can't get them back.
 ;
+MSG_0380F886 (58783878//)
+Nothing was changed. Add DOWNLOAD to get these files from the internet, or LATER to install them yourself afterwards.
+;
 MSG_03D4C83D (64276541//)
 Before you can use it
 ;
@@ -79,6 +82,9 @@ Nothing was changed. Install these files first, or add LATER to install them aft
 ;
 MSG_0BCA3294 (197800596//)
 Ready
+;
+MSG_0BDB39B4 (198916532//)
+This server can't be reached. Is this Amiga connected to the internet?
 ;
 MSG_0BEE2239 (200155705//)
 Please write the complete name of the drawer, for example Work:MyDrawer.
@@ -185,6 +191,9 @@ Warning: this disk did not keep the protection bits of %s
 MSG_257440BE (628375742//)
 _Check
 ;
+MSG_257B194B (628824395//)
+These were downloaded, and will be installed with the program:
+;
 MSG_26478E7C (642223740//)
 Size
 ;
@@ -251,6 +260,12 @@ Drawer for them:
 MSG_2FD2A01C (802332700//)
 Remove them|Back
 ;
+MSG_304B111B (810225947//)
+Downloading the missing files
+;
+MSG_3137FEA3 (825753251//)
+This file could not be unpacked from what was downloaded
+;
 MSG_31472BCB (826747851//)
 It needs %s.
 ;
@@ -265,6 +280,9 @@ Only the installer of the version that is installed can repair it.
 ;
 MSG_320E9EF3 (839818995//)
 C_hoose...
+;
+MSG_325D8582 (844989826//)
+Or download them now
 ;
 MSG_3270C2B7 (846250679//)
 It can only be installed here
@@ -310,6 +328,9 @@ This was installed by a newer version of Alpaca, so this version can't change it
 ;
 MSG_3B0B889A (990611610//)
 Uninstalled.
+;
+MSG_3BFB9D22 (1006345506//)
+%.200s: %lu KB from %.80s
 ;
 MSG_3C002124 (1006641444//)
 Licence_s...
@@ -377,6 +398,9 @@ Could not save the changes
 MSG_48A8E60A (1219028490//)
 Keep them beside the new ones
 ;
+MSG_48EB0909 (1223362825//)
+The downloaded file is older than the version that is needed
+;
 MSG_49768FCB (1232506827//)
 Another version, which is fine: %s
 ;
@@ -392,8 +416,14 @@ Can't be read: %s
 MSG_4AD02111 (1255153937//)
 Its installer can repair it: start it again, or use REPAIR in the Shell.
 ;
+MSG_4B041B76 (1258560374//)
+The server doesn't have this file any more
+;
 MSG_4B058728 (1258653480//)
 Settings
+;
+MSG_4B57DE9B (1264049819//)
+If this Amiga is connected to the internet, press Download, and the installer gets these files and installs them with the program:
 ;
 MSG_4B8FBDC9 (1267711433//)
 %s\nGiven up. Files named alpaca-old-... may be left over.
@@ -406,6 +436,9 @@ MSG_4BF87A60 (1274575456//)
 ;
 MSG_4CE5FFAA (1290141610//)
 This file can't be used
+;
+MSG_4D38C94A (1295567178//)
+The connection was interrupted. Please try again
 ;
 MSG_4D43C53A (1296287034//)
 Licences of %.200s
@@ -497,11 +530,17 @@ There is no such component. LIST shows them.
 MSG_5D52F209 (1565717001//)
 %.60s %.20s or newer is needed. This Amiga has %s.
 ;
+MSG_5D5CB8B6 (1566357686//)
+_Download
+;
 MSG_5DCDD537 (1573770551//)
 Version
 ;
 MSG_5DD3A343 (1574150979//)
 The copy needs a new drawer, and this exists already
+;
+MSG_5E25539D (1579504541//)
+The installer can download these:
 ;
 MSG_5EABD477 (1588319351//)
 This can't be installed
@@ -544,6 +583,9 @@ its record is damaged
 ;
 MSG_64AD7DE4 (1689091556//)
 The Amiga did not restart. Switch it off and on again.
+;
+MSG_651F8669 (1696564841//)
+The download failed
 ;
 MSG_655A9E0A (1700437514//)
 Could not make the file
@@ -604,6 +646,9 @@ An earlier installation was interrupted, so it was undone first.
 ;
 MSG_72262961 (1915103585//)
 This file is already there and is not replaced: %s
+;
+MSG_74F4BB2F (1962195759//)
+The server has another file than the one that this installer expects, so it was not used
 ;
 MSG_7659019B (1985544603//)
 If you agree, the installation continues anyway, and you install the missing files yourself later.

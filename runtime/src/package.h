@@ -10,7 +10,8 @@ typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t p
 enum { REPLACE_OLDER, REPLACE_ALWAYS, REPLACE_NEVER };           /* what happens to somebody else's file with this name */
 enum { RESTART_AUTO, RESTART_NONE, RESTART_WARM, RESTART_COLD };              /* the stronger, the higher */
 typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; const char *own; char where[1024]; } Component;     /* own: what the package suggests for its own drawer, or "". where: what the user chose */   /* the script sets the last two */
-typedef struct { int picture; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
+enum { RESOURCE_TEXT, RESOURCE_PICTURE, RESOURCE_FETCHER, RESOURCE_NOTICES };    /* the last two: the downloader and the licences of what is in it */
+typedef struct { int picture, kind; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
 enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE, PAGE_PROGRESS };    /* a notice is only shown with the licences, the text for the progress page there too */
 enum { FIELD_TEXT = 1, FIELD_CHECK, FIELD_CHOICE };
 typedef struct {
@@ -26,7 +27,7 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_LAST = DO_NAMES, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_FETCH, DO_LAST = DO_FETCH, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */

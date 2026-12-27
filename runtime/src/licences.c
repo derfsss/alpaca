@@ -7,7 +7,7 @@
 
 void licences_text(Text *t, Package *p)
 {
-    char s[400];
+    char s[400], *more = NULL;
     if (p) {
         int n = 0;
         snprintf(s, sizeof s, tr("Licences of %.200s"), p->name);
@@ -22,9 +22,12 @@ void licences_text(Text *t, Package *p)
         if (!n) text_add(t, "p%s\n", tr("Its author has not named any."));
         text_add(t, "b\n");
     }
+    for (uint32_t i = 0; p && i < p->nresources; i++) if (p->resources[i].kind == RESOURCE_NOTICES) more = (char *)package_resource(p, i);
     if (!p) { snprintf(s, sizeof s, tr("Licences of %.200s"), "Alpaca"); text_add(t, "h%s\n%s", s, alpaca_notices); }
     else text_add(t, "h%s\np%s\n%s", tr("Licences of this installer"),
              tr("The installer was made with Alpaca and contains the following. These licences are not about the program that it installs."), alpaca_notices);
+    if (more) text_add(t, "%s", more);
+    free(more);
 }
 
 /* A page text as plain lines of up to 76 signs. */

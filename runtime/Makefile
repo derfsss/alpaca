@@ -14,7 +14,7 @@ LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 # Lua is the same for every runtime, so it is compiled once.
 LIBLUA  := $(B)/liblua.a
 
-all: $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib
+all: $(B)/alpaca-fetch $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib
 $(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
@@ -47,6 +47,12 @@ $(B)/luatest: tests/luatest.c src/ctype.c $(LIBLUA) Makefile
 $(B)/treesum: tests/treesum.c src/util.c src/sha256.c src/util.h Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) tests/treesum.c src/util.c src/sha256.c -o $@.debug -lauto
+	ppc-amigaos-strip -o $@ $@.debug
+# The downloader, for packages that have something to download. libcurl, OpenSSL and zlib are from the compiler's image.
+SDK     := /opt/ppc-amigaos/ppc-amigaos/SDK/local
+$(B)/alpaca-fetch: tools/fetch.c src/fetching.h Makefile
+	@mkdir -p $(B)
+	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) -I$(SDK)/common/include tools/fetch.c -o $@.debug -Wl,--gc-sections -L$(SDK)/newlib/lib -lcurl -lssl -lcrypto -lz -lpthread
 	ppc-amigaos-strip -o $@ $@.debug
 # For developers: records which files a program opens. "alpaca tracer" writes it out.
 $(B)/AlpacaTrace: tools/trace.c Makefile

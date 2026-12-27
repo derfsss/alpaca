@@ -22,6 +22,16 @@ fn paragraphs(name: &str, text: &str) -> Vec<String> {
     out
 }
 
+/// Those of the downloader, which is only in some packages. As a page text.
+pub fn downloader() -> Vec<u8> {
+    let mut out = String::new();
+    for (name, text) in [("curl", include_str!("../../third_party/downloader/curl.txt")), ("OpenSSL", include_str!("../../third_party/downloader/openssl.txt")), ("zlib", include_str!("../../third_party/downloader/zlib.txt"))] {
+        out += &format!("H{name}\n");
+        for p in paragraphs(name, text) { out += &format!("p{p}\n") }
+    }
+    out.into_bytes()
+}
+
 /// In the form of docs/FORMAT.md, "Page text".
 pub fn source() -> String {
     let mut out = "/* Made from LICENSE and third_party by \"ALPACA_WRITE=1 cargo test\": the licences of Alpaca and what is in it. */\n#include \"notices.h\"\nconst char alpaca_notices[] =\n".to_string();

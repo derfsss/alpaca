@@ -10,6 +10,10 @@ fn main() {
     println!("cargo:rerun-if-changed={}", tracer.display());
     if !tracer.exists() { panic!("{} is missing. Build it with the runtime", tracer.display()) }
     println!("cargo:rustc-env=ALPACA_TRACER={}", tracer.canonicalize().unwrap().display());
+    let fetcher = from.with_file_name("alpaca-fetch");
+    println!("cargo:rerun-if-changed={}", fetcher.display());
+    if !fetcher.exists() { panic!("{} is missing. Build it with the runtime", fetcher.display()) }
+    println!("cargo:rustc-env=ALPACA_FETCHER={}", fetcher.canonicalize().unwrap().display());
     // The runtime's own Lua, to check scripts with.
     let lua = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../third_party/lua");
     let files = std::fs::read_dir(&lua).unwrap().map(|f| f.unwrap().path());

@@ -1,4 +1,5 @@
 #include "install.h"
+#include "download.h"
 #include "restart.h"
 #include "entries.h"
 #include "choices.h"
@@ -734,8 +735,10 @@ static const char *carry_out(Job *o)
         stream_close(&s);
         for (uint32_t i = 0; !err && i < o->ntransfers; i++) {
             uint32_t bits = 0;
+            progress(o->transfers[i].to, written, to_write);
             look(o->transfers[i].from, &bits);
             err = copy_file(o->transfers[i].from, o->transfers[i].from, bits, o->transfers[i].to);
+            written += o->transfers[i].size;
         }
         if (!err && o->runtime) err = write_shared(o->runtime, (uint32_t)p->start);
         /* Everything new is on the disk now, so what starts the Amiga can change: first its files, then the texts that name them,
@@ -929,13 +932,24 @@ static const char *plan_others(Job *o)
         } else {
             if (there == IS_DRAWER) return fail("There is a drawer with the name of a file", path);
             if (look(a->b, NULL) != IS_FILE || !hash_file(a->b, a_sha)) return fail("Could not read", a->b);
+            if (is_download(a->b)) {                             /* so uninstalling can say that it stays */
+                char h[65];
+                hex(a_sha, h);
+                text_add(&o->record, "shared %s %s\n", h, a->a);
+            }
             if (there && hash_file(path, b_sha) && !memcmp(a_sha, b_sha, 32)) continue;
+            struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, a->b, TAG_DONE);
+            uint64_t size = x ? (uint64_t)x->FileSize : 0;
+            const char *full = x ? check_space(path, (uint64_t)x->FileSize + (64 << 10)) : NULL;
+            if (x) IDOS->FreeDosObject(DOS_EXAMINEDATA, x);
+            if (full) return full;
             Transfer *l = realloc(o->transfers, (o->ntransfers + 1) * sizeof *l);
             if (!l) return NO_MEMORY;
             o->transfers = l;
-            l[o->ntransfers] = (Transfer){strdup(a->b), strdup(path)};
+            l[o->ntransfers] = (Transfer){strdup(a->b), strdup(path), there != 0, size};
             if (!l[o->ntransfers].from || !l[o->ntransfers].to) o->j.bad = 1;
             o->ntransfers++;
+            o->bytes += size;
             plan_drawers(&o->j, path);
             if (there) { put_away(o, MOVE_AWAY, path, 1); o->replaced++; } else { journal_add(&o->j, MAKE_FILE, path); o->fresh++; }
         }
@@ -996,6 +1010,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     if (mend && !same) return "Only the installer of the version that is installed can repair it.";
     package_drop_added(p);
     if ((err = script_call("plan", o->drawer))) return err;
+    if ((err = download_plan(p))) return err;
     for (uint32_t i = 0; i < p->nactions; i++) {                 /* new names for settings are a conversion too */
         const Action *a = &p->actions[i];
         int problem;
@@ -1074,6 +1089,17 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     }
     if ((err = plan_entries(o))) return err;
     if ((err = plan_others(o))) return err;
+    for (uint32_t i = 0; i < o->old.nshared; i++) {              /* what an earlier installation downloaded */
+        const char *name = o->old.shared[i] + 65;
+        int is = 0, now = 0;
+        for (uint32_t k = 0; k < p->nactions; k++) {
+            const Action *a = &p->actions[k];
+            if (a->kind == DO_FETCH && same_name(IDOS->FilePart(a->a), IDOS->FilePart(name))) is = 1;
+            if (a->kind == DO_COPY && same_name(a->a, name)) now = 1;
+        }
+        if (is && !now && look(name, NULL) == IS_FILE) text_add(&o->record, "shared %s\n", o->old.shared[i]);
+        IDOS->SetIoErr(0);
+    }
     restart_plan(o);
     if (o->uninstall_restart) text_add(&o->record, "restart %s\n", o->uninstall_restart == RESTART_COLD ? "cold" : "warm");
     for (uint32_t i = o->old.ndrawers; i-- > 0;) if (!is_wanted_drawer(o, o->old.drawers[i])) journal_add(&o->j, DROP_DRAWER, o->old.drawers[i]); /* if they are empty now */

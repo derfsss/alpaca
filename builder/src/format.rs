@@ -71,6 +71,8 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     done.into_iter().map(|r| r.into_inner().unwrap()).collect()
 }
 
+pub fn sha256(data: &[u8]) -> String { Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect() }
+
 /// The name of the installer. Its version is in Workbench's Information window, not in its name.
 pub fn installer_name(s: &Settings) -> String {
     format!("Install_{}", s.output.name.as_ref().unwrap_or(&s.package.drawer).replace(' ', "_").chars().take(90).collect::<String>())
@@ -111,8 +113,17 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     });
     // PowerPC code is packed much better if it starts at a multiple of 4, so a resource that nothing uses fills the rest.
     let texts: usize = look.resources.iter().map(|r| r.data.len()).sum();
-    let fill = Resource { picture: None, data: vec![b'\n'; texts.next_multiple_of(4) - texts] };
-    let resources: Vec<&Resource> = look.resources.iter().chain((!fill.data.is_empty()).then_some(&fill)).collect();
+    let mut more = Vec::new();
+    if actions.iter().any(|a| a.kind == crate::actions::Kind::Fetch) {
+        let mut program = crate::FETCHER.to_vec();
+        program.resize(program.len().next_multiple_of(4), 0);
+        let notices = crate::notices::downloader();
+        let texts = texts + notices.len();
+        more = vec![(3, notices), (0, vec![b'\n'; texts.next_multiple_of(4) - texts]), (2, program)];
+    } else if texts % 4 != 0 { more.push((0, vec![b'\n'; 4 - texts % 4])) }
+    let kinds: Vec<u64> = look.resources.iter().map(|r| r.picture.is_some() as u64).chain(more.iter().map(|m| m.0)).collect();
+    let more: Vec<Resource> = more.into_iter().map(|m| Resource { picture: None, data: m.1 }).collect();
+    let resources: Vec<&Resource> = look.resources.iter().chain(&more).collect();
     let mut all: Vec<u8> = resources.iter().flat_map(|r| r.data.iter().copied()).collect();
     all.extend(files.iter().flat_map(|f| f.data.iter().copied()));
     let runtime = &with_version(runtime, s, files.iter().map(|f| f.date).max().unwrap_or(0))?[..];
@@ -145,9 +156,9 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.str(&amiga_text(c.drawer.as_deref().unwrap_or(""))?);
     }
     ix.n(4, resources.len() as u64);
-    for r in &resources {
+    for (r, kind) in resources.iter().zip(kinds) {
         let (w, h) = r.picture.unwrap_or_default();
-        ix.n(1, r.picture.is_some() as u64);
+        ix.n(1, kind);
         ix.n(2, w as u64);
         ix.n(2, h as u64);
         ix.n(4, r.data.len() as u64);

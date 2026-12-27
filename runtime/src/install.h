@@ -11,7 +11,7 @@ enum { IS_NEW = 1, REPLACES };
 /* A copy of the user's file, made when uninstalling. Both are numbers of changes in the plan. */
 typedef struct { uint32_t from, to; uint64_t size; } Copy;
 /* A file of this Amiga that the script copies. */
-typedef struct { char *from, *to; } Transfer;
+typedef struct { char *from, *to; int replaces; uint64_t size; } Transfer;
 /* An entry in the settings of another program, which also gets it in memory at the end. */
 typedef struct { int kind, remove; char *name, *program, *submenu, *before; } Live;
 typedef struct {

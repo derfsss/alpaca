@@ -337,6 +337,20 @@ pub struct Requires {
     pub later: bool,
     /// What it is, or where to get it. It can have a link.
     pub note: Option<String>,
+    /// Alpaca can get it from the internet, if the user wants that. Only with later.
+    pub download: Option<Download>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Download {
+    pub from: String,
+    pub sha256: String,
+    pub size: u64,
+    /// Its name in the archive. Without it, the download is the file itself.
+    pub file: Option<String>,
+    /// Where it goes, if that isn't LIBS: or the name in file.
+    pub to: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]

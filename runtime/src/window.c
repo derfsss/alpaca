@@ -2,6 +2,7 @@
 #include "install.h"
 #include "form.h"
 #include "choices.h"
+#include "download.h"
 #include "language.h"
 #include "notices.h"
 #include "script.h"
@@ -44,7 +45,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
+enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, FETCH, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
 typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
@@ -54,7 +55,8 @@ static Package *pkg;
 static struct Window *win;
 static View legal;                                               /* what stands under the progress bar */
 static Object *legal_space;
-static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space;
+static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space, *get_them;     /* get_them: only if the package has something to download */
+static int can_fetch;
 static Object *keep, *keep_in, *keep_choose, *drawer_choose, **owns, **own_choose;     /* on the drawer page; owns has one for each component, or NULL */
 static struct List part_nodes;
 static Step *steps;
@@ -221,7 +223,7 @@ static void events(void)
         case WMHI_CLOSEWINDOW: wanted = CANCEL; break;
         case WMHI_GADGETUP:
             switch (r & WMHI_GADGETMASK) {
-            case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: wanted = r & WMHI_GADGETMASK; break;
+            case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: case FETCH: wanted = r & WMHI_GADGETMASK; break;
             case DRAWER: show_space(); break;
             case CHOOSE: choose_drawer(); break;
             case KEEP: show_keep(); break;
@@ -273,6 +275,7 @@ static void buttons(const char *next_text, int can_back, int can_next, int can_c
     if (back) SET(back, GA_Disabled, !can_back);
     SET(about, GA_Disabled, !can_back && !can_next);             /* while it works */
     if (check) SET(check, GA_Disabled, shown_page == SHOW_TEXT);
+    if (get_them) SET(get_them, GA_Disabled, !can_fetch);
     SET(next, GA_Text, tr(next_text), GA_Disabled, !can_next);
     SET(cancel, GA_Disabled, !can_cancel);
 }
@@ -507,9 +510,21 @@ static const char *missing_text(int *missing)
         snprintf(t, sizeof t, tr("You can install %.200s now, but you can't use it before these files are there."), pkg->name);
         view_add(&page_text, 'p', t);
         view_add(&page_text, 'p', tr("If you agree, the installation continues anyway, and you install the missing files yourself later."));
+        Text offer = {0};
+        if ((can_fetch = download_offer(pkg, &offer))) {
+            view_add(&page_text, 'H', tr("Or download them now"));
+            view_add(&page_text, 'p', tr("If this Amiga is connected to the internet, press Download, and the installer gets these files and installs them with the program:"));
+            text_add(&page_text, "%s", offer.s ? offer.s : "");
+        }
+        text_free(&offer);
     } else {
         view_add(&page_text, 'h', tr("Nothing is missing"));
         view_add(&page_text, 'p', tr("All the files it needs are there now."));
+        for (uint32_t i = 0, first = 1; i < pkg->nactions; i++) if (pkg->actions[i].kind == DO_FETCH && downloaded(pkg, pkg->actions[i].a)) {
+            if (first) view_add(&page_text, 'p', tr("These were downloaded, and will be installed with the program:"));
+            view_add(&page_text, 'l', pkg->actions[i].a);
+            first = 0;
+        }
     }
     int bad = page_text.bad || list.bad;
     text_free(&list);
@@ -726,6 +741,26 @@ static Object *make_text_page(void)
         CHILD_WeightedWidth, 0, TAG_DONE);
 }
 
+/* The list on the left is as wide as its longest line, within limits. */
+static int steps_width(void)
+{
+    const char *names[] = {tr("Components"), tr("Drawer"), tr("Ready"), tr("Installing"), tr("Finished"), tr("Missing files")};
+    struct RastPort rp;
+    int most = 0;
+    IGraphics->InitRastPort(&rp);
+    IGraphics->SetFont(&rp, view_font(0));
+    IGraphics->SetSoftStyle(&rp, FSF_BOLD, FSF_BOLD);
+    int later = 0;
+    for (uint32_t i = 0; i < pkg->nactions; i++) later |= pkg->actions[i].kind == DO_LATER;
+    for (uint32_t i = 0; i < pkg->npages + 5 + (uint32_t)later; i++) {
+        const char *t = i < pkg->npages ? pkg->pages[i].kind == PAGE_NOTICE || pkg->pages[i].kind == PAGE_PROGRESS ? "" : pkg->pages[i].title : names[i - pkg->npages];
+        int n = IGraphics->TextLength(&rp, t, strlen(t));
+        if (n > most) most = n;
+    }
+    most += 14 + 4 + 8;                                          /* as in draw_steps(), and the thicker letters */
+    return most < 130 ? 130 : most > 200 ? 200 : most;
+}
+
 static struct Screen *screen;
 static int open_window(void)
 {
@@ -735,6 +770,9 @@ static int open_window(void)
     if (!s) return 0;
     int ok = view_fonts(s), width = s->Width < 668 ? s->Width : 668, height = 553;      /* with the borders */
     if (!ok) return 0;
+    const int left = steps_width();
+    width += left - 130;
+    if (width > s->Width) width = s->Width;
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
     if (first_drawer) strlcpy(start, first_drawer, sizeof start);
@@ -769,11 +807,13 @@ static int open_window(void)
     free(tags);
     Object *middle = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
-            LAYOUT_AddChild, steps_space = space(&steps_hook, 130, 100),
+            LAYOUT_AddChild, steps_space = space(&steps_hook, left, 100),
             LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), CHILD_WeightedHeight, 0, TAG_DONE), CHILD_WeightedWidth, 0,
         LAYOUT_AddChild, pages, TAG_DONE);
+    for (uint32_t i = 0; i < pkg->nactions && !get_them; i++) if (pkg->actions[i].kind == DO_FETCH) get_them = button(FETCH, "_Download");
     Object *bottom = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
-        LAYOUT_AddChild, back = button(BACK, "_Back"), LAYOUT_AddChild, next = button(NEXT, "_Next"),
+        LAYOUT_AddChild, back = button(BACK, "_Back"),
+        get_them ? LAYOUT_AddChild : TAG_IGNORE, get_them, LAYOUT_AddChild, next = button(NEXT, "_Next"),
         LAYOUT_AddChild, cancel = button(CANCEL, "_Cancel"), TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, middle, LAYOUT_AddChild, bottom, CHILD_WeightedHeight, 0, TAG_DONE);
@@ -799,6 +839,8 @@ static void show_over(const Text *text)
     const char *next_text = last_buttons.next;
     int page = shown_page, can_back = last_buttons.can_back, can_next = last_buttons.can_next, can_cancel = last_buttons.can_cancel;
     View before = view;
+    int fetch = can_fetch;
+    can_fetch = 0;
     show_text(text->bad ? "p-\n" : text->s);
     buttons("C_lose", 0, 1, 0);
     SET(about, GA_Disabled, TRUE);
@@ -806,6 +848,7 @@ static void show_over(const Text *text)
     view.text = before.text;
     show(page);
     if (showing_text) scroll_to(before.top);
+    can_fetch = fetch;
     buttons(next_text, can_back, can_next, can_cancel);
 }
 static void show_licences(Package *p)
@@ -855,6 +898,7 @@ static int walk(int update)
         int can_next = 1;
         free(text);
         text = NULL;
+        can_fetch = 0;
         switch (s->kind) {
         case S_LICENCE: next_text = "I _agree"; __attribute__((fallthrough));
         case S_TEXT: text = package_resource(pkg, s->text); if (text) to_local((char *)text); show_text(text ? (char *)text : "p?\n"); break;
@@ -893,6 +937,15 @@ static int walk(int update)
             now++;
             break;
         case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
+        case FETCH:
+            can_fetch = 0;
+            show(SHOW_WORK);
+            buttons("_Next", 0, 0, 1);
+            aborted = 0;
+            err = download_all(pkg);
+            if (err && !aborted) window_message(err);
+            aborted = 0;                                         /* only the download was cancelled */
+            break;
         case CANCEL: free(text); return RETURN_WARN;
         }
     }
@@ -943,6 +996,7 @@ int window_install(Package *p, const char *to)
         if (aborted) rc = RETURN_WARN; else if (err) window_message(err); else rc = walk(had);
     }
     say = tell_nobody; progress = progress_nobody; poll_user = poll_nobody;
+    download_end();
     if (locked) unlock_home();
     if (window) IIntuition->DisposeObject(window);
     win = NULL;

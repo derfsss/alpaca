@@ -1,6 +1,6 @@
 //! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
 use crate::files::amiga_text;
-use crate::settings::{Restart, Settings};
+use crate::settings::{Download, Requires, Restart, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -18,6 +18,7 @@ pub enum Kind {
     Menu = 12,
     Dock = 13,
     Names = 14,
+    Fetch = 15,
 }
 
 #[derive(Debug)]
@@ -71,6 +72,29 @@ fn entry(what: &str, texts: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// Lines with the address, the checksum, the size, the name in the archive or nothing, and where the file goes.
+fn download(d: &Download, r: &Requires) -> Result<Vec<u8>, String> {
+    let wrong = |e: &str| format!("download \"{}\": {e}", d.from);
+    let host = d.from.strip_prefix("https://").or_else(|| d.from.strip_prefix("http://")).ok_or_else(|| wrong("it has to start with https:// or http://"))?;
+    if host.split(['/', '?', '#']).next().unwrap().is_empty() || d.from.len() > 500 || !d.from.bytes().all(|c| c.is_ascii_graphic() && !b"\"*'`$;<>|\\".contains(&c)) {
+        return Err(wrong("this address can't be used. Write a space as %20"));
+    }
+    if d.sha256.len() != 64 || !d.sha256.bytes().all(|c| c.is_ascii_hexdigit()) { return Err(wrong("sha256 needs 64 hexadecimal digits. \"alpaca sum <file>\" shows them")) }
+    if d.size == 0 || d.size > 1 << 30 { return Err(wrong("size has to be the size of the download in bytes")) }
+    let inner = d.file.as_deref().unwrap_or("");
+    if inner.len() > 250 || inner.contains(|c: char| c.is_control() || c == ':') || inner.starts_with('/') { return Err(wrong("file has to be a name in the archive, for example Libs/x.library")) }
+    let to = match (&d.to, &r.library, &r.file) {
+        (Some(t), _, _) => t.clone(),
+        (None, Some(l), _) => format!("LIBS:{l}"),
+        (None, None, f) => f.clone().unwrap_or_default(),
+    };
+    let to = inside(&to, "download to")?;
+    if !to.contains(':') { return Err(wrong("to has to be a system place, for example LIBS:x.library")) }
+    let last = |n: &str| n.rsplit(['/', ':']).next().unwrap().to_ascii_lowercase();
+    if last(&to) != last(r.library.as_ref().or(r.file.as_ref()).unwrap()) { return Err(wrong("to has another name than the file that is needed")) }
+    Ok([&amiga_text(&d.from)?[..], d.sha256.to_ascii_lowercase().as_bytes(), d.size.to_string().as_bytes(), &amiga_text(inner)?, &amiga_text(&to)?].join(&b'\n'))
+}
+
 pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     let fields: Vec<&str> = s.pages.iter().flat_map(|p| p.fields.iter().map(|f| f.id.as_str())).collect();
     let part = |c: &Option<String>| match c {
@@ -93,10 +117,11 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
             let mut b = v.as_bytes().to_vec();
             if let Some(n) = &r.note { b.push(b' '); b.extend(crate::pages::inline(n)?) }
             if let Some(d) = crate::pages::documents(&b).first() { return Err(format!("the link \"{d}\": only the page of type \"finish\" can open a document")) }
+            if let Some(d) = &r.download { out.push(Action { kind: Kind::Fetch, component: 0xffff, a: what.clone(), b: download(d, r)? }) }
             out.push(Action { kind: Kind::Later, component: 0xffff, a: what, b });
             continue;
         }
-        if r.file.is_some() || r.note.is_some() { return Err("[[requires]]: file and note need later = true".into()) }
+        if r.file.is_some() || r.note.is_some() || r.download.is_some() { return Err("[[requires]]: file, note and download need later = true".into()) }
         let (kind, a, b) = match (&r.library, &r.version, r.memory) {
             (Some(l), v, None) => {
                 let v = v.as_deref().unwrap_or("0.0");

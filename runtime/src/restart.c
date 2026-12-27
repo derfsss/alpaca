@@ -65,38 +65,42 @@ static int is_library(const char *name)
     return 0;
 }
 
+/* A file that replaced another one: does the next program still get the old version? */
+static void look_at(Job *o, const char *path, int *waited)
+{
+    char ours[16], theirs[16];
+    const char *name = IDOS->FilePart(path);
+    int before = in_memory(name, theirs, 0), known, old;
+    if (!before && !is_library(name)) return;
+    known = file_version(path, ours);
+    if (before && known && version_compare(theirs, ours) >= 0) return;                       /* somebody has loaded it already */
+    old = in_memory(name, theirs, 1);
+    if (!old && is_library(name) && known) {
+        /* AmigaOS keeps programs and libraries that nobody uses for some minutes, and takes a new file for the old one if
+           they are alike enough. So only loading it shows which one the next program gets, and only after a moment. */
+        if (!(*waited)++) IDOS->Delay(100);
+        struct Library *l = IExec->OpenLibrary(path, 0);
+        if (l) {
+            snprintf(theirs, sizeof theirs, "%u.%u", l->lib_Version, l->lib_Revision);
+            old = version_compare(theirs, ours) < 0;
+            IExec->CloseLibrary(l);
+            in_memory(name, theirs, 1);
+        } else old = before;
+    } else if (!old) old = before;                               /* it was there, and nothing shows that the new one comes next */
+    if (!old) return;
+    o->restart = RESTART_WARM;
+    text_add(&o->in_use, "%s%s", o->in_use.len ? ", " : "", name);
+}
+
 void restart_look(Job *o)
 {
     static char path[PATHLEN];
     Package *p = o->p;
     int waited = 0;
     if (!p || o->must_restart) return;
-    for (uint32_t i = 0; i < p->nfiles; i++) {
-        const File *f = &p->files[i];
-        char ours[16], theirs[16];
-        if (o->todo[i] != REPLACES || f->restart != RESTART_AUTO || !place(path, o->drawer, f->name)) continue;
-        const char *name = IDOS->FilePart(path);
-        int before = in_memory(name, theirs, 0), known, old;
-        if (!before && !is_library(name)) continue;
-        known = file_version(path, ours);
-        if (before && known && version_compare(theirs, ours) >= 0) continue;                 /* somebody has loaded it already */
-        old = in_memory(name, theirs, 1);
-        if (!old && is_library(name) && known) {
-            /* AmigaOS keeps programs and libraries that nobody uses for some minutes, and takes a new file for the old one if
-               they are alike enough. So only loading it shows which one the next program gets, and only after a moment. */
-            if (!waited++) IDOS->Delay(100);
-            struct Library *l = IExec->OpenLibrary(path, 0);
-            if (l) {
-                snprintf(theirs, sizeof theirs, "%u.%u", l->lib_Version, l->lib_Revision);
-                old = version_compare(theirs, ours) < 0;
-                IExec->CloseLibrary(l);
-                in_memory(name, theirs, 1);
-            } else old = before;
-        } else if (!old) old = before;                           /* it was there, and nothing shows that the new one comes next */
-        if (!old) continue;
-        o->restart = RESTART_WARM;
-        text_add(&o->in_use, "%s%s", o->in_use.len ? ", " : "", name);
-    }
+    for (uint32_t i = 0; i < p->nfiles; i++)
+        if (o->todo[i] == REPLACES && p->files[i].restart == RESTART_AUTO && place(path, o->drawer, p->files[i].name)) look_at(o, path, &waited);
+    for (uint32_t i = 0; i < o->ntransfers; i++) if (o->transfers[i].replaces) look_at(o, o->transfers[i].to, &waited);
     IDOS->SetIoErr(0);
 }
 

@@ -96,6 +96,25 @@ If anything like that is missing, a page before the choice of the drawer lists i
 install the program anyway and those files later. The last page lists the names of the files that are still missing. In the Shell the installation
 stops, unless `LATER` is given.
 
+The installer can also get such a file from the internet, if the user wants that:
+
+```toml
+[[requires]]
+library = "some.library"
+version = "2.5"
+later = true
+download = { from = "https://os4depot.net/share/library/misc/some.lha", sha256 = "...", size = 123456, file = "some/Libs/some.library" }
+```
+
+- Download the file yourself, look at it, and let `alpaca sum some.lha` show its `sha256` and `size`. The installer accepts only
+  exactly this file. When the author puts a new version at the same address, make a new installer.
+- `file` is the name in the archive (anything that `xadmaster.library` can read). Leave it out if the download is the file itself.
+- It goes to `LIBS:`, or for a `file` to its own name. `to = "LIBS:..."` says otherwise.
+- The page with the missing files then has a **Download** button. Nothing is downloaded without it, and the user can still
+  agree to install the files later. In the Shell it is `DOWNLOAD`.
+- Such an installer is about 2 MB larger, because the downloader (libcurl and OpenSSL) is in it. It needs no AmiSSL.
+- Read the licence of what you let people download: this isn't distributing it, but your users get it through your installer.
+
 ### Files that are there already
 
 In the program's own drawer, the installer stops at a file that isn't from an earlier version. Outside it, an older version
@@ -236,6 +255,7 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame REPAIR                  replace changed or damaged files of the same version
     Install_MyGame RESTART                 and restart the Amiga afterwards, if that is needed
     Install_MyGame TO Work:MyGame LATER    install it although files are missing that the user installs later
+    Install_MyGame TO Work:MyGame DOWNLOAD get missing files from the internet, if the package says from where
     Install_MyGame LICENCES                show all licences
     Install_MyGame DRYRUN                  show what would change
     Install_MyGame LIST                    show the files

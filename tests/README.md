@@ -15,6 +15,7 @@
 | `language.py`, `language.txt` | Catalogs, wrong ones too, other character sets, and the order of the preferred languages | `language.py <T>/l <ENVARC:Sys/locale.prefs of the machine> <catalogs/Alpaca.cd>`; see the start of `language.txt`. AmigaOS keeps catalogs in memory, so restart the machine before a second run |
 | `choices.py` | A component's own drawer, and replaced files beside the new ones, in a drawer or not kept | It does everything itself; see its start |
 | `log.py` | The log, also after a failure and a crash, and new names for settings | It does everything itself; see its start. `runtime/tests/names.c` tests the names on the PC |
+| `download.py`, `download_window.py` | Missing files that are downloaded, with every mistake a server can make | They do everything themselves, `download.py` first; this PC is the server (`server.py`), so only for emulated machines |
 | `entries.py` | Entries in the context menu and in AmiDock, with the machine's real settings | It does everything itself; see its start. `runtime/tests/entries.c` tests the texts on the PC |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |

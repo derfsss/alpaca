@@ -1,4 +1,5 @@
 #include "actions.h"
+#include "download.h"
 #include "language.h"
 #include "record.h"
 #include <exec/memory.h>
@@ -126,8 +127,9 @@ int missing_files(const Package *p, Text *t, int only_names)
             if (!found) strlcpy(have, v, sizeof have);
         }
         IDOS->SetIoErr(0);
-        if (found) continue;
+        if (found || downloaded(p, a->a)) continue;
         missing++;
+        if (!t) continue;
         if (only_names) { text_add(t, "l%s\n", a->a); continue; }
         if (any) strlcpy(line, a->a, sizeof line);
         else if (*have) snprintf(line, sizeof line, tr("%.200s %.20s or newer (this Amiga has %.20s)"), a->a, need, have);

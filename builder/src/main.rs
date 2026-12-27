@@ -9,6 +9,7 @@ const HELP: &str = "Alpaca 1.2: makes self-running installers for AmigaOS 4
   alpaca check [<alpaca.toml>]                which files does the package still need?
          ... --trace <file>                   and what did a test run on an Amiga open?
   alpaca tracer [-o <file>]                   write AlpacaTrace, the Amiga program for that test run
+  alpaca sum <file>                           the checksum and size of a file, for a download
   alpaca --version | --help";
 
 fn run() -> Result<(), String> {
@@ -28,6 +29,7 @@ fn run() -> Result<(), String> {
         ["check", s, "--trace", t] if !s.starts_with('-') => return check(s, Some(t)),
         ["new", folder] if !folder.starts_with('-') => return new(folder, "simple"),
         ["new", folder, template] if !folder.starts_with('-') => return new(folder, template),
+        ["sum", file] => return sum(file),
         ["tracer"] => return tracer("AlpacaTrace"),
         ["tracer", "-o", o] => return tracer(o),
         ["build"] => ("alpaca.toml", None),
@@ -58,6 +60,12 @@ fn run() -> Result<(), String> {
 fn new(folder: &str, template: &str) -> Result<(), String> {
     for f in alpaca::new::new(folder.as_ref(), template)? { println!("{}", std::path::Path::new(folder).join(f).display()) }
     println!("\nPut your files in, change alpaca.toml, and run \"alpaca build\" in {folder}.");
+    Ok(())
+}
+
+fn sum(file: &str) -> Result<(), String> {
+    let data = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    println!("sha256 = \"{}\"\nsize = {}", alpaca::format::sha256(&data), data.len());
     Ok(())
 }
 

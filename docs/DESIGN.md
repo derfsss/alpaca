@@ -454,8 +454,8 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 | 2 (done) | Entries in texts that belong to others: the Workbench context menu (`contextmenus.cfg`) and AmiDock (`AmiDock.amiga.com.xml`) | One function for both, below |
 | 3 (done) | The user chooses if replaced files are kept, and where. Also the drawer of a component, for example an SDK | On another volume the file is copied and compared before the old one goes. The copies keep their path, so equal names don't meet. The record has the place |
 | 4 (done) | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
-| 5 | Try out downloading, before it is designed | Unpacking with `xadmaster.library`, HTTPS with AmiSSL, no network, a wrong checksum, stopping half way |
-| 6 | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without AmiSSL or a network, the page for missing files stays as it is today |
+| 5 (done) | Try out downloading, before it is designed | What we found is below, "Downloading" |
+| 6 (done) | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without a network, the page for missing files stays as it is |
 | 7 | The graphics drivers' package again | The context menu, GPUDocky, the introduction's button, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu |
 
 **Entries in other programs' texts (step 2):**
@@ -465,6 +465,23 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 - An entry that is there already, also from another installer, is left alone and isn't ours.
 - `ENVARC:` and `ENV:` are both changed. An unknown layout is left alone, and the user is told.
 - A running AmiDock is told only after the decision that the installation is complete, so undoing never has to take it back.
+
+**Downloading (steps 5 and 6):**
+
+- `libcurl.a` with OpenSSL linked in (the user's idea), instead of AmiSSL. With AmiSSL 5.27 and the SDK's headers our own test crashed inside
+  `SSL_CTX_new()`; with libcurl everything worked the first time, and no AmiSSL has to be installed.
+- It is a program of its own, `alpaca-fetch` (7.3 MB, 2 MB packed), and only packages with a download contain it. A crash or a
+  hang in it doesn't take the installer along: the runtime sees that there is no sign of life for a minute.
+- **The checksum decides, not the certificate.** With a wrong clock, OpenSSL refuses every server ("not yet valid"), and old
+  systems have old certificates. The package has the SHA-256 and the size, so a false server can't bring in anything. Someone
+  on the way could see which file is downloaded, and nothing more.
+- Tried against `tests/server.py`: redirects, chunks, a loop, 404, half a file, a file that is too large, another file, a
+  server that hangs, no server, no such name, Cancel at any time. And once from OS4Depot, which redirects to a mirror.
+- Downloads go to `RAM:Alpaca-downloads`, or to `SYS:Alpaca/downloads` when memory is short. The next Alpaca deletes what a crash left.
+- **Why not on the disk:** AmigaOS can freeze when files are written and deleted often on a system disk that is nearly full. The program that
+  writes then loops inside SmartFilesystem and holds its lock. It also happened on a new test machine with nothing but AmigaOS's own `Copy`
+  and `Delete` (1 GB, 95% full, after fewer than 60 to 150 rounds). On a disk with room it never did. Alpaca can't prevent
+  that, but it writes as little to `SYS:` as it can.
 
 **Old installations:** the new version has to read the records and journals that today's version wrote. The graphics drivers on the
 X5000 have such a record, so updating from it is one of the tests.

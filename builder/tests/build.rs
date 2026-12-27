@@ -108,6 +108,29 @@ fn files_for_later_and_the_text_under_the_progress_bar() {
 }
 
 #[test]
+fn downloads() {
+    let d = folder("download", &[("p", b"x")]);
+    let sha = "0123456789abcdef".repeat(4);
+    let with = |what: &str, d: &str| format!("[[requires]]\n{what}\nlater = true\ndownload = {{ {d} }}\n{}", one("{ from = \"p\" }"));
+    let good = format!("from = \"https://x.org/a.lha\", sha256 = \"{sha}\", size = 5");
+    let lib = "library = \"a.library\"";
+    let has = |out: &[u8], text: &str| out.windows(text.len()).any(|w| w == text.as_bytes());
+    let out = make(&d, &with(lib, &format!("{good}, file = \"a/Libs/a.library\""))).unwrap();
+    assert!(has(&out, &format!("https://x.org/a.lha\n{sha}\n5\na/Libs/a.library\nLIBS:a.library\0")));
+    let small = make(&d, &one("{ from = \"p\" }")).unwrap();
+    assert!(out.len() > small.len() + 1_000_000, "the downloader is only in a package that needs it");
+    assert!(has(&make(&d, &with("file = \"FONTS:x.font\"", &good)).unwrap(), &format!("5\n\nFONTS:x.font\0")));
+    error(&d, &with(lib, &good.replace("https", "ftp")), "https://");
+    error(&d, &with(lib, &good.replace("a.lha", "a b.lha")), "%20");
+    error(&d, &with(lib, &good.replace("a.lha", "a`x`.lha")), "address can't be used");
+    error(&d, &with(lib, &good.replace("0123", "01")), "64 hexadecimal");
+    error(&d, &with(lib, &good.replace("= 5", "= 0")), "size");
+    error(&d, &with(lib, &format!("{good}, to = \"LIBS:b.library\"")), "another name");
+    error(&d, &with(lib, &format!("{good}, to = \"Work:a.library\"")), "download to");
+    error(&d, &with(lib, &good).replace("later = true\n", ""), "later = true");
+}
+
+#[test]
 fn restarts() {
     let d = folder("restart", &[("m/Kickstart/x.kmod", b"x")]);
     let kick = |r: &str| one(&format!("{{ from = \"m/**\", to = \"SYS:\", restart = \"{r}\" }}"));

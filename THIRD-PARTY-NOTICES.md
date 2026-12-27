@@ -7,6 +7,9 @@
   its `os`, `io`, `package` and `debug` libraries), and of the builder.
 - `third_party/xz-embedded`: the unpacker of XZ Embedded v20240322 from
   <https://github.com/tukaani-project/xz-embedded>. Its licence is in `COPYING`. Part of every installer.
+- `third_party/downloader`: only the licences of what is linked into the downloader, `alpaca-fetch`: curl 8.21.0, OpenSSL 3.5.7
+  (Apache License 2.0) and zlib 1.3.2, as they are in the compiler's image `walkero/amigagccondocker:os4-gcc15-3.7.0`. Part of
+  every installer that can download something, which shows these licences too, and so of the builder.
 
 ## In the Windows builder
 

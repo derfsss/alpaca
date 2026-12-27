@@ -3,6 +3,7 @@
 #include "install.h"
 #include "actions.h"
 #include "choices.h"
+#include "download.h"
 #include "journal.h"
 #include "form.h"
 #include "language.h"
@@ -69,8 +70,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -149,7 +150,16 @@ static const char *work(Package *p, LONG *a)
         if (!err && missing_files(p, &missing, 0)) {
             tell("%.200s needs these files, which this Amiga doesn't have:", p->name);
             page_print(&missing);
-            if (!a[LATER] && !a[DRYRUN]) err = "Nothing was changed. Install these files first, or add LATER to install them afterwards.";
+            Text offer = {0};
+            int offers = download_offer(p, &offer), still = 1;
+            if (offers && a[DOWNLOAD] && !a[DRYRUN]) {
+                err = download_all(p);
+                still = !err && missing_files(p, NULL, 1);
+            } else if (offers) { say("The installer can download these:"); page_print(&offer); }
+            text_free(&offer);
+            if (!err && still && !a[LATER] && !a[DRYRUN])
+                err = offers && !a[DOWNLOAD] ? "Nothing was changed. Add DOWNLOAD to get these files from the internet, or LATER to install them yourself afterwards."
+                                             : "Nothing was changed. Install these files first, or add LATER to install them afterwards.";
         }
         text_free(&missing);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
@@ -171,6 +181,7 @@ static const char *work(Package *p, LONG *a)
     job_free(&job);
     script_close();
     form_end();
+    download_end();
     record_free(&old);
     free(selected);
     unlock_home();

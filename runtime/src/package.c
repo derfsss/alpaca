@@ -133,9 +133,9 @@ const char *package_open(Package *p, const char *path)
     if (!(p->resources = calloc(p->nresources + 1, sizeof *p->resources))) return MEMORY;
     for (uint32_t i = 0; i < p->nresources; i++) {
         Resource *r = &p->resources[i];
-        r->picture = num(&in, 1) != 0; r->w = (uint32_t)num(&in, 2); r->h = (uint32_t)num(&in, 2); r->size = (uint32_t)num(&in, 4);
+        r->kind = (int)num(&in, 1); r->picture = r->kind == RESOURCE_PICTURE; r->w = (uint32_t)num(&in, 2); r->h = (uint32_t)num(&in, 2); r->size = (uint32_t)num(&in, 4);
         r->at = p->files_at;
-        if (in.bad || r->size > total || (r->picture && (!r->w || !r->h || r->size != r->w * r->h * 4))) return DAMAGED;
+        if (in.bad || r->kind > RESOURCE_NOTICES || r->size > total || (r->picture && (!r->w || !r->h || r->size != r->w * r->h * 4))) return DAMAGED;
         p->files_at += r->size; total -= r->size;
     }
     p->banner = (uint32_t)num(&in, 4);

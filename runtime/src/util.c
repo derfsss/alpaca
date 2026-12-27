@@ -268,16 +268,37 @@ int flush_volume(const char *name)
 #endif
 }
 
+/* What was downloaded is only needed until it is installed. After a crash the next Alpaca finds the rest of it here. */
+static void clean_downloads(const char *drawer)
+{
+    if (look(drawer, NULL) == IS_DRAWER) {
+        struct ExamineData *x;
+        Text names = {0};
+        APTR d = IDOS->ObtainDirContextTags(EX_StringNameInput, drawer, TAG_DONE);
+        while (d && (x = IDOS->ExamineDir(d))) text_add(&names, "%s/%s\n", drawer, x->Name);
+        if (d) IDOS->ReleaseDirContext(d);
+        for (char *n = names.bad ? NULL : names.s, *end; n && (end = strchr(n, '\n')); n = end + 1) {
+            *end = 0;
+            for (int i = 0; i < 20 && !delete_it(n); i++) IDOS->Delay(5);      /* the downloader may be just about to end */
+        }
+        text_free(&names);
+        IDOS->Delete(drawer);
+    }
+    IDOS->SetIoErr(0);
+}
+
 static BPTR home;
 int lock_home(void)
 {
     make_drawer(HOME);
     home = IDOS->Open(HOME "/busy", MODE_NEWFILE);               /* nobody else can open it now */
+    if (home) { clean_downloads(DOWNLOADS); clean_downloads(DOWNLOADS_ON_DISK); }
     return home != 0;
 }
 void unlock_home(void)
 {
     if (!home) return;
+    clean_downloads(DOWNLOADS); clean_downloads(DOWNLOADS_ON_DISK);
     IDOS->Close(home);
     home = 0;
     IDOS->Delete(HOME "/busy");

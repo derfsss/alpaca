@@ -31,7 +31,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
    packed data (32).
 4. Number of components (4 bytes). For each: id, name, description (strings), flags (1): 1 required, 2 chosen at first,
    and the drawer that is suggested for it, if it has one of its own (string). The names of its files then begin with `{id}/`.
-5. Number of resources (4 bytes). For each: 0 for a page text or 1 for a picture (1), width and height (2 each, 0 for a
+5. Number of resources (4 bytes). For each: 0 for a page text, 1 for a picture, 2 for the downloader (an AmigaOS program), 3 for the licences of what is in the downloader (a page text) (1), width and height (2 each, 0 for a
    text), size (4).
 6. The banner (4 bytes): 1 more than the number of its resource, or 0 if there is none.
 7. Number of pages (4 bytes). For each: kind (1): 1 text, 2 licence, 3 finish, 4 form, 5 a licence that is only shown with the licences, 6 the text under the progress bar; title (string); number of its text
@@ -60,6 +60,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 12 entry in the context menu | Name | Program, submenu and the entry it stands before, a line for each; the last two can be empty |
     | 13 entry in AmiDock | Name | Program |
     | 14 new names for settings | File | The character between name and value (a space for spaces and tabs), then a line for each: old name, tab, new name or nothing |
+    | 15 download for a kind 11 | The same first string as there | Lines: address, SHA-256, size in bytes, the name in the archive or nothing, the complete name that it is installed as |
 
     In the second string of 1, 2, 3, 4, 7, 12 and 13, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
