@@ -338,6 +338,14 @@ fn runtime_has_the_same_texts() {
 }
 
 #[test]
+fn translators_have_all_texts() {
+    let path = format!("{}/../catalogs/Alpaca.cd", env!("CARGO_MANIFEST_DIR"));
+    let want = alpaca::language::catalog_description();
+    if std::env::var_os("ALPACA_WRITE").is_some() { std::fs::write(&path, &want).unwrap() }
+    assert!(std::fs::read_to_string(&path).is_ok_and(|t| t.replace("\r\n", "\n") == want), "run it once with ALPACA_WRITE=1");
+}
+
+#[test]
 fn runtime_has_the_licences() {
     let path = format!("{}/../runtime/src/notices.c", env!("CARGO_MANIFEST_DIR"));
     let want = alpaca::notices::source();

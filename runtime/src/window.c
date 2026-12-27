@@ -384,6 +384,16 @@ static const char *plan(int update, int first)
         older = 1;
     }
 }
+
+/* A fixed place is shown by the name that the package gives it, not by that of its volume. */
+static const char *shown_drawer(void)
+{
+    static char t[PATHLEN];
+    if (!*pkg->place) return job.drawer;
+    strlcpy(t, pkg->place, sizeof t);
+    return IDOS->AddPart(t, IDOS->FilePart(job.drawer), sizeof t) ? t : job.drawer;
+}
+
 static const char *ready_text(const char *err, int update)
 {
     char t[PATHLEN + 100];
@@ -394,7 +404,7 @@ static const char *ready_text(const char *err, int update)
     } else {
         snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : job.mended ? "Ready to repair %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
         view_add(&page_text, 'h', t);
-        snprintf(t, sizeof t, tr("Drawer: %s"), job.drawer);
+        snprintf(t, sizeof t, tr("Drawer: %s"), shown_drawer());
         view_add(&page_text, 'p', t);
         if (pkg->ncomponents > 1)
             for (uint32_t i = 0; i < pkg->ncomponents; i++) if (selected[i]) view_add(&page_text, 'l', pkg->components[i].name);
@@ -402,7 +412,7 @@ static const char *ready_text(const char *err, int update)
                  (unsigned long)(job.replaced + job.mended), (unsigned long)job.removed, size_text(job.bytes));
         text_add(&page_text, "b\n");
         view_add(&page_text, 'p', t);
-        if (job.restart) view_add(&page_text, 'p', tr("Afterwards the Amiga has to be restarted."));
+        if (job.restart) view_add(&page_text, 'p', tr(job.restart == RESTART_COLD ? "Afterwards the Amiga needs a cold restart." : "Afterwards the Amiga has to be restarted."));
         view_add(&page_text, 'p', tr("Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was."));
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
@@ -452,7 +462,7 @@ static const char *end_text(const char *err)
             head = head > strlen((char *)own) ? strlen((char *)own) : head;
             text_add(&page_text, "%.*s", (int)head, (char *)own);
         } else view_add(&page_text, 'h', tr("Installation complete"));
-        snprintf(t, sizeof t, tr(*pkg->place ? "%.200s has been installed. Its own drawer is %.1800s" : "%.200s has been installed in %.1800s"), pkg->name, job.drawer);
+        snprintf(t, sizeof t, tr(!strncmp(pkg->place, "SYS:Documentation", 17) ? "%.200s has been installed. The documents are in %.1800s" : *pkg->place ? "%.200s has been installed. Its own drawer is %.1800s" : "%.200s has been installed in %.1800s"), pkg->name, shown_drawer());
         view_add(&page_text, 'p', t);
         if (job.restart) view_add(&page_text, 'p', restart_text(&job));
         if (own) text_add(&page_text, "%s", (char *)own + head);
@@ -657,7 +667,7 @@ static int open_window(void)
             LAYOUT_AddChild, b, CHILD_WeightedHeight, 0, CHILD_MaxHeight, banner.h + 4, LAYOUT_AddChild, all, TAG_DONE);
         height += banner.h;
     }
-    window = IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_Title, title, WA_ScreenTitle, "Alpaca " VERSION, WA_CloseGadget, TRUE, WA_DragBar, TRUE,
+    window = IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, title, WA_ScreenTitle, "Alpaca " VERSION, WA_CloseGadget, TRUE, WA_DragBar, TRUE,
         WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, width, WA_Height, height,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
         WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_IDCMPHook, &idcmp_hook, WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE,
@@ -913,7 +923,7 @@ int window_uninstall(const char *id)
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
             LAYOUT_AddChild, next = button(NEXT, "_Uninstall..."), LAYOUT_AddChild, check = button(CHECK_IT, "_Check"),
             LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), LAYOUT_AddChild, cancel = button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
-    window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
+    window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
         WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 560, WA_Height, 320,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
         WINDOW_IDCMPHook, &idcmp_hook, WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE,

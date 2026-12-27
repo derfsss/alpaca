@@ -153,6 +153,14 @@ checkboxes does what other installers call tasks.
 - The list of steps shows only the pages that this user will see.
 - The builder decodes pictures and stores the pixels, so the runtime needs no picture reader or datatype.
 - Texts can be given in several languages. A missing translation falls back to English.
+- The language is the first one in the user's Locale preferences that is there. Empty places in that list are skipped, as
+  `OpenCatalog()` does, and `english-british` counts as English.
+- Alpaca's own words are built in, in English and German, because an installer is one file. `locale.library` adds other
+  languages: `Alpaca.catalog` is opened in the usual way, and AmigaOS converts it to the character set of the Amiga. It
+  comes before the built-in words of the same language, but not before a language that the user prefers. In a package that
+  has texts in the user's language, only a catalog in that same language is used, so languages aren't mixed there.
+- The number of a text in the catalog is made from the English text. So one catalog fits every version, and a changed text
+  isn't found instead of being wrong. A text whose `%` signs differ is ignored, since it could crash the program.
 - Page texts are stored as UTF-8. The runtime converts them to the character set of the user's Amiga, so a language shows
   correctly if that Amiga is set up for it. Signs it doesn't have become similar ones, or `?`.
 - The user's own font is used. The experiment always used DejaVu Sans.

@@ -66,6 +66,7 @@ Only in `plan()`:
 | `alpaca.edit(path, text)` | New contents for a text file that belongs to others. See below |
 | `alpaca.copy(from, to)` | Copies a file of this Amiga |
 | `alpaca.remove(path)` | Removes a file. A drawer too, if the package has `backups = true` |
+| `alpaca.no_backup(path)` | With `backups = true`: what this package replaces or removes there isn't kept as `.bak-date`. Undoing still works |
 | `alpaca.run(command)` | A command for after the installation. **Alpaca can't undo what it does** |
 | `alpaca.restart(kind)` | The Amiga has to be restarted afterwards: `"warm"`, or `"cold"` for files in `SYS:Kickstart` |
 

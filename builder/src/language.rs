@@ -3,11 +3,16 @@ use crate::settings::Settings;
 use std::{collections::BTreeMap, path::Path};
 
 /// The code in the settings, and the names AmigaOS may use for the language.
-const NAMES: [(&str, &str); 16] = [
+const NAMES: [(&str, &str); 42] = [
     ("cs", "czech|cestina|\u{10d}e\u{161}tina"), ("da", "dansk|danish"), ("de", "deutsch|german"), ("el", "greek|ellinika"), ("es", "espa\u{f1}ol|espanol|spanish"),
     ("fi", "suomi|finnish"), ("fr", "fran\u{e7}ais|francais|french"), ("hu", "magyar|hungarian"), ("it", "italiano|italian"), ("nl", "nederlands|dutch"),
     ("no", "norsk|norwegian"), ("pl", "polski|polish"), ("pt", "portugu\u{ea}s|portugues|portuguese"), ("ru", "russian|russkij"),
     ("sv", "svenska|swedish"), ("tr", "t\u{fc}rk\u{e7}e|turkce|turkish"),
+    // Those that came with AmigaOS 4. It uses English names for all languages.
+    ("be", "belarusian"), ("bg", "bulgarian"), ("bs", "bosnian"), ("ca", "catalan"), ("eo", "esperanto"), ("et", "estonian"), ("fo", "faroese"),
+    ("ga", "irish"), ("gl", "galician"), ("hr", "croatian"), ("id", "malay-indonesian"), ("is", "icelandic"), ("lt", "lithuanian"),
+    ("lv", "latvian"), ("mk", "macedonian"), ("ms", "malay-malaysian"), ("mt", "maltese"), ("nn", "norwegian-nynorsk"), ("pt-br", "portuguese-brazil"),
+    ("ro", "romanian"), ("sk", "slovak"), ("sl", "slovenian"), ("sq", "albanian"), ("sr", "serbian"), ("th", "thai"), ("uk", "ukrainian"),
 ];
 /// Alpaca's own words. Languages without them show the buttons in English.
 const OWN: [(&str, &str); 1] = [("de", include_str!("../texts/de.toml"))];
@@ -27,6 +32,23 @@ pub fn runtime_texts() -> String {
         out += "    \"\\0\"\n";
     }
     out + "    ;\n"
+}
+
+/// The number of a text in Alpaca.catalog. runtime/src/language.c has the same rule.
+fn number(s: &str) -> u32 {
+    s.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619)) & 0x7FFF_FFFF
+}
+
+/// catalogs/Alpaca.cd, from which translators make a catalog with FlexCat or CatComp.
+pub fn catalog_description() -> String {
+    let texts: BTreeMap<u32, String> = own("de").into_keys().map(|k| (number(&k), k)).collect();
+    assert_eq!(texts.len(), own("de").len(), "two texts have the same number");
+    let mut out = "; Alpaca's own texts, for translators. Made from the sources by \"ALPACA_WRITE=1 cargo test\".\n; The numbers come from the English texts, so a catalog fits every version of Alpaca.\n; Keep every % sign with what follows it, in the same order. _ is the key of a button.\n;\n".to_string();
+    for (n, k) in texts {
+        assert!(k.is_ascii() && !k.starts_with(';'), "{k}");
+        out += &format!("MSG_{n:08X} ({n}//)\n{}\n;\n", k.replace('\\', "\\\\").replace('\n', "\\n"));
+    }
+    out
 }
 
 #[derive(Debug)]

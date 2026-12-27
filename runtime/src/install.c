@@ -170,10 +170,19 @@ static const char *check_space(const char *drawer, uint64_t need)
     return err;
 }
 
+static int wants_backup(const Package *p, const char *path)
+{
+    char full[PATHLEN];
+    if (!p || !(p->flags & BACKUPS)) return 0;
+    for (uint32_t i = 0; i < p->nactions; i++)
+        if (p->actions[i].kind == DO_NO_BACKUP && full_path(p->actions[i].a, full, sizeof full) && same_name(full, path)) return 0;
+    return 1;
+}
+
 /* The user gets the old file as a backup, if the package wants that. Otherwise it is there only until the end. */
 static void put_away(Job *o, Kind kind, const char *path, int is_others)
 {
-    if (!is_others || !o->p || !(o->p->flags & BACKUPS)) { journal_add(&o->j, kind, path); return; }
+    if (!is_others || !wants_backup(o->p, path)) { journal_add(&o->j, kind, path); return; }
     struct DateStamp now;
     struct ClockData c = {0};
     char suffix[24];
@@ -442,12 +451,12 @@ static int plan_shared_file(Job *o, const File *f, const char *path, const uint8
     char theirs[16];
     int rule = is_forced(o->p, f->name) ? REPLACE_ALWAYS : f->replace;
     if (rule == REPLACE_ALWAYS) return 1;
-    if (rule == REPLACE_NEVER) { tell("Another file is there already, so it stays: %s", path); return 0; }
+    if (rule == REPLACE_NEVER) { tell("This file is already there and is not replaced: %s", path); return 0; }
     for (uint32_t i = 0; i < o->old.nshared; i++) {              /* the one we installed, unchanged */
         uint8_t was[32];
         if (same_name(o->old.shared[i] + 65, f->name) && unhex(o->old.shared[i], was) && !memcmp(was, sha, 32) && !*f->version) return 1;
     }
-    if (!file_version(path, theirs) || !*f->version) { tell("Another file is there already, so it stays: %s", path); return 0; }
+    if (!file_version(path, theirs) || !*f->version) { tell("This file is already there and is not replaced: %s", path); return 0; }
     if (version_compare(theirs, f->version) >= 0) { tell("%s stays, because version %s is not older than %s.", path, theirs, f->version); return 0; }
     tell("%s %s is replaced by version %s.", path, theirs, f->version);
     return 1;
@@ -692,7 +701,7 @@ static const char *plan_others(Job *o)
         for (uint32_t i = 0; i < o->j.n && !twice; i++) twice = o->j.list[i].kind != MAKE_DRAWER && o->j.list[i].kind != DROP_DRAWER && same_name(o->j.list[i].path, path);
         if (twice) return fail("The script changes a file that this installer changes already", path);
         if (a->kind == DO_REMOVE) {
-            if (there == IS_DRAWER && !(o->p->flags & BACKUPS)) return fail("The script can't remove a drawer without backups", path);
+            if (there == IS_DRAWER && !wants_backup(o->p, path)) return fail("The script can't remove a drawer without backups", path);
             put_away(o, MOVE_AWAY, path, 1);
             if (!o->j.bad) o->j.list[o->j.n - 1].late = 1;
             o->removed++;

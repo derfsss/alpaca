@@ -105,10 +105,11 @@ const char *restart_text(const Job *o)
     static char t[1000];
     if (!o->restart) return NULL;
     if (!o->p || o->must_restart) {
-        const char *a = o->p ? translate("The Amiga has to be restarted to finish the installation. Save your work in other programs first.") :
+        const char *a = o->p && o->restart == RESTART_COLD ?
+            translate("The Amiga needs a cold restart to finish the installation, as if it was switched off and on. Save your work in other programs first.") : o->p ? translate("The Amiga has to be restarted to finish the installation. Save your work in other programs first.") :
             translate("Restart the Amiga to finish uninstalling. Save your work in other programs first.");
         if (o->restart != RESTART_COLD) return a;
-        snprintf(t, sizeof t, "%.400s %.400s", a, translate("If nothing happens for a minute after that, switch the Amiga off and on again. Everything is saved."));     /* a cold restart hangs QEMU */
+        snprintf(t, sizeof t, "%.400s %.400s", a, translate("If nothing happens for a minute after that, switch the Amiga off and on again. Alpaca has finished."));     /* a cold restart hangs QEMU */
         return t;
     }
     snprintf(t, sizeof t, translate("This Amiga may still use the old version of: %.600s. After a restart it uses the new one. Save your work in other programs first."), o->in_use.s ? o->in_use.s : "?");

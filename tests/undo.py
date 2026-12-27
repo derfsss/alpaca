@@ -118,7 +118,7 @@ def cases(b, first=None):
                     if how == 'crash': yield k, f'{how} {n}', 'again'
                     continue
                 # How many steps undoing took: counted on from n after a failure, from 1 in a new start.
-                last = int(re.findall(r'^steps (\d+)', first[f'{k} {how} {n}'].split('TEST:')[1], re.M)[0])
+                last = int(re.findall(r'^steps (\d+)', first[f'{k} {how} {n}'].split('TEST: ')[1], re.M)[0])
                 low = n + 1 if how == 'fail' else 1
                 if last < low: continue
                 for m in sorted({last, max(low, last - 1), low + n * 7 % (last - low + 1)}):

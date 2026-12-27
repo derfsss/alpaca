@@ -7,6 +7,7 @@ Echo >LIBS:alpacatest/never "theirs"
 Echo >LIBS:alpacatest/gone "theirs"
 Echo >LIBS:alpacatest/gonedrawer/x "theirs"
 Echo >LIBS:alpacatest/wrong "theirs"
+Echo >LIBS:alpacatest/nokeep "theirs"
 Echo >LIBS:alpacatest/forced "their"
 Echo >LIBS:alpacatest/orig "original"
 Echo >LIBS:alpacatest/list "a*Ndriver*Nb"
@@ -66,6 +67,10 @@ Search >NIL: LIBS:alpacatest/list.bak-#? "e" QUIET
 Test:u/treesum -t "backup of list rc $RC, expected 0"
 Search >NIL: LIBS:alpacatest/wrong.bak-#? "e" QUIET
 Test:u/treesum -t "backup of wrong rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/nokeep "original" QUIET
+Test:u/treesum -t "copied without a backup rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/nokeep.bak-#? "e" QUIET
+Test:u/treesum -t "no backup of nokeep rc $RC, expected 5"
 Search >NIL: LIBS:alpacatest/gone.bak-#? "e" QUIET
 Test:u/treesum -t "backup of gone rc $RC, expected 0"
 Search >NIL: LIBS:alpacatest/gonedrawer.bak-#? "theirs" ALL QUIET

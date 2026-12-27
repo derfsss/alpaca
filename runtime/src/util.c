@@ -27,8 +27,8 @@ void log_line(const char *text)
 }
 const char *log_text(void) { return log_lines; }
 
-static const char *same(const char *s) { return s; }
-const char *(*translate)(const char *) = same;
+const char *no_translation(const char *s) { return s; }
+const char *(*translate)(const char *) = no_translation;
 
 const char *fail(const char *what, const char *path)
 {

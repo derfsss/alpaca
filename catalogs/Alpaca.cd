@@ -1,0 +1,586 @@
+; Alpaca's own texts, for translators. Made from the sources by "ALPACA_WRITE=1 cargo test".
+; The numbers come from the English texts, so a catalog fits every version of Alpaca.
+; Keep every % sign with what follows it, in the same order. _ is the key of a button.
+;
+MSG_002BBA97 (2865815//)
+Uninstall %s %s?\n%lu files will be removed from\n%.1000s
+;
+MSG_004701B5 (4653493//)
+Could not read the plan of an interrupted installation
+;
+MSG_01372A03 (20392451//)
+Warning: this disk did not keep the date of %s
+;
+MSG_014DB585 (21869957//)
+This command did not work (%d): %s
+;
+MSG_015C3116 (22819094//)
+A report for the author is in %s
+;
+MSG_02A829F8 (44575224//)
+Version %.40s is installed, and it is newer.\nThis installer has version %.40s.
+;
+MSG_02E1EC30 (48360496//)
+Drawer
+;
+MSG_031AE9E9 (52095465//)
+Missing: %s
+;
+MSG_0377ACD4 (58174676//)
+Remove your settings and your work too (files: %lu)? You can't get them back.
+;
+MSG_03D4C83D (64276541//)
+Before you can use it
+;
+MSG_040AF47A (67826810//)
+All the files it needs are there now.
+;
+MSG_044E8E6F (72257135//)
+It is uninstalled.
+;
+MSG_04E92D6E (82390382//)
+An answer is too long.
+;
+MSG_05631BE8 (90381288//)
+Could not save
+;
+MSG_05E4B82F (98875439//)
+OK
+;
+MSG_073B13B7 (121312183//)
+Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost.
+;
+MSG_0741AE65 (121744997//)
+Could not read
+;
+MSG_076A606F (124412015//)
+There is not enough free space on
+;
+MSG_07D6222D (131473965//)
+Where should its drawer go?
+;
+MSG_08838326 (142836518//)
+This component can't be used on this Amiga. LIST shows them all.
+;
+MSG_08CFBDBF (147832255//)
+It has to be installed in the drawer of %.100s: %s
+;
+MSG_09DF0844 (165611588//)
+%s\n\nYou can try again later, or give up undoing the old installation.
+;
+MSG_0ACE3873 (181287027//)
+Nothing was changed. Install these files first, or add LATER to install them afterwards.
+;
+MSG_0BCA3294 (197800596//)
+Ready
+;
+MSG_0BEE2239 (200155705//)
+Please write the complete name of the drawer, for example Work:MyDrawer.
+;
+MSG_0C15CA5D (202754653//)
+Stop the installation?\nEverything will be put back as it was.
+;
+MSG_0CF7920F (217551375//)
+Ready to change %s %s
+;
+MSG_0D10C19E (219201950//)
+The plan of an interrupted installation can't be used.
+;
+MSG_0DB5B89A (230013082//)
+Drawer: %s
+;
+MSG_0F0EBBDC (252623836//)
+If nothing happens for a minute after that, switch the Amiga off and on again. Alpaca has finished.
+;
+MSG_0F52D2DF (257086175//)
+Nothing was changed.
+;
+MSG_10AB2F4D (279654221//)
+(damaged)
+;
+MSG_10E3D113 (283365651//)
+There is not enough free memory.
+;
+MSG_112BDBFB (288087035//)
+Uninstalling %s %s
+;
+MSG_1205F1D5 (302379477//)
+A file name is too long.
+;
+MSG_14691A2A (342432298//)
+Nothing is missing
+;
+MSG_14A69973 (346462579//)
+This program is not installed any more.
+;
+MSG_15558940 (357927232//)
+Stopped.
+;
+MSG_157EE9F2 (360638962//)
+\n\nYour settings and your work (files: %lu):
+;
+MSG_15E9AE3C (367636028//)
+This is a link, so it stays: %s/%s
+;
+MSG_176B5950 (392911184//)
+%lu bytes
+;
+MSG_17C79EE3 (398958307//)
+Could not replace
+;
+MSG_182ADA6F (405461615//)
+This file was not written correctly
+;
+MSG_18A85258 (413684312//)
+The drawer that %.100s is in:
+;
+MSG_1928BD0F (422100239//)
+, optional, not chosen at first
+;
+MSG_1B257796 (455440278//)
+An unfinished installation can't be undone, because this disk is missing.\nInsert it, or add FORGET to give up undoing it. Missing
+;
+MSG_1BBF0612 (465503762//)
+Warning: this disk did not keep the comment of %s
+;
+MSG_1BCB5050 (466309200//)
+%.200s has been installed. The documents are in %.1800s
+;
+MSG_1DDCEF33 (501018419//)
+Copy of your settings: %s
+;
+MSG_1E963C77 (513162359//)
+Installed with Alpaca
+;
+MSG_2107C325 (554156837//)
+This file exists and doesn't belong to an earlier version, so nothing was changed
+;
+MSG_218EA1EC (562995692//)
+This file doesn't belong here
+;
+MSG_21A94940 (564742464//)
+This installer is damaged or incomplete. Please download it again.
+;
+MSG_23E786AD (602375853//)
+_Back
+;
+MSG_2451DBAC (609344428//)
+The record of the installed version is damaged.
+;
+MSG_245D816B (610107755//)
+There is a file with the name of a drawer
+;
+MSG_24C1D2C2 (616682178//)
+Warning: this disk did not keep the protection bits of %s
+;
+MSG_257440BE (628375742//)
+_Check
+;
+MSG_26478E7C (642223740//)
+Size
+;
+MSG_2664A6E8 (644130536//)
+SET needs id=answer, and this can't be used
+;
+MSG_26C8F99D (650705309//)
+The installer file could not be read.
+;
+MSG_27491BF7 (659102711//)
+This address could not be opened:\n%s
+;
+MSG_27B2CEC3 (666029763//)
+Finished
+;
+MSG_27FB68E9 (670787817//)
+Could not make the drawer
+;
+MSG_28BDC87C (683526268//)
+Keep them|Copy them, then remove...|Remove them too|Cancel
+;
+MSG_296A7BEF (694844399//)
+There is a drawer with the name of a file
+;
+MSG_2A1E8B71 (706644849//)
+Install the older version|Cancel
+;
+MSG_2AD28780 (718440320//)
+Component
+;
+MSG_2BB73019 (733425689//)
+Try again later|Give up undoing it
+;
+MSG_2C2E263D (741221949//)
+%.200s has been installed in %.1800s
+;
+MSG_2D610D8D (761335181//)
+It is already installed somewhere else. Uninstall that first
+;
+MSG_2E22CE0A (774032906//)
+Restart now|Later
+;
+MSG_2E7FF4BD (780137661//)
+Installed.
+;
+MSG_2FD2A01C (802332700//)
+Remove them|Back
+;
+MSG_31472BCB (826747851//)
+It needs %s.
+;
+MSG_31D6C943 (836159811//)
+Only the installer of the version that is installed can repair it.
+;
+MSG_320E9EF3 (839818995//)
+C_hoose...
+;
+MSG_3270C2B7 (846250679//)
+It can only be installed here
+;
+MSG_3325F1CE (858124750//)
+_Uninstall...
+;
+MSG_3335050F (859112719//)
+You changed this file, so it is kept: %s
+;
+MSG_335359A8 (861100456//)
+Alpaca has not installed this
+;
+MSG_337F0837 (863963191//)
+Stays, because other programs may use it: %s
+;
+MSG_347DC417 (880657431//)
+The script of this installer has a mistake. Please tell its author:
+;
+MSG_34B9B10A (884584714//)
+The record of the installed version is damaged
+;
+MSG_35064C6B (889605227//)
+The script changes a file that this installer changes already
+;
+MSG_36D9B8FA (920238330//)
+Checking the installer
+;
+MSG_37025EA9 (922902185//)
+%lu MB of memory are needed. This Amiga has %lu MB.
+;
+MSG_386B0435 (946537525//)
+Uninstall this first, because it is in the same drawer: %.1500s
+;
+MSG_38F44CB6 (955534518//)
+Files: %lu new, %lu replaced, %lu removed. %s will be written.
+;
+MSG_3B0B889A (990611610//)
+Uninstalled.
+;
+MSG_3C002124 (1006641444//)
+Licence_s...
+;
+MSG_3C5838C2 (1012414658//)
+Please fill in "%.100s".
+;
+MSG_3D194F7D (1025068925//)
+The Amiga has to be restarted to finish the installation. Save your work in other programs first.
+;
+MSG_3D6F7BA2 (1030716322//)
+Licences of this installer
+;
+MSG_3E349A5D (1043634781//)
+This file can't be read as a text
+;
+MSG_3E859E77 (1048944247//)
+%s %s is complete, and as it was installed.
+;
+MSG_3ECF98F6 (1053792502//)
+Always installed
+;
+MSG_3F1A7AA5 (1058699941//)
+Its record is damaged
+;
+MSG_3F43DEAE (1061412526//)
+Ready to repair %s %s
+;
+MSG_40294E23 (1076448803//)
+%.60s is needed, and this Amiga doesn't have it.
+;
+MSG_423BE444 (1111221316//)
+_Cancel
+;
+MSG_42726E19 (1114795545//)
+Could not put back
+;
+MSG_43A98955 (1135184213//)
+This drawer can't be used
+;
+MSG_44253B6B (1143290731//)
+Program
+;
+MSG_450B17E0 (1158354912//)
+Another installation is running, or this drawer can't be used
+;
+MSG_458C448D (1166820493//)
+_Restart now
+;
+MSG_45D67D4A (1171684682//)
+%s %s is replaced by version %s.
+;
+MSG_45EF8443 (1173324867//)
+_Next
+;
+MSG_46FE1132 (1191055666//)
+Could not finish
+;
+MSG_47F11CD6 (1206983894//)
+The script converts a file that isn't there
+;
+MSG_47FBFA0E (1207695886//)
+Could not save the changes
+;
+MSG_49768FCB (1232506827//)
+Another version, which is fine: %s
+;
+MSG_4979B29D (1232712349//)
+Could not remove
+;
+MSG_49B37CC8 (1236499656//)
+Installing
+;
+MSG_4AB1B8B7 (1253161143//)
+Can't be read: %s
+;
+MSG_4AD02111 (1255153937//)
+Its installer can repair it: start it again, or use REPAIR in the Shell.
+;
+MSG_4B058728 (1258653480//)
+Settings
+;
+MSG_4B8FBDC9 (1267711433//)
+%s\nGiven up. Files named alpaca-old-... may be left over.
+;
+MSG_4BA05F9A (1268801434//)
+This can't be uninstalled, because this Amiga may need it to start.
+;
+MSG_4BF87A60 (1274575456//)
+%.200s needs these files, which this Amiga doesn't have:
+;
+MSG_4CE5FFAA (1290141610//)
+This file can't be used
+;
+MSG_4D43C53A (1296287034//)
+Licences of %.200s
+;
+MSG_4D74F40D (1299510285//)
+Install it in this drawer:
+;
+MSG_4D7E3AFE (1300118270//)
+Ready to install %s %s
+;
+MSG_4F621B12 (1331829522//)
+SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.
+;
+MSG_4FA8A3BA (1336452026//)
+C_lose
+;
+MSG_5091564A (1351702090//)
+Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was.
+;
+MSG_51AAA083 (1370136707//)
+Everything was put back as it was.
+;
+MSG_5306599C (1392925084//)
+The installer was made with Alpaca and contains the following. These licences are not about the program that it installs.
+;
+MSG_53534686 (1397966470//)
+The installer is complete and undamaged.
+;
+MSG_537D2DA5 (1400712613//)
+%.200s %.20s or newer
+;
+MSG_538C8AAC (1401719468//)
+Not installed
+;
+MSG_53F03A72 (1408252530//)
+%.100s is not in this drawer: %s\nInstall it first, or choose the drawer that it is in.
+;
+MSG_54BE1AA0 (1421744800//)
+_Later
+;
+MSG_56AC9985 (1454152069//)
+Checking the files
+;
+MSG_572C08DD (1462503645//)
+The script can't remove a drawer without backups
+;
+MSG_57CC7C95 (1473019029//)
+Say where to install, for example: TO Work:MyDrawer
+;
+MSG_583202D4 (1479672532//)
+Its author has not named any.
+;
+MSG_588A5993 (1485461907//)
+Welcome
+;
+MSG_58C031D4 (1488990676//)
+Licence
+;
+MSG_5A74F849 (1517615177//)
+Repair|Keep them
+;
+MSG_5A7BFA06 (1518074374//)
+Your settings stay: %s
+;
+MSG_5BF348D4 (1542670548//)
+Installation complete
+;
+MSG_5C42B363 (1547875171//)
+This copy of Alpaca only knows INSTALLED, UNINSTALL, VERIFY and LICENCES.
+;
+MSG_5C6C0389 (1550582665//)
+Components
+;
+MSG_5D2DE84E (1563289678//)
+There is no such component. LIST shows them.
+;
+MSG_5D52F209 (1565717001//)
+%.60s %.20s or newer is needed. This Amiga has %s.
+;
+MSG_5DCDD537 (1573770551//)
+Version
+;
+MSG_5DD3A343 (1574150979//)
+The copy needs a new drawer, and this exists already
+;
+MSG_5EABD477 (1588319351//)
+This can't be installed
+;
+MSG_60D056F5 (1624266485//)
+Please install these files, which are still missing:
+;
+MSG_6119478F (1629046671//)
+It needs %s. %s has %s free.
+;
+MSG_611D9F2D (1629331245//)
+The installer could not find its own file.
+;
+MSG_6123C9F8 (1629735416//)
+Copying your settings
+;
+MSG_61278559 (1629979993//)
+Not as it was installed, so it is replaced: %s
+;
+MSG_6146109D (1631981725//)
+Afterwards the Amiga needs a cold restart.
+;
+MSG_6151A2AB (1632740011//)
+You can install %.200s now, but you can't use it before these files are there.
+;
+MSG_62F75D7C (1660378492//)
+Could not write
+;
+MSG_638685B9 (1669760441//)
+%.200s %.20s or newer (this Amiga has %.20s)
+;
+MSG_63CB0C85 (1674251397//)
+its record is damaged
+;
+MSG_64AD7DE4 (1689091556//)
+The Amiga did not restart. Switch it off and on again.
+;
+MSG_655A9E0A (1700437514//)
+Could not make the file
+;
+MSG_655E4773 (1700677491//)
+Ready to update to %s %s
+;
+MSG_66124BE8 (1712475112//)
+"%.100s" can't be used for %.60s.
+;
+MSG_66A63D81 (1722170753//)
+This file is changed: %s
+;
+MSG_66DE7A09 (1725856265//)
+Description
+;
+MSG_67028AFD (1728219901//)
+The name of this drawer has a character that can't be used.
+;
+MSG_679C5E83 (1738301059//)
+Changed, which is normal for settings: %s
+;
+MSG_68A99F91 (1755946897//)
+The Amiga needs a cold restart to finish the installation, as if it was switched off and on. Save your work in other programs first.
+;
+MSG_68D91832 (1759057970//)
+Stop|Continue
+;
+MSG_69522CD5 (1766993109//)
+_Install
+;
+MSG_69B7AE2F (1773645359//)
+Could not remove the old file
+;
+MSG_69D979D8 (1775860184//)
+Afterwards the Amiga has to be restarted.
+;
+MSG_6B3DD5A5 (1799214501//)
+REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.
+;
+MSG_6D3FB3E7 (1832891367//)
+I _agree
+;
+MSG_709CA778 (1889314680//)
+The window could not be opened.
+;
+MSG_71392383 (1899570051//)
+%s stays, because version %s is not older than %s.
+;
+MSG_71AD3809 (1907177481//)
+Changed or damaged: %s
+;
+MSG_72103C34 (1913666612//)
+A newer version is installed. Add OLDER to replace it.
+;
+MSG_72165E6C (1914068588//)
+An earlier installation was interrupted, so it was undone first.
+;
+MSG_72262961 (1915103585//)
+This file is already there and is not replaced: %s
+;
+MSG_7659019B (1985544603//)
+If you agree, the installation continues anyway, and you install the missing files yourself later.
+;
+MSG_76B55D0D (1991597325//)
+, optional
+;
+MSG_78791130 (2021200176//)
+The name of this file has a character that can't be used
+;
+MSG_7886D6E4 (2022102756//)
+This Amiga may still use the old version of: %.600s. After a restart it uses the new one. Save your work in other programs first.
+;
+MSG_7A1A75EA (2048554474//)
+Your settings are converted for this version: %s
+;
+MSG_7B2EC90B (2066663691//)
+It needs %s. %s has only %s free.
+;
+MSG_7CE9A04E (2095685710//)
+Where should the copy go?
+;
+MSG_7DCDF476 (2110649462//)
+Alpaca has installed nothing.
+;
+MSG_7DF97339 (2113499961//)
+Uninstall|Cancel
+;
+MSG_7E428A58 (2118290008//)
+The copy can't be in the drawer that is uninstalled
+;
+MSG_7E865750 (2122733392//)
+Missing files
+;
+MSG_7E8D783F (2123200575//)
+Restart the Amiga to finish uninstalling. Save your work in other programs first.
+;
+MSG_7F8A4EC9 (2139770569//)
+%.200s has been installed. Its own drawer is %.1800s
+;

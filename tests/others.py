@@ -24,7 +24,7 @@ function plan()
   if alpaca.exists("LIBS:alpacatest/orig") then alpaca.replace("ENVARC:alpacaothers") end
   if alpaca.size("LIBS:alpacatest/forced") == 6 then alpaca.replace("LIBS:alpacatest/forced") end
   for _, n in ipairs(alpaca.list("LIBS:alpacatest")) do if n:find("^gone") then alpaca.remove("LIBS:alpacatest/" .. n) end end
-  if alpaca.exists("LIBS:alpacatest/orig") then alpaca.copy("LIBS:alpacatest/orig", "LIBS:alpacatest/wrong") end
+  if alpaca.exists("LIBS:alpacatest/orig") then alpaca.copy("LIBS:alpacatest/orig", "LIBS:alpacatest/wrong") alpaca.copy("LIBS:alpacatest/orig", "LIBS:alpacatest/nokeep") alpaca.no_backup("LIBS:alpacatest/nokeep") end
 end
 """)
 put('twice.lua', b'function plan() alpaca.remove("LIBS:alpacatest/always") end\n')

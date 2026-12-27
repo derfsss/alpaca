@@ -25,6 +25,7 @@ int full_path(const char *path, char *out, int size);      /* works if the end o
 int stopped(void);                                         /* Ctrl-C, or the Cancel button */
 
 extern const char *(*translate)(const char *text);         /* fail() and tell() use it too */
+const char *no_translation(const char *text);
 
 /* How the work talks to the user. The Shell and the window each set their own. */
 extern void (*say)(const char *text);                      /* one line */

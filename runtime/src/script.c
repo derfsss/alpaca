@@ -262,6 +262,7 @@ static const char *complete_name(lua_State *L, int n)
 static int l_edit(lua_State *L) { const char *f = complete_name(L, 1); return add(L, DO_EDIT, f, luaL_checkstring(L, 2)); }
 static int l_remove(lua_State *L) { return add(L, DO_REMOVE, complete_name(L, 1), ""); }
 static int l_copy(lua_State *L) { const char *from = complete_name(L, 1); return add(L, DO_COPY, complete_name(L, 2), from); }
+static int l_no_backup(lua_State *L) { return add(L, DO_NO_BACKUP, complete_name(L, 1), ""); }
 static int l_replace(lua_State *L)
 {
     const char *f = luaL_checkstring(L, 1);
@@ -285,7 +286,7 @@ static const luaL_Reg functions[] = {
     {"stop", l_stop}, {"say", l_say}, {"value", l_value}, {"set", l_set}, {"selected", l_selected}, {"select", l_select}, {"drawer", l_drawer},
     {"installed", l_installed}, {"exists", l_exists}, {"file_version", l_file_version}, {"library", l_library}, {"compare", l_compare},
     {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
-    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"edit", l_edit}, {"remove", l_remove}, {"copy", l_copy}, {"replace", l_replace},
+    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"edit", l_edit}, {"remove", l_remove}, {"copy", l_copy}, {"replace", l_replace}, {"no_backup", l_no_backup},
     {"lock", l_lock}, {"describe", l_describe}, {"skip", l_skip}, {"contains", l_contains}, {"size", l_size}, {"list", l_list},
     {"cards", l_cards}, {"machine", l_machine}, {"restart", l_restart}, {NULL, NULL}};
 

@@ -70,7 +70,10 @@ system place, with for example `to = "LIBS:"`. It replaces only an older version
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
 and `texts` files are UTF-8. The user sees them in the character set of their Amiga, so Russian, for example, needs an
-Amiga set up for Russian. Uninstalling is done by the copy of Alpaca on the user's disk, which speaks English and German.
+Amiga set up for Russian.
+
+Users can also add a language for Alpaca's own words themselves, for all installers and for the copy of Alpaca that
+uninstalls: with a catalog in `LOCALE:Catalogs`, as for other programs. See [catalogs](catalogs/README.md).
 
 An `[[icon]]` is a PNG picture and its settings, or a finished `.info` file, which stays as it is.
 

@@ -152,7 +152,7 @@ static const char *work(Package *p, LONG *a)
     }
     if (!err && a[DRYRUN]) {
         job_show(&job);
-        if (job.restart) tell("Afterwards the Amiga has to be restarted.");
+        if (job.restart) tell(job.restart == RESTART_COLD ? "Afterwards the Amiga needs a cold restart." : "Afterwards the Amiga has to be restarted.");
         say("Nothing was changed.");
     } else if (!err && !(err = job_run(&job))) {
         say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
@@ -210,6 +210,7 @@ int main(int argc, char **argv)
     }
     if (err) rc = RETURN_FAIL;
     package_close(&p);
+    close_language();
     IDOS->SetProcWindow(old);
 #ifdef ALPACA_TEST
     if (!window) printf("steps %d\n", test_steps);

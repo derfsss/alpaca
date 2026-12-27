@@ -1,0 +1,65 @@
+; Needs the files of language.py in Test:l, with the runtime without a package as Test:l/alpaca, the version 1 of undo.py as
+; Test:u/v1, the example weather as Test:a/weather, and treesum in Test:u. No Alpaca.catalog may be in LOCALE:Catalogs.
+FailAt 30
+MakeDir >NIL: LOCALE:Catalogs/dutch LOCALE:Catalogs/polish LOCALE:Catalogs/german
+Delete >NIL: SYS:Alpaca ALL FORCE QUIET
+Test:l/alpaca INSTALLED LANGUAGE dutch >RAM:o
+Search >NIL: RAM:o "Alpaca has installed nothing" QUIET
+Test:u/treesum -t "no catalog: English rc $RC, expected 0"
+Copy Test:l/dutch LOCALE:Catalogs/dutch/Alpaca.catalog
+Copy Test:l/polish LOCALE:Catalogs/polish/Alpaca.catalog
+Test:l/alpaca INSTALLED LANGUAGE dutch >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "NL niets" QUIET
+Test:u/treesum -t "catalog by name rc $RC, expected 0"
+Test:u/v1 TO Test:out QUIET
+Test:u/v1 UNINSTALL org.alpaca.undo LANGUAGE dutch >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "NL lade" QUIET
+Test:u/treesum -t "a text with other % signs is ignored rc $RC, expected 5"
+Test:u/v1 CHECK LANGUAGE dutch >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "NL compleet" QUIET
+Test:u/treesum -t "package without this language, own words from the catalog rc $RC, expected 0"
+Copy Test:l/p-dutch ENV:Sys/locale.prefs
+Wait 2
+Test:l/alpaca INSTALLED >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "NL niets" QUIET
+Test:u/treesum -t "dutch before german rc $RC, expected 0"
+Test:a/weather CHECK >RAM:o
+Search >NIL: RAM:o "NL compleet" QUIET
+Test:u/treesum -t "package in german: no dutch words between rc $RC, expected 5"
+Copy Test:l/p-german ENV:Sys/locale.prefs
+Wait 2
+Test:l/alpaca INSTALLED >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "nichts" QUIET
+Test:u/treesum -t "german before dutch, built in rc $RC, expected 0"
+Copy Test:l/p-gap ENV:Sys/locale.prefs
+Wait 2
+Test:l/alpaca INSTALLED >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "nichts" QUIET
+Test:u/treesum -t "a language after an empty place rc $RC, expected 0"
+Copy Test:l/p-british ENV:Sys/locale.prefs
+Wait 2
+Test:l/alpaca INSTALLED >RAM:o
+Search >NIL: RAM:o "Alpaca has installed nothing" QUIET
+Test:u/treesum -t "english-british is English rc $RC, expected 0"
+Copy Test:l/p-polish ENV:Sys/locale.prefs
+Wait 2
+Test:l/alpaca INSTALLED >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "PL " QUIET
+Test:u/treesum -t "a catalog in another character set rc $RC, expected 0"
+; AmigaOS keeps an opened catalog in memory after its file is deleted, so this one comes last.
+Copy Test:l/p-german ENV:Sys/locale.prefs
+Wait 2
+Copy Test:l/german LOCALE:Catalogs/german/Alpaca.catalog
+Test:l/alpaca INSTALLED >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "DE Katalog" QUIET
+Test:u/treesum -t "a german catalog comes before the built in words rc $RC, expected 0"
+Copy ENVARC:Sys/locale.prefs ENV:Sys/locale.prefs
+Delete >NIL: LOCALE:Catalogs/german/Alpaca.catalog LOCALE:Catalogs/dutch/Alpaca.catalog LOCALE:Catalogs/polish/Alpaca.catalog RAM:o
