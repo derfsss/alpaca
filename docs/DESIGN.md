@@ -385,16 +385,11 @@ from the Shell without questions, problem report, command-line builder and check
 **Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer,
 files that belong to others, Kickstart modules, the "Installed with Alpaca" window, a program in several installers, catalogs.
 
-**Next, found missing when the graphics drivers were packaged** (the user, 27 December 2026):
-
-- Download a file that is missing, for example a library from OS4Depot. Its checksum has to be in the package.
-- Add entries to the Workbench context menu (ContextMenus), and take them out again when uninstalling.
-- Add a docky to AmiDock, keeping everything that is in the dock already.
-- A button on the last page that opens a document.
-- The user can choose where the copies of replaced files go.
+**Next** (the user, 27 December 2026): what was missing when the graphics drivers were packaged, see "Next steps" below. After
+that, the graphics drivers' package gets what had to be left out.
 
 **Later:** links between files, themes, sound, passwords, signing, online updates, preview on Windows, visual editor,
-AmiUpdate and OS4Depot output, automatic install tests, a plain list of old and new setting names (without a script).
+AmiUpdate and OS4Depot output, automatic install tests.
 
 **Not planned:** encrypted packages.
 
@@ -413,6 +408,35 @@ Each stage ends with something that runs, tested on QEMU.
 
 Undo comes before the pages because everything else depends on it. In stage 2 we also cut the machine's power half
 way through installing, on purpose, many times.
+
+## Next steps
+
+Planned on 27 December 2026. Each step ends with its own test, German texts and documentation. Steps 2 to 4 change the journal or the
+record, so the whole crash series and the power cuts run once after step 4, and again after step 6.
+
+| Step | What | How |
+|---|---|---|
+| 1 | Open a document from the last page. AlpacaTrace names the current drawer when a file with a short name isn't found | Workbench's `OpenWorkbenchObjectA()`, which does what a double-click does. It must also work when the page has only **Restart now** |
+| 2 | Entries in texts that belong to others: the Workbench context menu (`contextmenus.cfg`) and AmiDock (`AmiDock.amiga.com.xml`) | One function for both, below |
+| 3 | The user chooses if replaced files are kept, and where. Also the drawer of a component, for example an SDK | On another volume the file is copied and compared before the old one goes. The copies keep their path, so equal names don't meet. The record has the place |
+| 4 | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
+| 5 | Try out downloading, before it is designed | Unpacking with `xadmaster.library`, HTTPS with AmiSSL, no network, a wrong checksum, stopping half way |
+| 6 | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without AmiSSL or a network, the page for missing files stays as it is today |
+| 7 | The graphics drivers' package again | The context menu, GPUDocky, the introduction's button, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu |
+
+**Entries in other programs' texts (step 2):**
+
+- The record has the entry itself, not the old text. Uninstalling takes out only our entry, because the user may have changed the
+  menu or the dock since. An entry the user changed stays.
+- An entry that is there already, also from another installer, is left alone and isn't ours.
+- `ENVARC:` and `ENV:` are both changed. An unknown layout is left alone, and the user is told.
+- A running AmiDock is told only after the decision that the installation is complete, so undoing never has to take it back.
+
+**Old installations:** the new version has to read the records and journals that today's version wrote. The graphics drivers on the
+X5000 have such a record, so updating from it is one of the tests.
+
+**Not part of Alpaca:** a text for virtio-gpu needs only `alpaca.cards()` in the package's script. The debug archives are packages of
+their own.
 
 ## Rules
 
