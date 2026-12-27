@@ -27,8 +27,8 @@ def put(name, data):
     f = os.path.join(d, 'put'); open(f, 'wb').write(data)
     devhub('put', machine, f'{f}=RAM:alpaca-put')            # DevHub can't rename in ENV:
     run(f'Copy RAM:alpaca-put {name}'); run('Delete RAM:alpaca-put QUIET')
-def differ(a, b): print(*[l for l in difflib.unified_diff((b or b'').decode('latin-1').split('\n'), (a or b'').decode('latin-1').split('\n'), lineterm='', n=1)][:30], sep='\n')
-def plain(t): return re.sub(rb'(<key>(Height|Width)</key>\s*<integer>)\d+', rb'\1', t)      # AmiDock writes its own size there
+def differ(a, b): a, b = plain(a), plain(b); a == b or print(*[l for l in difflib.unified_diff((b or b'').decode('latin-1').split('\n'), (a or b'').decode('latin-1').split('\n'), lineterm='', n=1)][:30], sep='\n')
+def plain(t): return t and re.sub(rb'(<key>(Height|Width)</key>\s*<integer>)\d+', rb'\1', t)  # AmiDock writes its own size there
 def both(name): return get('ENVARC:' + name), get('ENV:' + name)
 
 def make(name, version, entries):
@@ -76,11 +76,11 @@ try:
     check('the dock has the object once', x.count(b'<string>Test:Entries/one</string>') == 1 and y.count(b'<string>Test:Entries/one</string>') == 1)
     check('the record has all three', get('SYS:Alpaca/records/org.alpaca.entries').count(b'\tAlpaca ') == 3)
     time.sleep(3)
-    check('AmiDock has not written over it', get('ENVARC:' + DOCK) == x)
+    check('AmiDock has not written over it', plain(get('ENVARC:' + DOCK)) == plain(x))
     devhub('picture', machine, os.path.join(d, 'dock.png'))
     alpaca_run(f'{AT}/v1')
     now = both(MENU), both(DOCK); differ(now[1][0], x)
-    check('installing again changes nothing', now == ((a, a), (x, y)))
+    check('installing again changes nothing', now[0] == (a, a) and tuple(map(plain, now[1])) == (plain(x), plain(y)))
     r = alpaca_run(f'{AT}/v2')
     b, e = both(MENU)
     check('the update takes out the old entries and adds the new one', b'Alpaca one' not in b and b'Alpaca extra' not in b and b.count(b'Alpaca two') == 1 and b == e)
