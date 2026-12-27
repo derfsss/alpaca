@@ -141,7 +141,7 @@ static const char *work(Package *p, LONG *a)
         if (!err) err = form_missing();
         if (!err) err = script_call("check", NULL);
         Text missing = {0};
-        if (!err && missing_files(p, &missing)) {
+        if (!err && missing_files(p, &missing, 0)) {
             tell("%.200s needs these files, which this Amiga doesn't have:", p->name);
             page_print(&missing);
             if (!a[LATER] && !a[DRYRUN]) err = "Nothing was changed. Install these files first, or add LATER to install them afterwards.";

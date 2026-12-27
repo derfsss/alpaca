@@ -403,7 +403,7 @@ static const char *missing_text(int *missing)
     char t[400];
     text_free(&page_text);
     Text list = {0};
-    *missing = missing_files(pkg, &list);
+    *missing = missing_files(pkg, &list, 0);
     if (*missing) {
         view_add(&page_text, 'h', tr("Missing files"));
         snprintf(t, sizeof t, tr("%.200s needs these files, which this Amiga doesn't have:"), pkg->name);
@@ -447,7 +447,7 @@ static const char *end_text(const char *err)
         if (own) text_add(&page_text, "%s", (char *)own + head);
         free(own);
         Text list = {0};
-        if (missing_files(pkg, &list)) {
+        if (missing_files(pkg, &list, 1)) {
             view_add(&page_text, 'H', tr("Before you can use it"));
             view_add(&page_text, 'p', tr("Please install these files, which are still missing:"));
             text_add(&page_text, "%s", list.s ? list.s : "");
@@ -470,7 +470,7 @@ static int make_steps(int update)
         if (g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
     }
     Text list = {0};
-    if (missing_files(pkg, &list)) add_step(S_MISSING, tr("Missing files"), 0);
+    if (missing_files(pkg, &list, 1)) add_step(S_MISSING, tr("Missing files"), 0);
     text_free(&list);
     int choice = 0;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;

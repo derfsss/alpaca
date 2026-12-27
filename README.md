@@ -85,7 +85,7 @@ note = "in [some.lha on OS4Depot](https://os4depot.net/...)"    # what it is, or
 ```
 
 If anything like that is missing, a page before the choice of the drawer lists it, and the user has to press "I agree" to
-install the program anyway and those files later. The last page names what is still missing. In the Shell the installation
+install the program anyway and those files later. The last page lists the names of the files that are still missing. In the Shell the installation
 stops, unless `LATER` is given.
 
 ### Copyright and trademarks

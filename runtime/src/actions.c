@@ -106,7 +106,7 @@ static void library_in_memory(const char *path, char *out, size_t size)
 }
 
 /* The file is only looked at. Opening a library can start a lot, for example a graphics driver. */
-int missing_files(const Package *p, Text *t)
+int missing_files(const Package *p, Text *t, int only_names)
 {
     int missing = 0;
     for (uint32_t i = 0; i < p->nactions; i++) {
@@ -128,6 +128,7 @@ int missing_files(const Package *p, Text *t)
         IDOS->SetIoErr(0);
         if (found) continue;
         missing++;
+        if (only_names) { text_add(t, "l%s\n", a->a); continue; }
         if (any) strlcpy(line, a->a, sizeof line);
         else if (*have) snprintf(line, sizeof line, tr("%.200s %.20s or newer (this Amiga has %.20s)"), a->a, need, have);
         else snprintf(line, sizeof line, tr("%.200s %.20s or newer"), a->a, need);
