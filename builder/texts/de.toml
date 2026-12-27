@@ -184,6 +184,8 @@
 "If you agree, the installation continues anyway, and you install the missing files yourself later." = "Wenn Sie zustimmen, wird die Installation trotzdem fortgesetzt, und Sie installieren die fehlenden Dateien später selbst."
 "Nothing is missing" = "Es fehlt nichts"
 "All the files it needs are there now." = "Alle benötigten Dateien sind jetzt vorhanden."
+"This Amiga doesn't have these files:" = "Auf diesem Amiga fehlen diese Dateien:"
+"You can install %.200s now. Only what needs these files won't work before they are there." = "Sie können %.200s jetzt installieren. Nur was diese Dateien braucht, funktioniert erst, wenn sie vorhanden sind."
 "Before you can use it" = "Bevor Sie es benutzen können"
 "Please install these files, which are still missing:" = "Bitte installieren Sie diese Dateien, die noch fehlen:"
 "%.200s has been installed. The documents are in %.1800s" = "%.200s wurde installiert. Die Dokumente sind in %.1800s"

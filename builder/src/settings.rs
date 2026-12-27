@@ -335,6 +335,9 @@ pub struct Requires {
     /// The user may install it afterwards, but has to agree to that on a page that lists what is missing.
     #[serde(default)]
     pub later: bool,
+    /// The program works without it, except for something that note names. Only with later.
+    #[serde(default)]
+    pub optional: bool,
     /// What it is, or where to get it. It can have a link.
     pub note: Option<String>,
     /// Alpaca can get it from the internet, if the user wants that. Only with later.

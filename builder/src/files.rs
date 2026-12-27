@@ -112,8 +112,8 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                     if i > 0 { name.push(b'/') }
                     name.extend(check_part(part).map_err(whom)?);
                 }
-                if !name.contains(&b':') && matches!(f.replace, Some(Replace::Older | Replace::Never)) {
-                    return Err(whom("replace: in the program's own drawer it can only be \"always\". Without it, the installer stops at a file of somebody else".into()));
+                if !name.contains(&b':') && (matches!(f.replace, Some(Replace::Older)) || f.replace == Some(Replace::Never) && !f.to.starts_with("{component}")) {
+                    return Err(whom("replace: in the program's own drawer it can only be \"always\", and in a component's drawer \"always\" or \"never\". Without it, the installer stops at a file of somebody else".into()));
                 }
                 if f.restart == Restart::Warm && fold(&name).starts_with(&fold(b"SYS:Kickstart/")) {
                     return Err(whom("restart = \"warm\": only a cold restart loads the files in SYS:Kickstart again".into()));

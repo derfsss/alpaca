@@ -148,7 +148,8 @@ static const char *work(Package *p, LONG *a)
         if (!err) err = script_call("check", NULL);
         Text missing = {0};
         if (!err && missing_files(p, &missing, 0)) {
-            tell("%.200s needs these files, which this Amiga doesn't have:", p->name);
+            if (missing_needed(p)) tell("%.200s needs these files, which this Amiga doesn't have:", p->name);
+            else tell("This Amiga doesn't have these files:");
             page_print(&missing);
             Text offer = {0};
             int offers = download_offer(p, &offer), still = 1;

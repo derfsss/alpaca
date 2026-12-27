@@ -266,6 +266,19 @@ static int l_edit(lua_State *L) { const char *f = complete_name(L, 1); return ad
 static int l_remove(lua_State *L) { return add(L, DO_REMOVE, complete_name(L, 1), ""); }
 static int l_copy(lua_State *L) { const char *from = complete_name(L, 1); return add(L, DO_COPY, complete_name(L, 2), from); }
 static int l_no_backup(lua_State *L) { return add(L, DO_NO_BACKUP, complete_name(L, 1), ""); }
+static int l_backup(lua_State *L) { return add(L, DO_BACKUP, complete_name(L, 1), ""); }
+/* Whether a file of [[requires]] with later is needed, when its version alone doesn't tell. */
+static int l_need(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1);
+    int found = 0;
+    luaL_checktype(L, 2, LUA_TBOOLEAN);
+    if (when == PLANNING) return luaL_error(L, "this works only in start()");
+    for (uint32_t i = 0; i < pkg->nactions; i++)
+        if (pkg->actions[i].kind == DO_LATER && same_name(pkg->actions[i].a, name)) { pkg->actions[i].needed = lua_toboolean(L, 2) ? 1 : -1; found = 1; }
+    if (!found) return luaL_error(L, "[[requires]] has no \"%s\" with later = true", name);
+    return 0;
+}
 static int l_replace(lua_State *L)
 {
     const char *f = luaL_checkstring(L, 1);
@@ -289,7 +302,7 @@ static const luaL_Reg functions[] = {
     {"stop", l_stop}, {"say", l_say}, {"value", l_value}, {"set", l_set}, {"selected", l_selected}, {"select", l_select}, {"drawer", l_drawer},
     {"installed", l_installed}, {"exists", l_exists}, {"file_version", l_file_version}, {"library", l_library}, {"compare", l_compare},
     {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
-    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"edit", l_edit}, {"remove", l_remove}, {"copy", l_copy}, {"replace", l_replace}, {"no_backup", l_no_backup},
+    {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"edit", l_edit}, {"remove", l_remove}, {"copy", l_copy}, {"replace", l_replace}, {"no_backup", l_no_backup}, {"backup", l_backup}, {"need", l_need},
     {"lock", l_lock}, {"describe", l_describe}, {"skip", l_skip}, {"contains", l_contains}, {"size", l_size}, {"list", l_list},
     {"cards", l_cards}, {"machine", l_machine}, {"restart", l_restart}, {NULL, NULL}};
 

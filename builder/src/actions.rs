@@ -19,6 +19,7 @@ pub enum Kind {
     Dock = 13,
     Names = 14,
     Fetch = 15,
+    Optional = 16,
 }
 
 #[derive(Debug)]
@@ -118,10 +119,11 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
             if let Some(n) = &r.note { b.push(b' '); b.extend(crate::pages::inline(n)?) }
             if let Some(d) = crate::pages::documents(&b).first() { return Err(format!("the link \"{d}\": only the page of type \"finish\" can open a document")) }
             if let Some(d) = &r.download { out.push(Action { kind: Kind::Fetch, component: 0xffff, a: what.clone(), b: download(d, r)? }) }
+            if r.optional { out.push(Action { kind: Kind::Optional, component: 0xffff, a: what.clone(), b: Vec::new() }) }
             out.push(Action { kind: Kind::Later, component: 0xffff, a: what, b });
             continue;
         }
-        if r.file.is_some() || r.note.is_some() || r.download.is_some() { return Err("[[requires]]: file, note and download need later = true".into()) }
+        if r.file.is_some() || r.optional || r.note.is_some() || r.download.is_some() { return Err("[[requires]]: file, optional, note and download need later = true".into()) }
         let (kind, a, b) = match (&r.library, &r.version, r.memory) {
             (Some(l), v, None) => {
                 let v = v.as_deref().unwrap_or("0.0");

@@ -27,11 +27,11 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_FETCH, DO_LAST = DO_FETCH, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_FETCH, DO_OPTIONAL, DO_LAST = DO_OPTIONAL, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP, DO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */
-typedef struct { int kind, script; uint32_t component; const char *a, *b; } Action;   /* component 0xffff: always */
+typedef struct { int kind, script; uint32_t component; const char *a, *b; int needed; } Action;   /* component 0xffff: always. needed: for DO_LATER, what a script says: 1 yes, -1 no */
 typedef struct {
     BPTR fh;
     uint8_t *index;                 /* the strings below point into this */

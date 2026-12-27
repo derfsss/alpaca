@@ -174,14 +174,14 @@ static const char *check_space(const char *drawer, uint64_t need)
     return err;
 }
 
-static int wants_backup(const Package *p, const char *path)
+static int script_says(const Package *p, int kind, const char *path)
 {
     char full[PATHLEN];
-    if (!p || !(p->flags & BACKUPS)) return 0;
     for (uint32_t i = 0; i < p->nactions; i++)
-        if (p->actions[i].kind == DO_NO_BACKUP && full_path(p->actions[i].a, full, sizeof full) && same_name(full, path)) return 0;
-    return 1;
+        if (p->actions[i].kind == kind && full_path(p->actions[i].a, full, sizeof full) && same_name(full, path)) return 1;
+    return 0;
 }
+static int wants_backup(const Package *p, const char *path) { return p && (p->flags & BACKUPS) && !script_says(p, DO_NO_BACKUP, path); }
 
 /* The user gets the old file as a backup, if the package wants that. Otherwise it is there only until the end. */
 static struct ClockData today(void)
@@ -219,7 +219,7 @@ static void put_in_drawer(Job *o, Kind kind, const char *path, const char *day)
 }
 static void put_away(Job *o, Kind kind, const char *path, int is_others)
 {
-    const int keep = o->p && (o->p->flags & ASK_BACKUPS) && look(path, NULL) == IS_FILE ? o->p->keep : BESIDE;    /* a drawer always stays beside */
+    const int keep = o->p && (o->p->flags & ASK_BACKUPS) && look(path, NULL) == IS_FILE && !script_says(o->p, DO_BACKUP, path) ? o->p->keep : BESIDE;    /* a drawer always stays beside */
     if (!is_others || !wants_backup(o->p, path) || keep == NOT_KEPT) { journal_add(&o->j, kind, path); return; }
     struct ClockData c = today();
     char suffix[24];
@@ -1066,6 +1066,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             else if (!ours) continue;
         }
         else if (!was && !own && f->replace == REPLACE_ALWAYS) { plan_replace(o, i, path, 1); o->replaced++; }
+        else if (!was && !own && f->replace == REPLACE_NEVER) { kept(path); continue; }
         else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
         else if (!was && own) kept(path);                         /* from an earlier installation */
         else if (!was) { IDOS->SetIoErr(0); return fail("This file exists and doesn't belong to an earlier version, so nothing was changed", path); }

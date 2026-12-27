@@ -434,6 +434,9 @@ This can't be uninstalled, because this Amiga may need it to start.
 MSG_4BF87A60 (1274575456//)
 %.200s needs these files, which this Amiga doesn't have:
 ;
+MSG_4C645485 (1281643653//)
+You can install %.200s now. Only what needs these files won't work before they are there.
+;
 MSG_4CE5FFAA (1290141610//)
 This file can't be used
 ;
@@ -457,6 +460,9 @@ SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new dra
 ;
 MSG_4FA8A3BA (1336452026//)
 C_lose
+;
+MSG_50010F72 (1342246770//)
+This Amiga doesn't have these files:
 ;
 MSG_508D6E39 (1351446073//)
 Each part needs a drawer of its own, and this one is used twice

@@ -189,7 +189,7 @@ const char *package_open(Package *p, const char *path)
     if (!(p->actions = calloc(p->nactions + 1, sizeof *p->actions))) return MEMORY;
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
-        a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
+        a->needed = 0; a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
         if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER || a->kind == DO_NAMES) && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
@@ -308,7 +308,7 @@ int package_add(Package *p, int kind, const char *a, const char *b)
     Action *l = realloc(p->actions, (p->nactions + 1) * sizeof *l);
     if (!l) return 0;
     p->actions = l;
-    Action n = {kind, 1, 0xffff, strdup(a), strdup(b)};
+    Action n = {kind, 1, 0xffff, strdup(a), strdup(b), 0};
     if (!n.a || !n.b) { free((void *)n.a); free((void *)n.b); return 0; }
     l[p->nactions++] = n;
     return 1;

@@ -61,6 +61,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 13 entry in AmiDock | Name | Program |
     | 14 new names for settings | File | The character between name and value (a space for spaces and tabs), then a line for each: old name, tab, new name or nothing |
     | 15 download for a kind 11 | The same first string as there | Lines: address, SHA-256, size in bytes, the name in the archive or nothing, the complete name that it is installed as |
+    | 16 the program works without a kind 11 | The same first string as there | Empty |
 
     In the second string of 1, 2, 3, 4, 7, 12 and 13, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),

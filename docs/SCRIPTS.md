@@ -49,6 +49,7 @@ undoing, updating and uninstalling work for a script's changes too, with nothing
 | `alpaca.machine()` | The name of the Amiga, and the number of its processor type (`GCIT_Model` in AmigaOS's `exec/exectags.h`) |
 | `alpaca.lock(component, yes)` | As `select()`, and the user can't change it. Only in `start()` and `check()` |
 | `alpaca.describe(component, text)` | Another description, for example why it is locked |
+| `alpaca.need(name, yes)` | Is this file of `[[requires]]` with `later = true` missing or not? Instead of comparing versions, for example when only one version is right. A download then replaces what is there. Only in `start()` |
 | `alpaca.skip(field)` | Leaves out the form that has this question. Only in `start()`. The answer is then the default, or what `set()` gave |
 | `alpaca.say(text)` | Shows a line on the Ready page and at the end |
 | `alpaca.stop(text)` | Stops. In `check()`, the user sees the text and stays on the page |
@@ -66,6 +67,7 @@ Only in `plan()`:
 | `alpaca.edit(path, text)` | New contents for a text file that belongs to others. See below |
 | `alpaca.copy(from, to)` | Copies a file of this Amiga |
 | `alpaca.remove(path)` | Removes a file. A drawer too, if the package has `backups = true` |
+| `alpaca.backup(path)` | With `backups = "ask"`: the old file stays beside the new one, even if the user wants no backups |
 | `alpaca.no_backup(path)` | With `backups = true`: what this package replaces or removes there isn't kept as `.bak-date`. Undoing still works |
 | `alpaca.run(command)` | A command for after the installation. **Alpaca can't undo what it does** |
 | `alpaca.restart(kind)` | The Amiga has to be restarted afterwards: `"warm"`, or `"cold"` for files in `SYS:Kickstart` |

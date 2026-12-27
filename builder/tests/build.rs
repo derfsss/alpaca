@@ -120,6 +120,8 @@ fn downloads() {
     let small = make(&d, &one("{ from = \"p\" }")).unwrap();
     assert!(out.len() > small.len() + 1_000_000, "the downloader is only in a package that needs it");
     assert!(has(&make(&d, &with("file = \"FONTS:x.font\"", &good)).unwrap(), &format!("5\n\nFONTS:x.font\0")));
+    make(&d, &with(&format!("{lib}\noptional = true"), &good)).unwrap();
+    error(&d, &format!("[[requires]]\n{lib}\noptional = true\n{}", one("{ from = \"p\" }")), "need later = true");
     error(&d, &with(lib, &good.replace("https", "ftp")), "https://");
     error(&d, &with(lib, &good.replace("a.lha", "a b.lha")), "%20");
     error(&d, &with(lib, &good.replace("a.lha", "a`x`.lha")), "address can't be used");

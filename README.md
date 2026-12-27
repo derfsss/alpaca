@@ -96,6 +96,9 @@ If anything like that is missing, a page before the choice of the drawer lists i
 install the program anyway and those files later. The last page lists the names of the files that are still missing. In the Shell the installation
 stops, unless `LATER` is given.
 
+If the program works without it, except for one part, say so with `optional = true`, and name that part in `note`. The page then
+doesn't say that the program can't be used before the file is there.
+
 The installer can also get such a file from the internet, if the user wants that:
 
 ```toml
@@ -168,7 +171,8 @@ files = [{ from = "sdk/**", to = "{component}" }]
 ```
 
 If the Amiga has no `SDK:`, the suggestion is a drawer in `Work:` or `SYS:`. An update suggests the drawer that was chosen last time.
-In a script, `alpaca.drawer("sdk")` is this drawer. In the Shell, the choices are `DRAWERS "sdk=Work:SDK"` and `BACKUPS BESIDE`, `NONE`
+The installer stops at a file there that isn't from an earlier
+version, unless the line says `replace = "always"` or `"never"`. In a script, `alpaca.drawer("sdk")` is this drawer. In the Shell, the choices are `DRAWERS "sdk=Work:SDK"` and `BACKUPS BESIDE`, `NONE`
 or a drawer.
 
 ### Copyright and trademarks

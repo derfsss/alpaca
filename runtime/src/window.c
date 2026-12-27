@@ -504,10 +504,12 @@ static const char *missing_text(int *missing)
     *missing = missing_files(pkg, &list, 0);
     if (*missing) {
         view_add(&page_text, 'h', tr("Missing files"));
-        snprintf(t, sizeof t, tr("%.200s needs these files, which this Amiga doesn't have:"), pkg->name);
-        view_add(&page_text, 'p', t);
+        const int needed = missing_needed(pkg);
+        if (needed) snprintf(t, sizeof t, tr("%.200s needs these files, which this Amiga doesn't have:"), pkg->name);
+        view_add(&page_text, 'p', needed ? t : tr("This Amiga doesn't have these files:"));
         text_add(&page_text, "%s", list.s ? list.s : "");
-        snprintf(t, sizeof t, tr("You can install %.200s now, but you can't use it before these files are there."), pkg->name);
+        if (needed) snprintf(t, sizeof t, tr("You can install %.200s now, but you can't use it before these files are there."), pkg->name);
+        else snprintf(t, sizeof t, tr("You can install %.200s now. Only what needs these files won't work before they are there."), pkg->name);
         view_add(&page_text, 'p', t);
         view_add(&page_text, 'p', tr("If you agree, the installation continues anyway, and you install the missing files yourself later."));
         Text offer = {0};
@@ -558,7 +560,7 @@ static const char *end_text(const char *err)
         free(own);
         Text list = {0};
         if (missing_files(pkg, &list, 1)) {
-            view_add(&page_text, 'H', tr("Before you can use it"));
+            view_add(&page_text, 'H', missing_needed(pkg) ? tr("Before you can use it") : tr("Missing files"));
             view_add(&page_text, 'p', tr("Please install these files, which are still missing:"));
             text_add(&page_text, "%s", list.s ? list.s : "");
         }

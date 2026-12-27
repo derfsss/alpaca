@@ -119,8 +119,8 @@ int missing_files(const Package *p, Text *t, int only_names)
         strlcpy(need, a->b, n + 1 < sizeof need ? n + 1 : sizeof need);
         int library = !strchr(a->a, ':'), found = 0, any = !version_compare(need, "0.0");
         if (library) library_in_memory(a->a, have, sizeof have);
-        found = *have && version_compare(have, need) >= 0;
-        for (int k = library; !found && k < (library ? 3 : 1); k++) {
+        found = a->needed ? a->needed < 0 : *have && version_compare(have, need) >= 0;
+        for (int k = library; !a->needed && !found && k < (library ? 3 : 1); k++) {
             snprintf(path, sizeof path, "%s%s", places[k], a->a);
             if (look(path, NULL) != IS_FILE) continue;
             found = any || !file_version(path, v) || version_compare(v, need) >= 0;     /* a file that doesn't tell is good enough */
@@ -137,6 +137,21 @@ int missing_files(const Package *p, Text *t, int only_names)
         text_add(t, "l%s%s%s\n", line, a->b[n] ? ": " : "", a->b[n] ? a->b + n + 1 : "");
     }
     return missing;
+}
+
+/* Is one of them missing that the program can't do without? */
+int missing_needed(const Package *p)
+{
+    Text t = {0};
+    int left = missing_files(p, &t, 1);
+    for (uint32_t i = 0; t.s && i < p->nactions; i++) {
+        char want[300];
+        snprintf(want, sizeof want, "l%s\n", p->actions[i].a);
+        const char *found = p->actions[i].kind == DO_OPTIONAL ? strstr(t.s, want) : NULL;
+        if (found && (found == t.s || found[-1] == '\n')) left--;
+    }
+    text_free(&t);
+    return left > 0;
 }
 
 int file_version(const char *path, char out[16])

@@ -37,7 +37,7 @@ font = web('plain.data', FONT)
 big = web('big.lha', b'z' * (good[1] * 3))
 older = web('older.lha', lha([('Dl/Libs/x.library', b'\0$VER: x.library 2.10 (1.1.2020)\r\n\0')]))
 
-def make(name, path='good.lha', sha=good, file='Dl/Libs/x.library', port=PORT, plain=True, scheme='http'):
+def make(name, path='good.lha', sha=good, file='Dl/Libs/x.library', port=PORT, plain=True, scheme='http', script=''):
     open(os.path.join(d, 'prog'), 'w', newline='\n').write('Echo "prog"\n')
     p = os.path.join(d, name + '.toml')
     open(p, 'w', newline='\n').write(f'''[package]
@@ -62,21 +62,26 @@ download = {{ from = "{scheme}://10.0.2.2:{port}/{path}", sha256 = "{sha[0]}", s
 file = "LIBS:alpaca-dl/plain.data"
 later = true
 download = {{ from = "http://10.0.2.2:{PORT}/moved/plain.data", sha256 = "{font[0]}", size = {font[1]} }}
-''' if plain else ''))
+''' if plain else '') + (f'[scripts]\nfile = "{name}.lua"\n' if script else ''))
+    if script: open(os.path.join(d, name + '.lua'), 'w', newline='\n').write(script)
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 
 BAD = {'gone': (dict(path='none.lha'), "doesn't have this file"), 'cut': (dict(path='cut/good.lha'), 'interrupted'),
        'other': (dict(sha=('0' * 64, good[1])), 'another file'), 'toobig': (dict(path='chunked/big.lha'), 'another file'),
        'closed': (dict(port=8097), "can't be reached"), 'loop': (dict(path='loop'), 'failed'),
        'notthere': (dict(file='Dl/Libs/y.library'), 'could not be unpacked'), 'older': (dict(path='older.lha', sha=older), 'older than the version')}
-make('good'); make('slow', 'slow/good.lha', plain=False)
+make('good'); make('exact', plain=False, script='''local file = "LIBS:alpaca-dl/x.library"
+function start() alpaca.need("alpaca-dl/x.library", alpaca.exists(file) and alpaca.file_version(file) ~= "2.24") end
+function plan() alpaca.no_backup(file) end
+''')
+make('slow', 'slow/good.lha', plain=False)
 for n, (how, _) in BAD.items(): make(n, plain=False, **how)
 def fresh(): run(f'Delete {HERE} {LIBS} SYS:Alpaca ALL QUIET FORCE'); run(f'MakeDir {HERE} {LIBS}')
 def there(f): return 'exit code 0,' in run(f'List >NIL: {f}')
 TO = f'TO {HERE}/Prog'
 if 'org.' in run('List SYS:Alpaca/records LFORMAT "%n"'): sys.exit('Alpaca has records on this machine. Look at them first')
 server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.py'), os.path.join(d, 'web'), str(PORT)], stderr=subprocess.DEVNULL)
-run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('good', 'slow', *BAD)))
+run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('good', 'slow', 'exact', *BAD)))
 try:
     fresh(); r = run(f'{AT}/good {TO}')
     check('without DOWNLOAD it offers and stops', 'exit code 20,' in r and '10.0.2.2' in r and 'Add DOWNLOAD' in r, r)
@@ -95,6 +100,14 @@ try:
     r = run(f'{AT}/good {TO} DOWNLOAD'); f = run(f'List {LIBS} LFORMAT "%n"')
     check('an old version is kept as a backup', 'exit code 0,' in r and 'x.library.bak-' in f, r + f)
     r = run(f'{AT}/good LICENCES'); check('the licences of the downloader are shown', 'OpenSSL' in r and 'Daniel Stenberg' in r and 'Jean-loup' in r, r[-600:])
+
+    fresh(); r = run(f'{AT}/exact {TO}')
+    check('the script says that it is not needed', 'exit code 0,' in r and 'Missing' not in r and not there(f'{LIBS}/x.library'), r)
+    newer = f'Echo "*N$VER: x.library 3.7 (1.1.2026)" TO {LIBS}/x.library'
+    fresh(); run(newer); r = run(f'{AT}/exact {TO}'); check('or that a newer one is wrong', 'exit code 20,' in r and 'Add DOWNLOAD' in r and '3.7' in run(f'Version {LIBS}/x.library FILE') + run(f'Type {LIBS}/x.library'), r)
+    r = run(f'{AT}/exact {TO} LATER'); check('then LATER leaves it', 'exit code 0,' in r and '3.7' in run(f'Type {LIBS}/x.library'), r)
+    fresh(); run(newer); r = run(f'{AT}/exact {TO} DOWNLOAD'); devhub('get', machine, f'{LIBS}/x.library', d); f = run(f'List {LIBS} LFORMAT "%n"')
+    check('and DOWNLOAD replaces it, without a backup', 'exit code 0,' in r and open(os.path.join(d, 'x.library'), 'rb').read() == NEW and '.bak' not in f, r + f)
 
     for n, (_, word) in BAD.items():
         fresh(); r = run(f'{AT}/{n} {TO} DOWNLOAD')

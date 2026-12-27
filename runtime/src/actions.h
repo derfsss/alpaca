@@ -14,6 +14,7 @@ const char *check_requirements(const Package *p);
 /* Adds a list item for everything that is missing but can be installed later. How many there are.
    With only_names, the items have no version and no note. */
 int missing_files(const Package *p, Text *t, int only_names);
+int missing_needed(const Package *p);                      /* is one of them missing that the program can't do without? */
 int file_version(const char *path, char out[16]);          /* 1 if it has one */
 void assign_now(const char *name, const char *path);       /* path NULL removes it */
 void release_assigns(const char *drawer);                 /* removes the assigns to exactly this drawer */
