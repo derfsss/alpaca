@@ -158,7 +158,7 @@ const char *package_open(Package *p, const char *path)
             }
             continue;
         }
-        if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_NOTICE || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
+        if (in.bad || g->kind < PAGE_TEXT || g->kind > PAGE_PROGRESS || g->text >= p->nresources || p->resources[g->text].picture) return DAMAGED;
     }
     p->script = (uint32_t)num(&in, 4);
     if (p->script > p->nresources || (p->script && p->resources[p->script - 1].picture)) return DAMAGED;
@@ -187,7 +187,7 @@ const char *package_open(Package *p, const char *path)
     if (!(p->actions = calloc(p->nactions + 1, sizeof *p->actions))) return MEMORY;
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
-        a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = str(&in);
+        a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
         if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER) && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);

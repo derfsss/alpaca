@@ -14,7 +14,7 @@ void licences_text(Text *t, Package *p)
         text_add(t, "h%s\n", s);
         for (uint32_t i = 0; i < p->npages; i++) {
             const Page *g = &p->pages[i];
-            if (g->kind != PAGE_LICENCE && g->kind != PAGE_NOTICE) continue;
+            if (g->kind != PAGE_LICENCE && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) continue;
             char *own = (char *)package_resource(p, g->text);
             if (own) { to_local(own); text_add(t, "H%s\n%s", g->kind == PAGE_LICENCE ? p->name : g->title, own); n++; }
             free(own);
@@ -28,11 +28,9 @@ void licences_text(Text *t, Package *p)
 }
 
 /* A page text as plain lines of up to 76 signs. */
-void licences_print(Package *p)
+void page_print(const Text *t)
 {
-    Text t = {0};
-    licences_text(&t, p);
-    for (const char *s = t.bad ? "p?\n" : t.s; *s;) {
+    for (const char *s = t->bad || !t->s ? "p?\n" : t->s; *s;) {
         char kind = *s++;
         int column = 0, link = 0;
         while (*s && *s != '\n') {
@@ -53,5 +51,12 @@ void licences_print(Package *p)
         if (*s) s++;
         if (kind == 'h' || kind == 'H' || kind == 'p') putchar('\n');
     }
+}
+
+void licences_print(Package *p)
+{
+    Text t = {0};
+    licences_text(&t, p);
+    page_print(&t);
     text_free(&t);
 }

@@ -138,6 +138,9 @@ make = ["file", "lha"]
 **Built in:** text, licence, components, drawer, ready, progress, finish, and the developer's own forms. A form with
 checkboxes does what other installers call tasks.
 
+- Files that are missing but can be installed later have their own page, which the user has to agree to. Alpaca only looks at
+  the files, in memory and on the disk. It doesn't open such a library, since that can start a lot, for example a graphics driver.
+- A text for trademarks and copyright can stand under the progress bar.
 - Text pages use a small part of Markdown: headings, bold, italic, lists, links and pictures.
 - Every page scrolls when it has to. Text is never cut off.
 - A required component is shown greyed out.

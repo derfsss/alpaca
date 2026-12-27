@@ -1,4 +1,5 @@
 #include "actions.h"
+#include "language.h"
 #include "record.h"
 #include <exec/memory.h>
 #include <proto/dos.h>
@@ -94,6 +95,45 @@ const char *check_requirements(const Package *p)
         }
     }
     return NULL;
+}
+
+static void library_in_memory(const char *path, char *out, size_t size)
+{
+    IExec->Forbid();
+    struct Library *l = (struct Library *)IExec->FindName(&((struct ExecBase *)SysBase)->LibList, IDOS->FilePart(path));
+    if (l) snprintf(out, size, "%u.%u", l->lib_Version, l->lib_Revision);
+    IExec->Permit();
+}
+
+/* The file is only looked at. Opening a library can start a lot, for example a graphics driver. */
+int missing_files(const Package *p, Text *t)
+{
+    int missing = 0;
+    for (uint32_t i = 0; i < p->nactions; i++) {
+        const Action *a = &p->actions[i];
+        if (a->kind != DO_LATER) continue;
+        const char *places[] = {"", "LIBS:", "CLASSES:"};
+        char path[300], v[16], need[16], have[24] = "", line[300];
+        size_t n = strcspn(a->b, " ");
+        strlcpy(need, a->b, n + 1 < sizeof need ? n + 1 : sizeof need);
+        int library = !strchr(a->a, ':'), found = 0, any = !version_compare(need, "0.0");
+        if (library) library_in_memory(a->a, have, sizeof have);
+        found = *have && version_compare(have, need) >= 0;
+        for (int k = library; !found && k < (library ? 3 : 1); k++) {
+            snprintf(path, sizeof path, "%s%s", places[k], a->a);
+            if (look(path, NULL) != IS_FILE) continue;
+            found = any || !file_version(path, v) || version_compare(v, need) >= 0;     /* a file that doesn't tell is good enough */
+            if (!found) strlcpy(have, v, sizeof have);
+        }
+        IDOS->SetIoErr(0);
+        if (found) continue;
+        missing++;
+        if (any) strlcpy(line, a->a, sizeof line);
+        else if (*have) snprintf(line, sizeof line, tr("%.200s %.20s or newer (this Amiga has %.20s)"), a->a, need, have);
+        else snprintf(line, sizeof line, tr("%.200s %.20s or newer"), a->a, need);
+        text_add(t, "l%s%s%s\n", line, a->b[n] ? ": " : "", a->b[n] ? a->b + n + 1 : "");
+    }
+    return missing;
 }
 
 int file_version(const char *path, char out[16])

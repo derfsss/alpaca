@@ -7,7 +7,15 @@ Test:a/oldlib TO Test:out QUIET
 Test:u/treesum -t "old library rc $RC, expected 20"
 Test:a/nomem TO Test:out QUIET
 Test:u/treesum -t "no memory rc $RC, expected 20"
+Test:a/later TO Test:out QUIET
+Test:u/treesum -t "files are missing rc $RC, expected 20"
+Test:a/later TO Test:out DRYRUN
+Test:u/treesum -t "the plan is shown anyway rc $RC, expected 0"
 Test:u/treesum Test:out SYS:Alpaca LIBS:alpacatest
+Test:a/later TO Test:out LATER QUIET
+Test:u/treesum -t "installed although files are missing rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.other QUIET
+Test:u/treesum -t "and uninstalled rc $RC, expected 0"
 Test:a/one TO Test:out DRYRUN
 Test:a/one TO Test:out
 Test:u/treesum -t "install rc $RC, expected 0"

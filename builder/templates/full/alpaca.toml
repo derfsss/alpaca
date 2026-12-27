@@ -92,6 +92,7 @@ name = "@ASSIGN@"
 [[requires]]                    # checked before anything is changed
 library = "intuition.library"
 version = "53.1"
+# later = true                  # the user may install it afterwards, but has to agree to that on a page of its own
 
 [scripts]                       # for what the settings above can't do
 file = "install.lua"

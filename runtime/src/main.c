@@ -68,8 +68,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -140,6 +140,13 @@ static const char *work(Package *p, LONG *a)
         if (!err && a[SET]) err = form_set_all((const char *)a[SET]);
         if (!err) err = form_missing();
         if (!err) err = script_call("check", NULL);
+        Text missing = {0};
+        if (!err && missing_files(p, &missing)) {
+            tell("%.200s needs these files, which this Amiga doesn't have:", p->name);
+            page_print(&missing);
+            if (!a[LATER] && !a[DRYRUN]) err = "Nothing was changed. Install these files first, or add LATER to install them afterwards.";
+        }
+        text_free(&missing);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
     }
     if (!err && a[DRYRUN]) {

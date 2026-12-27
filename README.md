@@ -49,6 +49,8 @@ Everything else is optional:
 | Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
 | Settings and saved work that stay the user's own | `[[settings]]` with `path` | [template](builder/templates/full/alpaca.toml) |
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
+| Files that the user can also install later | `[[requires]]` with `later = true` | [below](#files-that-are-missing) |
+| Copyright and trademarks | a `[[page]]` with `type = "progress"` | [below](#copyright-and-trademarks) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
@@ -69,6 +71,28 @@ and `texts` files are UTF-8. The user sees them in the character set of their Am
 Amiga set up for Russian. Uninstalling is done by the copy of Alpaca on the user's disk, which speaks English and German.
 
 An `[[icon]]` is a PNG picture and its settings, or a finished `.info` file, which stays as it is.
+
+### Files that are missing
+
+Without a file from `[[requires]]` nothing is installed. If the user can install it afterwards, say so:
+
+```toml
+[[requires]]
+library = "some.library"        # or file = "FONTS:some.font"
+version = "2.5"                 # can be left out
+later = true
+note = "in [some.lha on OS4Depot](https://os4depot.net/...)"    # what it is, or where to get it
+```
+
+If anything like that is missing, a page before the choice of the drawer lists it, and the user has to press "I agree" to
+install the program anyway and those files later. The last page names what is still missing. In the Shell the installation
+stops, unless `LATER` is given.
+
+### Copyright and trademarks
+
+A page of type `progress` is not a page of its own: its text stands under the progress bar while the files are installed.
+A small package is installed in seconds, so the text is also shown behind "Licences...". Keep it short, because it can't be
+scrolled under the bar.
 
 ### A program and its packs
 
@@ -129,6 +153,7 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame TO Work:MyGame SET "town=Bath;start=yes"      answer the questions
     Install_MyGame REPAIR                  replace changed or damaged files of the same version
     Install_MyGame RESTART                 and restart the Amiga afterwards, if that is needed
+    Install_MyGame TO Work:MyGame LATER    install it although files are missing that the user installs later
     Install_MyGame LICENCES                show all licences
     Install_MyGame DRYRUN                  show what would change
     Install_MyGame LIST                    show the files

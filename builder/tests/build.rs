@@ -90,6 +90,21 @@ fn packages_that_belong_together() {
 }
 
 #[test]
+fn files_for_later_and_the_text_under_the_progress_bar() {
+    let d = folder("later", &[("p", b"x"), ("legal.md", b"X is a trademark of `Y`.")]);
+    let with = |more: &str| format!("{more}\n{}", one("{ from = \"p\" }"));
+    let out = make(&d, &with("[[requires]]\nlibrary = \"a.library\"\nversion = \"2.5\"\nlater = true\nnote = \"[here](https://x.org/a)\"")).unwrap();
+    assert!(out.windows(40).any(|w| w == b"\0\x09a.library\0\0\x1a2.5 \x03https://x.org/a\x04" || w.starts_with(b"\0\x09a.library\0")));
+    make(&d, &with("[[requires]]\nfile = \"FONTS:x.font\"\nlater = true")).unwrap();
+    error(&d, &with("[[requires]]\nfile = \"x.font\"\nlater = true"), "complete name");
+    error(&d, &with("[[requires]]\nfile = \"FONTS:x.font\""), "later = true");
+    error(&d, &with("[[requires]]\nmemory = 5\nlater = true"), "either library or file");
+    let page = "[[page]]\ntype = \"progress\"\nfile = \"legal.md\"\n";
+    make(&d, &with(page)).unwrap();
+    error(&d, &with(&format!("{page}{page}")), "only one");
+}
+
+#[test]
 fn restarts() {
     let d = folder("restart", &[("m/Kickstart/x.kmod", b"x")]);
     let kick = |r: &str| one(&format!("{{ from = \"m/**\", to = \"SYS:\", restart = \"{r}\" }}"));

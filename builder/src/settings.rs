@@ -146,6 +146,8 @@ pub enum PageKind {
     /// Not a page of its own, but shown with the licences: [[licence]].
     #[serde(skip)]
     Notice = 5,
+    /// Not a page of its own: a text under the progress bar, for trademarks and copyright. It is also shown with the licences.
+    Progress = 6,
 }
 
 #[derive(Deserialize, Debug)]
@@ -257,6 +259,13 @@ pub struct Requires {
     pub library: Option<String>,
     pub version: Option<String>,
     pub memory: Option<u32>,
+    /// A file that isn't a library, for example "FONTS:x.font". Only with later.
+    pub file: Option<String>,
+    /// The user may install it afterwards, but has to agree to that on a page that lists what is missing.
+    #[serde(default)]
+    pub later: bool,
+    /// What it is, or where to get it. It can have a link.
+    pub note: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -349,6 +358,9 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     }
     if s.pages.iter().filter(|p| p.kind == PageKind::Finish).count() > 1 {
         return Err("there can be only one page of type \"finish\"".into());
+    }
+    if s.pages.iter().filter(|p| p.kind == PageKind::Progress).count() > 1 {
+        return Err("there can be only one page of type \"progress\"".into());
     }
     let mut fields = std::collections::HashSet::new();
     for p in &s.pages {

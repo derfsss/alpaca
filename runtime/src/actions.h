@@ -11,6 +11,8 @@ void block_edit(Text *out, const char *old, const char *name, const char *lines)
 char *read_text(const char *path, int *problem);           /* NULL with problem 0: there is no such file */
 /* What the package needs and this Amiga doesn't have, or NULL. */
 const char *check_requirements(const Package *p);
+/* Adds a list item for everything that is missing but can be installed later. How many there are. */
+int missing_files(const Package *p, Text *t);
 int file_version(const char *path, char out[16]);          /* 1 if it has one */
 void assign_now(const char *name, const char *path);       /* path NULL removes it */
 void release_assigns(const char *drawer);                 /* removes the assigns to exactly this drawer */

@@ -71,7 +71,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
             }
         }
         let title = p.title.clone().unwrap_or_else(|| match p.kind {
-            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Form | PageKind::Notice => "Settings",
+            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Progress => "Copyright and trademarks", PageKind::Form | PageKind::Notice => "Settings",
         }.into());
         look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
     }
@@ -192,7 +192,7 @@ fn number(t: &str, open: &Option<(u8, String)>) -> bool {
 }
 
 /// 1 switches bold, 2 switches italic, and a link is 3, address, 4, text, 5.
-fn inline(s: &str) -> Result<Vec<u8>, String> {
+pub fn inline(s: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let (mut bold, mut italic) = (false, false);
     let mut rest = s;

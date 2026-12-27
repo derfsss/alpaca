@@ -1,7 +1,8 @@
 """Makes packages that change the system. Usage: actions.py <folder> <alpaca.exe>. Then run actions.txt and script.txt with the folder in Test:a."""
 import os, shutil, subprocess, sys
 d, alpaca = map(os.path.abspath, sys.argv[1:])
-shutil.rmtree(d, ignore_errors=True)
+shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+open(os.path.join(d, 'legal.md'), 'w').write('**Actions** is a trademark of nobody.\n')
 def make(name, version, text, lib='1.0', ident='actions'):
     s = os.path.join(d, 'src-' + name); os.makedirs(s)
     open(os.path.join(s, 'prog'), 'w', newline='\n').write(name + '\n')
@@ -49,6 +50,29 @@ make('one', '1.1', one)
 make('two', '2.1', one.replace('first', 'second').replace('alpaca-actions', 'alpaca-newer'), '1.10')     # 1.10 is newer than 1.9
 make('three', '3.1', '', '1.9')
 make('nolib', '1.1', '[[requires]]\nlibrary = "nosuch.library"\n', ident='other')
+make('later', '1.1', '''[[requires]]
+library = "nosuch.library"
+version = "2.5"
+later = true
+note = "in [x.lha](https://example.org/x.lha)"
+[[requires]]
+library = "dos.library"
+version = "999.1"
+later = true
+[[requires]]
+library = "dos.library"
+version = "50.1"
+later = true
+[[requires]]
+file = "C:NoSuchCommand"
+later = true
+[[requires]]
+file = "C:Copy"
+later = true
+[[page]]
+type = "progress"
+file = "legal.md"
+''', ident='other')
 make('oldlib', '1.1', '[[requires]]\nlibrary = "dos.library"\nversion = "999.1"\n', ident='other')
 make('nomem', '1.1', '[[requires]]\nmemory = 999999\n', ident='other')
 # For script.txt: the example, and a script that goes wrong only when it runs.

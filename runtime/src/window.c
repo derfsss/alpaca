@@ -45,11 +45,13 @@
 enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
-typedef enum { S_TEXT, S_LICENCE, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
+typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
 
 static Package *pkg;
 static struct Window *win;
+static View legal;                                               /* what stands under the progress bar */
+static Object *legal_space;
 static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space;
 static struct List part_nodes;
 static Step *steps;
@@ -78,7 +80,7 @@ static uint32 render(struct Hook *h, Object *o, struct gpRender *m)
         set_colour(l->rp, PAPER);
         IGraphics->RectFill(l->rp, 0, 0, b.Width - 1, b.Height - 1);
         ((Draw)h->h_Data)(l->rp, b.Width, b.Height);
-        if (o == paper) {                                        /* inside its frame, where the page before left its marks */
+        if (o == paper || o == legal_space) {                                        /* inside its frame, where the page before left its marks */
             set_colour(m->gpr_RPort, PAPER);
             IGraphics->RectFill(m->gpr_RPort, b.Left - 1, b.Top - 1, b.Left + b.Width, b.Top + b.Height);
         }
@@ -109,6 +111,8 @@ static void draw_steps(struct RastPort *rp, int w, int h)
         IGraphics->Text(rp, t, IGraphics->TextFit(rp, t, strlen(t), &e, NULL, 1, w - 18, f->tf_YSize + 4));
     }
 }
+static void draw_legal(struct RastPort *rp, int w, int h) { (void)h; view_draw(&legal, rp, w); }
+static struct Hook legal_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_legal};
 static struct Hook page_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_page},
                    banner_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_banner},
                    steps_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_steps};
@@ -393,6 +397,30 @@ static const char *ready_text(const char *err, int update)
     if (notes.s) text_add(&page_text, "%s", notes.s);
     return page_text.bad ? "p-\n" : page_text.s;
 }
+/* Files that the program needs, and that the user installs. The user has to agree to that. */
+static const char *missing_text(int *missing)
+{
+    char t[400];
+    text_free(&page_text);
+    Text list = {0};
+    *missing = missing_files(pkg, &list);
+    if (*missing) {
+        view_add(&page_text, 'h', tr("Missing files"));
+        snprintf(t, sizeof t, tr("%.200s needs these files, which this Amiga doesn't have:"), pkg->name);
+        view_add(&page_text, 'p', t);
+        text_add(&page_text, "%s", list.s ? list.s : "");
+        snprintf(t, sizeof t, tr("You can install %.200s now, but you can't use it before these files are there."), pkg->name);
+        view_add(&page_text, 'p', t);
+        view_add(&page_text, 'p', tr("If you agree, the installation continues anyway, and you install the missing files yourself later."));
+    } else {
+        view_add(&page_text, 'h', tr("Nothing is missing"));
+        view_add(&page_text, 'p', tr("All the files it needs are there now."));
+    }
+    int bad = page_text.bad || list.bad;
+    text_free(&list);
+    return bad ? "p-\n" : page_text.s;
+}
+
 static const char *end_text(const char *err)
 {
     char t[PATHLEN + 100];
@@ -418,6 +446,13 @@ static const char *end_text(const char *err)
         if (job.restart) view_add(&page_text, 'p', restart_text(&job));
         if (own) text_add(&page_text, "%s", (char *)own + head);
         free(own);
+        Text list = {0};
+        if (missing_files(pkg, &list)) {
+            view_add(&page_text, 'H', tr("Before you can use it"));
+            view_add(&page_text, 'p', tr("Please install these files, which are still missing:"));
+            text_add(&page_text, "%s", list.s ? list.s : "");
+        }
+        text_free(&list);
     }
     if (notes.s) text_add(&page_text, "%s", notes.s);
     return page_text.bad ? "p-\n" : page_text.s;
@@ -429,11 +464,14 @@ static void add_step(StepKind k, const char *title, uint32_t text)
 }
 static int make_steps(int update)
 {
-    if (!(steps = calloc(pkg->npages + 6, sizeof *steps))) return 0;
+    if (!(steps = calloc(pkg->npages + 7, sizeof *steps))) return 0;
     for (uint32_t i = 0; i < pkg->npages; i++) {
         const Page *g = &pkg->pages[i];
-        if (g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
+        if (g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
     }
+    Text list = {0};
+    if (missing_files(pkg, &list)) add_step(S_MISSING, tr("Missing files"), 0);
+    text_free(&list);
     int choice = 0;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;
     if (choice) add_step(S_PARTS, tr("Components"), 0);
@@ -567,11 +605,15 @@ static int open_window(void)
             LAYOUT_AddChild, button(CHOOSE, "C_hoose..."), CHILD_WeightedWidth, 0, TAG_DONE), CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, space_text = label(), CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, label(), TAG_DONE);
+    for (uint32_t i = 0; i < pkg->npages && !legal.text; i++)
+        if (pkg->pages[i].kind == PAGE_PROGRESS && (legal.text = (char *)package_resource(pkg, pkg->pages[i].text))) to_local((char *)legal.text);
+    legal.picture = picture;
+    legal_space = legal.text ? space(&legal_hook, 200, 60) : label();
     Object *work_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, working = label(), CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, gauge = IIntuition->NewObject(IFuelGauge->FUELGAUGE_GetClass(), NULL, FUELGAUGE_Min, 0, FUELGAUGE_Max, 100, FUELGAUGE_Percent, TRUE,
             FUELGAUGE_Justification, FGJ_CENTER, TAG_DONE), CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, label(), TAG_DONE);
+        LAYOUT_AddChild, legal_space, TAG_DONE);
     struct TagItem *tags = calloc(pkg->npages + 6, sizeof *tags);
     if (!tags) return 0;
     int n = 0;
@@ -667,7 +709,7 @@ static int walk(int update)
 {
     const char *err = NULL;
     uint8_t *text = NULL;
-    int done = 0;
+    int done = 0, missing;
     for (now = 0; now >= 0 && now < nsteps;) {
         Step *s = &steps[now];
         const char *next_text = "_Next";
@@ -677,6 +719,7 @@ static int walk(int update)
         switch (s->kind) {
         case S_LICENCE: next_text = "I _agree"; __attribute__((fallthrough));
         case S_TEXT: text = package_resource(pkg, s->text); if (text) to_local((char *)text); show_text(text ? (char *)text : "p?\n"); break;
+        case S_MISSING: show_text(missing_text(&missing)); if (missing) next_text = "I _agree"; break;
         case S_FORM: fill_form(&pkg->pages[s->text]); show(SHOW_FORM + form_number(s->text)); break;
         case S_PARTS: make_parts(); show(SHOW_PARTS); break;
         case S_DRAWER: show(SHOW_DRAWER); show_space(); break;

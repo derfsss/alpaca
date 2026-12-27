@@ -14,6 +14,7 @@ pub enum Kind {
     Settings = 8,
     Restart = 9,
     Drawer = 10,
+    Later = 11,
 }
 
 #[derive(Debug)]
@@ -56,6 +57,23 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     };
     let mut out = Vec::new();
     for r in &s.requires {
+        if r.later {
+            let what = match (&r.library, &r.file, r.memory) {
+                (Some(l), None, None) => name("library", l)?,
+                (None, Some(f), None) => {
+                    if !f.split_once(':').is_some_and(|(d, n)| !d.is_empty() && !n.is_empty()) || f.len() > 200 { return Err(format!("requires \"{f}\": it has to be a complete name, for example FONTS:x.font")) }
+                    amiga_text(f)?
+                }
+                _ => return Err("[[requires]] with later needs either library or file".into()),
+            };
+            let v = r.version.as_deref().unwrap_or("0.0");
+            if v.split('.').count() != 2 || !v.split('.').all(|p| !p.is_empty() && p.len() < 6 && p.bytes().all(|c| c.is_ascii_digit())) { return Err(format!("requires: version \"{v}\" has to be like 53.12")) }
+            let mut b = v.as_bytes().to_vec();
+            if let Some(n) = &r.note { b.push(b' '); b.extend(crate::pages::inline(n)?) }
+            out.push(Action { kind: Kind::Later, component: 0xffff, a: what, b });
+            continue;
+        }
+        if r.file.is_some() || r.note.is_some() { return Err("[[requires]]: file and note need later = true".into()) }
         let (kind, a, b) = match (&r.library, &r.version, r.memory) {
             (Some(l), v, None) => {
                 let v = v.as_deref().unwrap_or("0.0");
