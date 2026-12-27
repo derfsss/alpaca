@@ -52,6 +52,7 @@ Everything else is optional:
 | Files that the user can also install later | `[[requires]]` with `later = true` | [below](#files-that-are-missing) |
 | Copyright and trademarks | a `[[page]]` with `type = "progress"` | [below](#copyright-and-trademarks) |
 | A document that opens from the last page | a link in its text: `[Read me]({drawer}/ReadMe)` | [pages](examples/pages/finish.md) |
+| New names for the user's settings | `[[convert]]` with `file` and `names` | [below](#settings-with-new-names) |
 | An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
@@ -114,6 +115,26 @@ backups = true                  # files of others that are replaced, changed or 
 place = "SYS:Documentation"     # the drawer always goes here, so the user isn't asked
 uninstall = false               # the Amiga may not start without it, so Alpaca refuses to uninstall it
 ```
+
+### Settings with new names
+
+An update never replaces settings that the user changed. If only the names of settings are different in your new version, list
+them, and the user's values stay:
+
+```toml
+[[convert]]
+file = "{drawer}/game.cfg"
+names = { speed = "SPEED", name = "PLAYER", oldthing = "" }    # "" takes the setting out
+separator = "="                 # the usual one. " " stands for spaces and tabs
+```
+
+It is for text files with one setting in each line. The old file stays beside the new one, for example as `game.cfg.1.1`. If the
+values are different too, use [`alpaca.convert()`](docs/SCRIPTS.md#when-a-new-version-has-other-settings) in a script.
+
+### The log
+
+Each installation writes what it does to `SYS:Alpaca/logs/<id>.txt`, line by line, so the log is there after a failure or a crash
+too. The one before it is `<id>.txt.old`. Uninstalling removes both. If something goes wrong for one of your users, ask for this file.
 
 ### A component with a drawer of its own
 

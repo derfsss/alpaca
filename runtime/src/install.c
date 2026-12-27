@@ -2,6 +2,7 @@
 #include "restart.h"
 #include "entries.h"
 #include "choices.h"
+#include "names.h"
 #include "form.h"
 #include "language.h"
 #include "script.h"
@@ -182,6 +183,13 @@ static int wants_backup(const Package *p, const char *path)
 }
 
 /* The user gets the old file as a backup, if the package wants that. Otherwise it is there only until the end. */
+static struct ClockData today(void)
+{
+    struct DateStamp now;
+    struct ClockData c = {0};
+    IUtility->Amiga2Date(IDOS->DateStampToSeconds(IDOS->DateStamp(&now)), &c);
+    return c;
+}
 /* A copy in the drawer that the user chose, in a new drawer there each time. The volume becomes a drawer too, so that equal names don't meet. */
 static void put_in_drawer(Job *o, Kind kind, const char *path, const char *day)
 {
@@ -212,10 +220,8 @@ static void put_away(Job *o, Kind kind, const char *path, int is_others)
 {
     const int keep = o->p && (o->p->flags & ASK_BACKUPS) && look(path, NULL) == IS_FILE ? o->p->keep : BESIDE;    /* a drawer always stays beside */
     if (!is_others || !wants_backup(o->p, path) || keep == NOT_KEPT) { journal_add(&o->j, kind, path); return; }
-    struct DateStamp now;
-    struct ClockData c = {0};
+    struct ClockData c = today();
     char suffix[24];
-    IUtility->Amiga2Date(IDOS->DateStampToSeconds(IDOS->DateStamp(&now)), &c);
     snprintf(suffix, sizeof suffix, ".bak-%04u%02u%02u", c.year, c.month, c.mday);
     if (keep == IN_DRAWER) { put_in_drawer(o, kind, path, suffix + 5); return; }
     journal_keep(&o->j, kind, path, suffix);
@@ -707,7 +713,7 @@ static const char *copy_file(const char *from, const char *path, uint32_t protec
 /* Does the work once the plan is on the disk. */
 static const char *carry_out(Job *o)
 {
-    char path[PATHLEN];
+    char path[PATHLEN], why[PATHLEN + 10];
     Package *p = o->p;
     const char *err = NULL;
     for (uint32_t i = 0; !err && i < o->j.n; i++) if (!o->j.list[i].late) err = journal_apply(&o->j.list[i]);
@@ -721,7 +727,8 @@ static const char *carry_out(Job *o)
             if (!o->todo[i]) continue;
             if (!place(path, o->drawer, p->files[i].name)) { err = LONG_NAME; break; }
             progress(p->files[i].name, written, to_write);
-            log_line(path);
+            snprintf(why, sizeof why, "write %s", path);
+            log_line(why);
             err = write_file(&s, &p->files[i], at, o->ready[i] ? o->ready[i] : path);
         }
         stream_close(&s);
@@ -752,7 +759,37 @@ static const char *carry_out(Job *o)
     return err;
 }
 
+/* The plan, and then what happens. After uninstalling there is nothing left that the log could be about. */
+static const char *run_it(Job *o);
 const char *job_run(Job *o)
+{
+    const char *id = IDOS->FilePart(o->record_file);              /* a record is named after its package */
+    char name[130], line[400];
+    const struct ClockData c = today();
+    snprintf(name, sizeof name, "%.100s.txt", id);
+    log_start(name);
+    snprintf(line, sizeof line, "---- Alpaca " VERSION ", %04u-%02u-%02u: %s %.100s %.40s", c.year, c.month, c.mday, o->p ? "installing" : "uninstalling",
+             o->p ? o->p->name : o->old.name, o->p ? o->p->version : o->old.version);
+    log_line(line);
+    if (o->p && o->old.version) { snprintf(line, sizeof line, "installed before: %.40s", o->old.version); log_line(line); }
+    for (uint32_t i = 0; o->p && i < o->p->ncomponents; i++) {
+        snprintf(line, sizeof line, "component %.100s: %s", o->p->components[i].id, o->selected[i] ? "yes" : "no");
+        log_line(line);
+    }
+    snprintf(line, sizeof line, "drawer: %.380s", o->drawer);
+    log_line(line);
+    const char *err = run_it(o);
+    log_line(err ? err : "---- done");
+    log_end();
+    if (!o->p && !err) {
+        snprintf(line, sizeof line, LOGS "/%s", name); IDOS->Delete(line);
+        strlcat(line, ".old", sizeof line); IDOS->Delete(line);
+        IDOS->SetIoErr(0);
+    }
+    return err;
+}
+
+static const char *run_it(Job *o)
 {
     static char why[PATHLEN + 400], points[16][256];
     o->started = 1;
@@ -959,6 +996,16 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     if (mend && !same) return "Only the installer of the version that is installed can repair it.";
     package_drop_added(p);
     if ((err = script_call("plan", o->drawer))) return err;
+    for (uint32_t i = 0; i < p->nactions; i++) {                 /* new names for settings are a conversion too */
+        const Action *a = &p->actions[i];
+        int problem;
+        if (a->kind != DO_NAMES || !is_chosen(selected, a->component) || is_converted(p, a->a)) continue;
+        if (!place(path, o->drawer, a->a) || look(path, NULL) != IS_FILE) continue;
+        char *was = read_text(path, &problem), *now = was ? names_convert(was, a->b) : NULL;
+        int ok = !now || package_add(p, DO_CONVERT, a->a, now);
+        free(was); free(now);
+        if (!ok) return NO_MEMORY;
+    }
     record_start(&o->record, p->name, p->version, o->drawer);
     for (uint32_t i = 0; i < p->ncomponents; i++) text_add(&o->record, "part %d %s\n", selected[i] != 0, p->components[i].id);
     if (*p->home_id) text_add(&o->record, "home %s\n", p->home_id);

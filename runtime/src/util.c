@@ -13,9 +13,45 @@ const char NO_MEMORY[] = "There is not enough free memory.";
 const char STOPPED[] = "Stopped.";
 
 static char log_lines[8192];
+static char log_file[200];                                       /* closed after each line: a crash would leave it locked, and perhaps empty */
+static void log_write(const char *text, size_t n)
+{
+    char at[40];
+    struct DateStamp d;
+    LONG e = IDOS->IoErr();                                      /* fail() still needs it */
+    IDOS->DateStamp(&d);
+    snprintf(at, sizeof at, "%02ld:%02ld:%02ld ", (long)d.ds_Minute / 60, (long)d.ds_Minute % 60, (long)d.ds_Tick / TICKS_PER_SECOND);
+    BPTR fh = IDOS->Open(log_file, MODE_READWRITE);
+    if (fh) {
+        IDOS->ChangeFilePosition(fh, 0, OFFSET_END);
+        IDOS->FWrite(fh, at, 1, 9);
+        IDOS->FWrite(fh, text, 1, n);
+        IDOS->FWrite(fh, "\n", 1, 1);
+        IDOS->Close(fh);
+    }
+    IDOS->SetIoErr(e);
+}
+void log_start(const char *name)
+{
+    char old[210];
+    make_drawer(LOGS);
+    snprintf(log_file, sizeof log_file, LOGS "/%.100s", name);
+    snprintf(old, sizeof old, "%s.old", log_file);
+    IDOS->Delete(old);
+    IDOS->Rename(log_file, old);
+    BPTR fh = IDOS->Open(log_file, MODE_NEWFILE);
+    if (fh) { IDOS->Write(fh, log_lines, (int32)strlen(log_lines)); IDOS->Close(fh); }       /* what was said while planning */
+    else log_file[0] = 0;
+    IDOS->SetIoErr(0);
+}
+void log_end(void)
+{
+    log_file[0] = 0;
+}
 void log_line(const char *text)
 {
     size_t have = strlen(log_lines), n = strnlen(text, 500);
+    if (*log_file) log_write(text, strlen(text));
     if (have + n + 2 > sizeof log_lines) {                       /* forget the older half, at the end of a line */
         const char *from = strchr(log_lines + sizeof log_lines / 2, '\n');
         from = from ? from + 1 : log_lines + have;
@@ -247,6 +283,7 @@ void unlock_home(void)
     IDOS->Delete(HOME "/busy");
     IDOS->Delete(JOURNALS);                                      /* these fail unless they are empty */
     IDOS->Delete(RECORDS);
+    IDOS->Delete(LOGS);
     IDOS->Delete(HOME);
 }
 

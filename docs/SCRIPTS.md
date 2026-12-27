@@ -73,7 +73,8 @@ Only in `plan()`:
 ## When a new version has other settings
 
 An update never replaces a settings file that the user changed. If your program can't read its old settings any more, convert
-them: read the old file, map each setting to its new one, and give the result to `alpaca.convert()`.
+them: read the old file, map each setting to its new one, and give the result to `alpaca.convert()`. If only names are
+different, you don't need a script: see `[[convert]]` in the [README](../README.md#settings-with-new-names).
 
 ```lua
 -- Version 1.1 had lines like "speed 2". Now it is SPEED=fast.

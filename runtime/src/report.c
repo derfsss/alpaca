@@ -31,7 +31,7 @@ const char *report_write(const Package *p, const Job *job, const char *err)
     }
     text_add(&t, "Memory: %lu MB, %lu MB free\n", (unsigned long)(IExec->AvailMem(MEMF_TOTAL) >> 20), (unsigned long)(IExec->AvailMem(MEMF_ANY) >> 20));
     for (unsigned i = 0; i < sizeof libraries / sizeof *libraries; i++) add_version(&t, libraries[i]);
-    text_add(&t, "\nWhat happened, the last lines:\n%s", log_text());
+    text_add(&t, "\nThe whole log is in " LOGS "/%s.txt. Its last lines:\n%s", p->id, log_text());
     BPTR fh = t.bad ? 0 : IDOS->Open(path, MODE_NEWFILE);
     int ok = fh && IDOS->Write(fh, t.s, (int32)t.len) == (int32)t.len;
     if (fh) IDOS->Close(fh);

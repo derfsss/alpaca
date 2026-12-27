@@ -24,6 +24,8 @@ SETUP = {   # what is there before, and the command that is interrupted
     'remove':    ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE QUIET'),
     'copy':      ([V1 + ' TO Test:t/App QUIET', *OWN, *(f'SetDate ENVARC:alpacatest/{n} 01-Jan-26 12:00:00' for n in ('both', 'only1'))],   # a copy keeps the date
                   V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App QUIET'),
+    'choose':    ([V1 + ' TO Test:t/App QUIET', *OWN, f'Copy {U}user Test:t/App/own/convnames CLONE QUIET', *OTHERS],    # copies on another volume, a component's own drawer, [[convert]]
+                  U + 'v3 COMPONENTS all BACKUPS Test:t/Kept DRAWERS "sdk=Test:t/Sdk" QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'
 
@@ -40,15 +42,28 @@ def make(d, alpaca, runtime, newer, treesum):
     put('zlib.txt', b'Words of the zlib test licence.\n')
     for v in (1, 2): put(f'src{v}/kick/x.chip', b'chip %d\n' % v * 999)
     for v in (1, 2): put(f'src{v}/lib/x.library', b'\x7fELF $VER: x.library %d.0 (1.1.2026)\0' % v)
+    put('sdk/include/a.h', b'header\n' * 99)
+    more = '''[[component]]
+id = "sdk"
+name = "For developers"
+drawer = "SDK:local/undo"
+files = [ { from = "sdk/**", to = "{component}" } ]
+[[convert]]
+file = "{drawer}/own/convnames"
+names = { the = "THE" }
+separator = " "
+'''
     for v, files in ((1, one), (2, two)):
         for n, b in files.items(): put(f'src{v}/{n}', b)
-        put(f'v{v}.toml', f'''[package]
+    for w in (1, 2, 3):
+        v = min(w, 2)                                             # the third is the second with choices
+        put(f'v{w}.toml', f'''[package]
 id = "org.alpaca.undo"
 name = "Undo test"
 version = "1.{v}"
 drawer = "App"
 date = 2026-01-0{v}
-backups = {"true" if v == 2 else "false"}
+backups = {("false", "true", chr(34) + "ask" + chr(34))[w - 1]}
 [[licence]]
 name = "Zlib test"
 file = "zlib.txt"
@@ -81,8 +96,8 @@ path = "ENVARC:alpacatest/mine"
 [[icon]]
 for = "{{drawer}}"
 picture = "icon{v}.png"
-'''.encode())
-        subprocess.run([alpaca, 'build', os.path.join(d, f'v{v}.toml'), '-o', os.path.join(d, f'v{v}'), '--runtime', runtime if v == 1 else newer], check=True)
+{more if w == 3 else ""}'''.encode())
+        subprocess.run([alpaca, 'build', os.path.join(d, f'v{w}.toml'), '-o', os.path.join(d, f'v{w}'), '--runtime', runtime if v == 1 else newer], check=True)
     noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')
     subprocess.run([alpaca, 'build', os.path.join(d, 'v2.toml'), '-o', os.path.join(d, 'v2-noflush'), '--runtime', noflush], check=True)
     def seal(text): text = text.encode(); return text + b'end ' + hashlib.sha256(text).hexdigest().encode() + b'\n'

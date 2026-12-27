@@ -7,6 +7,7 @@
 #define PATHLEN 2048
 #define HOME "SYS:Alpaca"
 #define RECORDS HOME "/records"
+#define LOGS HOME "/logs"
 #define JOURNALS HOME "/journals"
 #define SHARED HOME "/Alpaca"
 
@@ -38,6 +39,9 @@ extern int before_only;                                    /* set while telling 
 void tell(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 /* The last lines of what was done, for the problem report. tell() and fail() add to it. */
+/* From now on each line also goes to this file, until log_end(). The log before this one stays as name.old. */
+void log_start(const char *name);
+void log_end(void);
 void log_line(const char *text);
 const char *log_text(void);
 

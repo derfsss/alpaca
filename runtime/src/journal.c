@@ -102,8 +102,17 @@ const char *journal_begin(Journal *j)
     return step("plan written") ? TESTED : NULL;
 }
 
+static void log_change(const char *what, const char *path, const char *to)
+{
+    char line[2 * PATHLEN + 40];
+    snprintf(line, sizeof line, "%s %s%s%s", what, path, to ? " -> " : "", to ? to : "");
+    log_line(line);
+}
+
 const char *journal_apply(Change *c)
 {
+    if (c->kind == MAKE_DRAWER) log_change("drawer", c->path, NULL);
+    if (c->kind == MOVE_AWAY) log_change("rename", c->path, c->backup);
     if (c->kind == MAKE_DRAWER) {
         BPTR l = IDOS->CreateDir(c->path);
         if (!l) return fail("Could not make the drawer", c->path);
@@ -119,6 +128,7 @@ const char *journal_apply(Change *c)
 /* The file is missing only for a moment, which matters for S:User-Startup and for what starts the Amiga. */
 const char *journal_swap(const Change *c, const char *ready, uint32_t protection)
 {
+    log_change("replace", c->path, c->backup);
     if (c->protection & (EXDF_NO_DELETE | EXDF_NO_WRITE)) IDOS->SetProtection(c->path, 0);
     if (step("edit: protection cleared")) return TESTED;
     if (!IDOS->Rename(c->path, c->backup)) return fail("Could not replace", c->path);
@@ -150,6 +160,7 @@ static void drop_drawer(const char *path)
 /* Everything here can be repeated, because a crash may also happen while undoing or finishing. */
 static const char *undo_one(const Change *c)
 {
+    if (c->kind != DROP_DRAWER) log_change(c->backup ? "put back" : "take away", c->path, NULL);
     switch (c->kind) {
     case MAKE_FILE:
         if (!delete_it(c->path)) return fail("Could not remove", c->path);
@@ -200,6 +211,7 @@ const char *journal_commit(Journal *j)
     if (!IDOS->Rename(j->file, done)) return fail("Could not finish", j->file);
     strlcpy(j->file, done, sizeof j->file);
     flush_volume("SYS:");
+    log_line("---- decided: from here on it isn't undone any more");
     if (step("after the decision")) return NULL;                 /* too late to undo: the next start finishes */
     finish(j);                                                   /* what fails here is tried again next time */
     return NULL;

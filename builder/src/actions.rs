@@ -17,6 +17,7 @@ pub enum Kind {
     Later = 11,
     Menu = 12,
     Dock = 13,
+    Names = 14,
 }
 
 #[derive(Debug)]
@@ -124,6 +125,26 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     for x in &s.write {
         let to = inside(&x.file, "write file")?;
         out.push(Action { kind: Kind::File, component: part(&x.component)?, a: amiga_text(&to)?, b: template(&x.text, &fields)? });
+    }
+    let mut converted = std::collections::HashSet::new();
+    for x in &s.convert {
+        let wrong = |e: &str| format!("convert file \"{}\": {e}", x.file);
+        let to = inside(&x.file, "convert file")?;
+        if !converted.insert(to.to_lowercase()) { return Err(wrong("it is there twice. One [[convert]] can have all names")) }
+        let mut c = x.separator.chars();
+        let between = c.next().filter(|b| c.next().is_none() && b.is_ascii() && !b.is_ascii_alphanumeric() && (*b == ' ' || !b.is_ascii_whitespace() && !b.is_ascii_control()));
+        let between = between.ok_or_else(|| wrong("separator has to be a single character such as =, or a space"))?;
+        if x.names.is_empty() { return Err(wrong("names is empty")) }
+        let mut list = vec![between as u8];
+        for (old, new) in &x.names {
+            for n in [old, new] {
+                if n.trim() != n || n.contains(between) || n.chars().any(char::is_control) { return Err(wrong(&format!("\"{n}\" can't be a name"))) }
+            }
+            if old.is_empty() { return Err(wrong("an old name is empty")) }
+            if x.names.contains_key(new) { return Err(wrong(&format!("\"{new}\" is an old name and a new one. A second installation couldn't tell them apart"))) }
+            list.extend(amiga_text(old)?); list.push(b'\t'); list.extend(amiga_text(new)?); list.push(b'\n');
+        }
+        out.push(Action { kind: Kind::Names, component: part(&x.component)?, a: amiga_text(&to)?, b: list });
     }
     for x in &s.drawers {
         let to = x.path.strip_prefix("{drawer}/").map(|p| p.trim_end_matches('/')).ok_or_else(|| format!("drawer path \"{}\": it has to start with {{drawer}}/", x.path))?;

@@ -35,6 +35,8 @@ pub struct Settings {
     #[serde(default)]
     pub write: Vec<Write>,
     #[serde(default)]
+    pub convert: Vec<Convert>,
+    #[serde(default)]
     pub settings: Vec<Own>,
     #[serde(default, rename = "menu")]
     pub menus: Vec<MenuEntry>,
@@ -250,6 +252,20 @@ pub struct Write {
     pub text: String,
     pub component: Option<String>,
 }
+
+/// Settings that have other names since an older version.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Convert {
+    pub file: String,
+    /// Between a name and its value: "=", another character, or " " for spaces and tabs.
+    #[serde(default = "equals")]
+    pub separator: String,
+    /// "old name" = "new name", or "" if the setting goes away.
+    pub names: std::collections::BTreeMap<String, String>,
+    pub component: Option<String>,
+}
+fn equals() -> String { "=".into() }
 
 /// A file or drawer that is the user's own: settings, saved games. Uninstalling asks whether to keep, copy or remove it.
 #[derive(Deserialize, Debug)]

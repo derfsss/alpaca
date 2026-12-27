@@ -134,6 +134,19 @@ fn drawers_of_components_and_the_choice_for_backups() {
     error(&d, &backups("\"no\""), "ask");
 }
 
+#[test]
+fn new_names_for_settings() {
+    let d = folder("names", &[("p", b"x")]);
+    let with = |more: &str| format!("[[convert]]\nfile = \"{{drawer}}/a.cfg\"\n{more}\n{}", one("{ from = \"p\" }"));
+    let out = make(&d, &with("names = { speed = \"SPEED\", old = \"\" }")).unwrap();
+    assert!(out.windows(23).any(|w| w == b"=old\t\nspeed\tSPEED\n\0\0\0\0" || w.starts_with(b"=old\t\nspeed\tSPEED\n")));
+    make(&d, &with("separator = \" \"\nnames = { speed = \"SPEED\" }")).unwrap();
+    error(&d, &with("names = {}"), "empty");
+    error(&d, &with("names = { a = \"b\", b = \"c\" }"), "an old name and a new one");
+    error(&d, &with("names = { \"a=b\" = \"c\" }"), "can't be a name");
+    error(&d, &with("separator = \"ab\"\nnames = { a = \"b\" }"), "single character");
+}
+
 /// Reads the package again without the writer's code.
 #[test]
 fn everything_is_where_the_format_says() {

@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 static uint8_t sum[32];
-static int count, verbose, nodates;
+static int count, verbose, nodates, logs;
 static const char *written = "";
 static void tree(const char *path)
 {
@@ -15,6 +15,7 @@ static void tree(const char *path)
     APTR d = IDOS->ObtainDirContextTags(EX_StringNameInput, path, EX_DoCurrentDir, FALSE, TAG_DONE);
     while (d && (x = IDOS->ExamineDir(d))) {
         char p[PATHLEN], line[PATHLEN + 200], h[65] = "drawer";
+        if (!strcmp(path, "SYS:Alpaca") && !strcmp(x->Name, "logs")) { logs = 1; continue; }     /* they differ each time, and stay after a failure */
         uint8_t sha[32];
         Sha256 s;
         int dir = EXD_IS_DIRECTORY(x), nodate = dir || nodates || !strcmp(x->Name, written) || !strncmp(x->Name, "conv", 4);   /* conv...: written while testing */
@@ -44,9 +45,10 @@ int main(int c, char **v)
         if (!strcmp(v[i], "-t") && i + 1 < c) { puts(v[++i]); continue; } /* a title. The Shell's own Echo comes too late */
         if (!strcmp(v[i], "-s") && i + 1 < c) { IExec->DebugPrintF("alpaca-test: %s\n", v[++i]); continue; } /* to the serial port */
         char h[65];
-        memset(sum, 0, 32); count = 0;
+        memset(sum, 0, 32); count = logs = 0;
         int there = look(v[i], NULL);
         tree(v[i]);
+        if (logs && !count) there = 0;                           /* only for the logs */
         hex(sum, h);
         printf("tree %s %s %d %.16s\n", v[i], there ? "exists" : "missing", count, h);
     }
