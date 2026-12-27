@@ -32,6 +32,8 @@ After a change to `journal.c` or `install.c`, all of them have to run again. The
                uninstall:before uninstall:decision remove:before repair:before repair:decision noflush:before noflush:decision \
                random:100 random:300 random:400 random:500 random:600 random:700
 
+The two `noflush` cuts have to go wrong. `noflush:before` comes out right now and then, as SFS sometimes writes its buffers by itself; repeat it.
+
 A crash alone isn't enough: only a restart runs `S:User-Startup`, and `update:before` once found a fault that way.
 
 **On a real Amiga** the volume `Test:` may be something else: on the X5000 it is the system disk (`TEST:`). Make copies of the

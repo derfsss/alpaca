@@ -90,6 +90,13 @@ After the crash cases and power cuts, two small things changed, neither of them 
 isn't there (it never worked before), and optional files in the Shell. All scripts, choices and downloads were run again after that.
 Not repeated: the X5000, other file systems, and the installer over 2 GB.
 
+**Version 1.3** (27 December 2026). On QEMU with SFS: all scripts, the window test, menu and dock entries, web addresses, choices, log, downloads,
+5,687 cases with a failure or crash, and 20 power cuts, none wrong. Of the cuts with a runtime that saves nothing, `noflush:decision` went wrong as it has to.
+`noflush:before` went wrong only 3 times out of 5: SFS sometimes writes its buffers by itself just before the cut. So one right result of a cut before the
+decision proves less than one from the decision on.
+On the X5000: the eight `.txt` scripts, menu and dock entries, web addresses, choices, log, the window test, and 5,689 cases, none wrong. No downloads or power cuts there.
+The graphics drivers' package was updated there, and the CPS-2 games were installed over a drawer without Alpaca.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
@@ -480,7 +487,7 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 | 4 (done) | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
 | 5 (done) | Try out downloading, before it is designed | What we found is below, "Downloading" |
 | 6 (done) | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without a network, the page for missing files stays as it is |
-| 7 (done) | The graphics drivers' package again | The context menu, GPUDocky, the introduction's link, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu. It needed four more things: `alpaca.need()`, `alpaca.backup()`, `optional = true`, and `replace = "never"` in a component's drawer. Tested on QEMU, not yet on the X5000 |
+| 7 (done) | The graphics drivers' package again | The context menu, GPUDocky, the introduction's link, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu. It needed four more things: `alpaca.need()`, `alpaca.backup()`, `optional = true`, and `replace = "never"` in a component's drawer. Tested on QEMU, and as an update on the X5000 with version 1.3 |
 
 Added after that, in version 1.3 (the user, 27 December 2026): programs for web addresses (`[[url]]`), and taking over a drawer that was
 installed without Alpaca.
