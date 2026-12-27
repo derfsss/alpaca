@@ -68,6 +68,9 @@ This component can't be used on this Amiga. LIST shows them all.
 MSG_08CFBDBF (147832255//)
 It has to be installed in the drawer of %.100s: %s
 ;
+MSG_09873F0C (159858444//)
+Choose a drawer
+;
 MSG_09DF0844 (165611588//)
 %s\n\nYou can try again later, or give up undoing the old installation.
 ;
@@ -115,6 +118,9 @@ Nothing is missing
 ;
 MSG_14A69973 (346462579//)
 This program is not installed any more.
+;
+MSG_14CCE954 (348973396//)
+Don't keep them
 ;
 MSG_15558940 (357927232//)
 Stopped.
@@ -164,6 +170,9 @@ This file doesn't belong here
 MSG_21A94940 (564742464//)
 This installer is damaged or incomplete. Please download it again.
 ;
+MSG_237C3866 (595343462//)
+Choose...
+;
 MSG_23E786AD (602375853//)
 _Back
 ;
@@ -206,6 +215,9 @@ This document could not be opened:\n%s
 MSG_28BDC87C (683526268//)
 Keep them|Copy them, then remove...|Remove them too|Cancel
 ;
+MSG_28C5A806 (684042246//)
+Replaced files
+;
 MSG_296A7BEF (694844399//)
 There is a drawer with the name of a file
 ;
@@ -230,14 +242,26 @@ It is already installed somewhere else. Uninstall that first
 MSG_2E22CE0A (774032906//)
 Restart now|Later
 ;
+MSG_2E70C09E (779141278//)
+BACKUPS can be BESIDE, NONE or the complete name of a drawer.
+;
 MSG_2E7FF4BD (780137661//)
 Installed.
+;
+MSG_2E8C76A3 (780957347//)
+Drawer for them:
 ;
 MSG_2FD2A01C (802332700//)
 Remove them|Back
 ;
 MSG_31472BCB (826747851//)
 It needs %s.
+;
+MSG_31537FA3 (827555747//)
+DRAWERS needs component=drawer, and this can't be used
+;
+MSG_31651381 (828707713//)
+The files that are replaced are kept in: %s
 ;
 MSG_31D6C943 (836159811//)
 Only the installer of the version that is installed can repair it.
@@ -314,6 +338,9 @@ Its record is damaged
 MSG_3F43DEAE (1061412526//)
 Ready to repair %s %s
 ;
+MSG_40024B70 (1073892208//)
+Files that are replaced or removed:
+;
 MSG_40294E23 (1076448803//)
 %.60s is needed, and this Amiga doesn't have it.
 ;
@@ -349,6 +376,9 @@ The script converts a file that isn't there
 ;
 MSG_47FBFA0E (1207695886//)
 Could not save the changes
+;
+MSG_48A8E60A (1219028490//)
+Keep them beside the new ones
 ;
 MSG_49768FCB (1232506827//)
 Another version, which is fine: %s
@@ -389,11 +419,17 @@ Install it in this drawer:
 MSG_4D7E3AFE (1300118270//)
 Ready to install %s %s
 ;
+MSG_4E54B80B (1314174987//)
+Keep them in a drawer
+;
 MSG_4F621B12 (1331829522//)
 SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.
 ;
 MSG_4FA8A3BA (1336452026//)
 C_lose
+;
+MSG_508D6E39 (1351446073//)
+Each part needs a drawer of its own, and this one is used twice
 ;
 MSG_5091564A (1351702090//)
 Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was.
@@ -406,6 +442,9 @@ The installer was made with Alpaca and contains the following. These licences ar
 ;
 MSG_53534686 (1397966470//)
 The installer is complete and undamaged.
+;
+MSG_536C5153 (1399607635//)
+This installer has no choice for BACKUPS.
 ;
 MSG_537D2DA5 (1400712613//)
 %.200s %.20s or newer
@@ -466,6 +505,9 @@ The copy needs a new drawer, and this exists already
 ;
 MSG_5EABD477 (1588319351//)
 This can't be installed
+;
+MSG_60942EF4 (1620324084//)
+Drawer for %.100s:
 ;
 MSG_60D056F5 (1624266485//)
 Please install these files, which are still missing:
@@ -577,6 +619,9 @@ This Amiga may still use the old version of: %.600s. After a restart it uses the
 ;
 MSG_7A1A75EA (2048554474//)
 Your settings are converted for this version: %s
+;
+MSG_7AB02EFD (2058366717//)
+Keeping the files that are replaced
 ;
 MSG_7B2EC90B (2066663691//)
 It needs %s. %s has only %s free.

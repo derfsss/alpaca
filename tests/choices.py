@@ -1,0 +1,101 @@
+"""Where things go, as the user chooses: a component's own drawer, and the files that are replaced.
+Usage: choices.py <folder> <alpaca.exe> <test runtime> <DevHub machine>
+
+The machine has to be booked and running. Everything happens in RAM: and in drawers of its own in Test: and LIBS:."""
+import os, shutil, subprocess, sys, time
+d, alpaca, runtime = map(os.path.abspath, sys.argv[1:4]); machine = sys.argv[4]
+hub = os.path.join(os.environ['LOCALAPPDATA'], 'DevHub', 'bin', 'devhub.exe')
+shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+AT, HERE = 'RAM:alpaca-choices', 'Test:AlpacaChoices'
+LIBS = 'SYS:Libs/alpaca-choices'
+wrong = 0
+
+def devhub(*a): return subprocess.run([hub, *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace').stdout
+def run(c): return devhub('run', machine, c)
+def check(what, ok, more=''):
+    global wrong
+    wrong += not ok
+    print('ok   ' if ok else 'WRONG', what, '' if ok else more, flush=True)
+def listing(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL FILES LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
+def text(f): return run(f'Type {f}')
+
+def make(name, version, backups='"ask"', sdk='s1'):
+    for n, t in (('prog', 'Echo "prog"\n'), ('shared', f'new {version}\n'), ('a.h', f'header {version}\n')): open(os.path.join(d, n), 'w', newline='\n').write(t)
+    p = os.path.join(d, name + '.toml')
+    open(p, 'w', newline='\n').write(f'''[package]
+id = "org.alpaca.choices"
+name = "Choices"
+version = "{version}"
+drawer = "Choices"
+backups = {backups}
+date = 2026-01-01
+[[language]]
+code = "de"
+[[component]]
+id = "main"
+name = "Main"
+required = true
+files = [{{ from = "prog" }}, {{ from = "shared", to = "LIBS:alpaca-choices", replace = "always" }}]
+[[component]]
+id = "sdk"
+name = "Developer files"
+drawer = "{HERE}/SDK"
+files = [{{ from = "a.h", to = "{{component}}/include" }}]
+''')
+    subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
+make('v1', '1.1'); make('v2', '1.2'); make('fixed', '1.1', 'true')
+
+def go(what, expected=0):
+    r = run(what + ' QUIET')
+    check(f'{what.split("/", 1)[-1]}: result {expected}', f'exit code {expected},' in r and 'unfreed' not in r, r)
+    return r
+def fresh():
+    run(f'Delete {HERE} {LIBS} SYS:Alpaca ALL QUIET FORCE'); run(f'MakeDir {HERE} {LIBS}')
+    run(f'Echo "old" TO {LIBS}/shared')
+TO = f'TO {HERE}/Prog'
+gone = 'SYS:Alpaca/Alpaca UNINSTALL org.alpaca.choices'
+time.sleep(2)                                                    # the shared copy goes away a moment after uninstalling
+if any(x in run('List SYS: P=(Alpaca) LFORMAT "%n"').splitlines() for x in ('Alpaca',)): sys.exit('Alpaca has records on this machine. Look at them first')
+run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2', 'fixed')))
+try:
+    fresh(); go(f'{AT}/v1 {TO} COMPONENTS all')
+    f = listing(HERE); check('the suggested drawer', f'{HERE}/SDK/include/a.h'.lower() in f, f)
+    f = listing(LIBS); check('beside: the old file has the date in its name', any('/shared.bak-' in x for x in f) and len(f) == 2, f)
+    go(gone); f = listing(HERE); check('uninstalling takes the component away too', not f, f)
+
+    fresh(); go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS NONE DRAWERS "sdk={HERE}/Other"')
+    f = listing(HERE); check('another drawer', f'{HERE}/Other/include/a.h'.lower() in f and not any('/sdk/' in x for x in f), f)
+    f = listing(LIBS); check('nothing is kept', len(f) == 1, f)
+    go(f'{AT}/v2'); f = listing(HERE)
+    check('the update goes into the same drawer', f'{HERE}/Other/include/a.h'.lower() in f and not any('/sdk/' in x for x in f), f)
+    check('with the new text', 'header 1.2' in text(f'{HERE}/Other/include/a.h'))
+    go(f'{AT}/v2 DRAWERS "sdk={HERE}/Third"'); f = listing(HERE)
+    check('moving it leaves nothing in the old one', f'{HERE}/Third/include/a.h'.lower() in f and not any('/other/' in x for x in f), f)
+
+    fresh(); go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS {HERE}/Kept')
+    f = listing(f'{HERE}/Kept'); check('a copy in the drawer, with its path', len(f) == 1 and all('/choices-' in x and x.endswith('/libs/alpaca-choices/shared') for x in f), f)
+    check('it is the old text', f and 'old' in text(next(iter(f), 'NIL:')))
+    f = listing(LIBS); check('nothing beside', len(f) == 1, f)
+    r = text('SYS:Alpaca/records/org.alpaca.choices'); check('the record knows both choices', f'own sdk {HERE}/SDK' in r and f'backups {HERE}/Kept' in r, r)
+    go(f'{AT}/v2'); f = listing(f'{HERE}/Kept'); check('our own old file is not kept', len(f) == 1, f)
+    run(f'Echo "mine" TO {LIBS}/shared'); go(f'{AT}/v2'); f = listing(f'{HERE}/Kept')
+    check('but one that somebody changed is', len(f) == 2 and any('mine' in text(x) for x in f), f)
+    go(gone); f = listing(HERE); check('uninstalling leaves the copies', len(f) == 2 and all('/kept/' in x for x in f), f)
+
+    fresh(); before = listing(HERE) | listing(LIBS); run('SetEnv ALPACA_TEST "fail 9"')
+    go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS {HERE}/Kept', 20); run('UnSetEnv ALPACA_TEST')
+    f = listing(HERE) | listing(LIBS); check('a failure leaves nothing behind', f == before and 'old' in text(f'{LIBS}/shared'), f)
+
+    fresh(); run(f'MakeDir {HERE}/SDK {HERE}/SDK/include'); run(f'Echo "theirs" TO {HERE}/SDK/include/a.h')
+    go(f'{AT}/v1 {TO} COMPONENTS all', 20); check('it stops at a file of somebody else', 'theirs' in text(f'{HERE}/SDK/include/a.h'))
+    fresh()
+    go(f'{AT}/v1 {TO} COMPONENTS all DRAWERS "sdk={HERE}/Prog"', 20)
+    go(f'{AT}/v1 {TO} COMPONENTS all DRAWERS "main={HERE}/X"', 20)
+    go(f'{AT}/v1 {TO} COMPONENTS all DRAWERS "sdk=Other"', 20)
+    go(f'{AT}/v1 {TO} BACKUPS Kept', 20)
+    go(f'{AT}/fixed {TO} BACKUPS NONE', 20)
+    check('none of these changed anything', 'old' in text(f'{LIBS}/shared') and not listing(HERE))
+finally:
+    run('UnSetEnv ALPACA_TEST'); run(f'Delete {AT} {HERE} {LIBS} SYS:Alpaca ALL QUIET FORCE')
+print('all right' if not wrong else f'{wrong} wrong')
+sys.exit(wrong != 0)

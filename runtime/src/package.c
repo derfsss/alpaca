@@ -126,6 +126,7 @@ const char *package_open(Package *p, const char *path)
         c->id = str(&in); c->name = text(&in); c->about = text(&in);
         int flags = (int)num(&in, 1);
         c->required = flags & 1; c->selected = flags != 0;
+        c->own = str(&in);
     }
     p->nresources = (uint32_t)num(&in, 4);
     if (in.bad || p->nresources > len / 9) return DAMAGED;
@@ -196,7 +197,7 @@ const char *package_open(Package *p, const char *path)
     if (!(p->files = calloc(p->nfiles + 1, sizeof *p->files))) return MEMORY;
     for (uint32_t i = 0; i < p->nfiles; i++) {
         File *f = &p->files[i];
-        f->name = str(&in); f->comment = str(&in); f->version = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
+        f->name = f->packed = str(&in); f->comment = str(&in); f->version = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
         f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); f->restart = (int)num(&in, 1); f->replace = (int)num(&in, 1); sha(&in, f->sha);
         if (in.bad || !safe_name(f->name) || f->restart > RESTART_COLD || f->replace > REPLACE_NEVER || (f->component != 0xffff && f->component >= p->ncomponents) || f->size > total) return DAMAGED;
         total -= f->size;

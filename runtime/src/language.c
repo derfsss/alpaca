@@ -143,7 +143,7 @@ static void open_catalog(const char *name, int for_package)
 void choose_own_language(const char *name)
 {
     static Language own[20];
-    static const char *words[20 * 2 * 200];                      /* a test checks that this is enough */
+    static const char *words[20 * 2 * 300];                      /* a test checks that this is enough */
     uint32_t n = 0, w = 0;
     for (char *s = own_texts; *s && n < 20; s++, n++) {          /* s++ steps over the "" at the end of a language */
         Language *l = &own[n];

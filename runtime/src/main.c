@@ -2,6 +2,7 @@
    Without arguments, and from Workbench, it opens a window. */
 #include "install.h"
 #include "actions.h"
+#include "choices.h"
 #include "journal.h"
 #include "form.h"
 #include "language.h"
@@ -68,8 +69,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -105,7 +106,7 @@ static const char *work(Package *p, LONG *a)
     if (a[INSTALLED]) { record_list(); return NULL; }
     if (a[VERIFY]) return verify((const char *)a[VERIFY]);
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
-    if (a[REPAIR] && (a[TO] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
+    if (a[REPAIR] && (a[TO] || a[DRAWERS] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
     if (!a[UNINSTALL]) {                                         /* nothing at all happens before the package is known to be good */
         if (!quiet) printf("%s %s\n", p->name, p->version);
         if (a[LIST]) {
@@ -136,7 +137,10 @@ static const char *work(Package *p, LONG *a)
         int had = record_read(p->id, &old);
         default_selection(p, had == 1 ? &old : NULL, selected);
         form_start(p, had == 1 ? &old : NULL);
-        err = script_open(p, selected, had == 1 ? &old : NULL);
+        choices_start(p, had == 1 ? &old : NULL);
+        if (a[DRAWERS]) err = choices_drawers(p, (const char *)a[DRAWERS]);
+        if (!err && a[BACKUP]) err = p->flags & ASK_BACKUPS ? choices_backups(p, (const char *)a[BACKUP]) : "This installer has no choice for BACKUPS.";
+        if (!err) err = script_open(p, selected, had == 1 ? &old : NULL);
         if (!err && a[COMPONENTS]) err = choose(p, (const char *)a[COMPONENTS], selected);
         if (!err && a[SET]) err = form_set_all((const char *)a[SET]);
         if (!err) err = form_missing();

@@ -119,6 +119,21 @@ fn restarts() {
     error(&d, &kick("hot"), "unknown variant");
 }
 
+#[test]
+fn drawers_of_components_and_the_choice_for_backups() {
+    let d = folder("own_drawers", &[("p", b"x"), ("sdk/a.h", b"y")]);
+    let with = |drawer: &str, to: &str| format!("{}\n[[component]]\nid = \"sdk\"\nname = \"SDK\"\n{drawer}\nfiles = [{{ from = \"sdk/**\", to = \"{to}\" }}]", one("{ from = \"p\" }"));
+    let out = make(&d, &with("drawer = \"Work:SDK\"", "{component}/include")).unwrap();
+    assert!(out.windows(17).any(|w| w == b"{sdk}/include/a.h"));
+    assert!(out.windows(8).any(|w| w == b"Work:SDK"));
+    error(&d, &with("", "{component}"), "needs a drawer");
+    error(&d, &with("drawer = \"SDK\"", "{component}"), "complete name");
+    error(&d, &with("drawer = \"Work:SDK\"", "{component}x"), "put a /");
+    let backups = |b: &str| format!("backups = {b}\n{}", one("{ from = \"p\" }")); // still in [package]
+    for b in ["true", "false", "\"ask\""] { make(&d, &backups(b)).unwrap(); }
+    error(&d, &backups("\"no\""), "ask");
+}
+
 /// Reads the package again without the writer's code.
 #[test]
 fn everything_is_where_the_format_says() {
@@ -162,7 +177,8 @@ fn everything_is_where_the_format_says() {
     assert_eq!(n(p, 4), 1);
     p += 4;
     for _ in 0..3 { p += n(p, 2) + 3 }
-    assert_eq!(out[p], 3); // the only component is required, and chosen
+    assert_eq!((out[p], n(p + 1, 2)), (3, 0)); // the only component is required and chosen, and has no drawer of its own
+    p += 3;
     assert_eq!((n(p + 1, 4), n(p + 5, 4), n(p + 9, 4), n(p + 13, 5), n(p + 18, 4)), (0, 0, 0, 0, 0)); // no texts or pictures, banner, pages, script and languages, actions
     p += 22;
     assert_eq!(n(p, 4), 3);
@@ -325,7 +341,7 @@ fn translations_are_complete() {
     let source = plain(&lines) + include_str!("../src/pages.rs"); // the usual titles of pages
     let unused: Vec<_> = german.keys().filter(|k| !source.contains(&format!("\"{k}\""))).collect();
     assert!(unused.is_empty(), "nothing says these any more: {unused:#?}");
-    assert!(german.len() <= 200, "words[] in runtime/src/language.c is too small");
+    assert!(german.len() <= 300, "words[] in runtime/src/language.c is too small");
     for (k, v) in &german { assert_eq!(alpaca::language::formats(k), alpaca::language::formats(v), "{k}") }
 }
 

@@ -81,7 +81,10 @@ static int l_skip(lua_State *L)
             if (!strcmp(pkg->pages[i].fields[k].id, id)) { pkg->pages[i].skip = 1; return 0; }
     return luaL_error(L, "there is no field \"%s\"", id);
 }
-static int l_drawer(lua_State *L) { if (drawer) lua_pushstring(L, drawer); else lua_pushnil(L); return 1; }
+static int l_drawer(lua_State *L)
+{
+    if (lua_gettop(L)) { const Component *c = &pkg->components[component(L)]; if (*c->own) lua_pushstring(L, c->where); else lua_pushnil(L); return 1; }
+    if (drawer) lua_pushstring(L, drawer); else lua_pushnil(L); return 1; }
 static int l_installed(lua_State *L) { if (old) lua_pushstring(L, old->version); else lua_pushnil(L); return 1; }
 static int l_exists(lua_State *L)
 {

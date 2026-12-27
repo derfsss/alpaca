@@ -85,6 +85,11 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                     return Err(whom(format!("to = \"{}\": put a / after {{drawer}}", f.to)));
                 }
                 rest
+            } else if let Some(rest) = f.to.strip_prefix("{component}") {
+                if c.drawer.is_none() { return Err(whom("{component} needs a drawer in this [[component]]".into())) }
+                if !rest.is_empty() && !rest.starts_with('/') { return Err(whom(format!("to = \"{}\": put a / after {{component}}", f.to))) }
+                to.extend(format!("{{{}}}/", c.id).bytes());
+                rest
             } else {
                 let place = f.to.find(':').map(|i| &f.to[..=i]).and_then(|p| PLACES.iter().find(|q| q.eq_ignore_ascii_case(p)));
                 let place = place.ok_or_else(|| whom(format!("to = \"{}\": use {{drawer}} or one of {}", f.to, PLACES.join(" "))))?;

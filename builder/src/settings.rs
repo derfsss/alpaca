@@ -58,8 +58,9 @@ pub struct Package {
     /// Its drawer always goes here, for example "SYS:Documentation". Then the user isn't asked.
     pub place: Option<String>,
     /// Keep files of others that are replaced, changed or removed, as "<name>.bak-<date>".
+    /// With "ask", the user chooses: beside the new files, in a drawer, or not at all.
     #[serde(default)]
-    pub backups: bool,
+    pub backups: Backups,
     /// For what the Amiga may need to start, such as a graphics driver.
     #[serde(default = "yes")]
     pub uninstall: bool,
@@ -71,6 +72,12 @@ pub struct Package {
     #[serde(default)]
     pub restart: Restart,
 }
+
+/// true, false or "ask".
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum Backups { Fixed(bool), Word(String) }
+impl Default for Backups { fn default() -> Self { Backups::Fixed(false) } }
 
 /// A program in Workbench's context menu, if the user has the commodity ContextMenus.
 #[derive(Deserialize, Debug)]
@@ -279,6 +286,8 @@ pub struct Component {
     /// Whether an optional component is chosen at first.
     #[serde(default = "yes")]
     pub selected: bool,
+    /// It has a drawer of its own, called {component} in "to". This is the first suggestion, and the user can choose another.
+    pub drawer: Option<String>,
     pub files: Vec<Files>,
 }
 
@@ -400,6 +409,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if !rest.is_empty() { for part in rest.split('/') { check_part(part)?; } }
         if s.part_of.is_some() { return Err("package.place can't be used together with [part_of]".into()) }
     }
+    if matches!(&p.backups, Backups::Word(w) if w != "ask") { return Err("package.backups can be true, false or \"ask\"".into()) }
     if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
     if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
     if let Some(h) = &s.part_of {
@@ -441,7 +451,13 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     for i in &s.ignore { if i.reason.trim().is_empty() { return Err(format!("[[ignore]] {}: say why it isn't needed", i.name)) } }
     for l in &s.languages { crate::language::names(&l.code)?; }
     let mut seen = std::collections::HashSet::new();
+    if s.components.iter().filter(|c| c.drawer.is_some()).count() > 8 { return Err("no more than 8 components can have a drawer of their own".into()) }
     for c in &s.components {
+        if let Some(d) = &c.drawer {
+            let good = d.split_once(':').is_some_and(|(v, r)| !v.is_empty() && !r.contains(':') && !r.ends_with('/'));
+            if !good || d.len() > 200 { return Err(format!("component \"{}\": drawer \"{d}\" has to be a complete name, for example Work:SDK", c.id)) }
+            crate::files::amiga_text(d)?;
+        }
         if !seen.insert(&c.id) {
             return Err(format!("two components have the id \"{}\"", c.id));
         }

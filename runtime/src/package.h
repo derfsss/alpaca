@@ -6,10 +6,10 @@
 
 typedef struct { uint64_t offset; uint32_t packed, size; uint8_t method; uint8_t sha[32]; } Block;
 /* A name with a colon is a shared file outside the drawer. */
-typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart, replace; uint8_t sha[32]; } File;
+typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart, replace; uint8_t sha[32]; const char *packed; int placed; } File;     /* placed: it goes into the drawer of its component, and then name is the full path */
 enum { REPLACE_OLDER, REPLACE_ALWAYS, REPLACE_NEVER };           /* what happens to somebody else's file with this name */
 enum { RESTART_AUTO, RESTART_NONE, RESTART_WARM, RESTART_COLD };              /* the stronger, the higher */
-typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; } Component;   /* the script sets the last two */
+typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; const char *own; char where[1024]; } Component;     /* own: what the package suggests for its own drawer, or "". where: what the user chose */   /* the script sets the last two */
 typedef struct { int picture; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
 enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE, PAGE_PROGRESS };    /* a notice is only shown with the licences, the text for the progress page there too */
 enum { FIELD_TEXT = 1, FIELD_CHECK, FIELD_CHOICE };
@@ -50,9 +50,12 @@ typedef struct {
     Language *languages;
     uint32_t ncomponents, nresources, npages, nactions, nlanguages, banner, script;    /* the last two are 1 more than their resource, or 0 */
     uint64_t files_at;              /* the resources come before the files */
+    int keep;                       /* what the user wants with replaced files, */
+    char keep_in[1024];             /* and for IN_DRAWER where */
 } Package;
+enum { BESIDE, IN_DRAWER, NOT_KEPT };
 
-enum { BACKUPS = 1, PERMANENT = 2 };                            /* keep replaced files of others; it can't be uninstalled */
+enum { BACKUPS = 1, PERMANENT = 2, ASK_BACKUPS = 4 };                            /* keep replaced files of others; it can't be uninstalled */
 
 /* Files and actions with component 0xffff are always installed. */
 static inline int is_chosen(const uint8_t *selected, uint32_t component) { return component == 0xffff || selected[component]; }

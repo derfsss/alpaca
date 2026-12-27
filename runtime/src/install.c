@@ -1,6 +1,7 @@
 #include "install.h"
 #include "restart.h"
 #include "entries.h"
+#include "choices.h"
 #include "form.h"
 #include "language.h"
 #include "script.h"
@@ -181,14 +182,42 @@ static int wants_backup(const Package *p, const char *path)
 }
 
 /* The user gets the old file as a backup, if the package wants that. Otherwise it is there only until the end. */
+/* A copy in the drawer that the user chose, in a new drawer there each time. The volume becomes a drawer too, so that equal names don't meet. */
+static void put_in_drawer(Job *o, Kind kind, const char *path, const char *day)
+{
+    char to[PATHLEN], name[200];
+    const char *colon = strchr(path, ':');
+    struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE);
+    uint32_t from = o->j.n;
+    journal_add(&o->j, kind, path);
+    for (int n = 1; !*o->keep_in && n < 1000; n++) {
+        if (n == 1) snprintf(name, sizeof name, "%.100s-%s", o->p->drawer, day); else snprintf(name, sizeof name, "%.100s-%s-%d", o->p->drawer, day, n);
+        if (strlcpy(to, o->p->keep_in, sizeof to) >= sizeof to || !IDOS->AddPart(to, name, sizeof to)) break;
+        if (!look(to, NULL)) strcpy(o->keep_in, to);
+    }
+    snprintf(name, sizeof name, "%.*s", (int)(colon - path), path);
+    Copy *l = realloc(o->copies, (o->ncopies + 1) * sizeof *l);
+    if (l) o->copies = l;
+    if (!l || !x || !*o->keep_in || strlcpy(to, o->keep_in, sizeof to) >= sizeof to || !IDOS->AddPart(to, name, sizeof to) || !IDOS->AddPart(to, colon + 1, sizeof to)) o->j.bad = 1;
+    else {
+        plan_drawers(&o->j, to);
+        l[o->ncopies++] = (Copy){from, o->j.n, (uint64_t)x->FileSize};
+        o->settings_size += (uint64_t)x->FileSize;
+        journal_add(&o->j, MAKE_FILE, to);
+    }
+    if (x) IDOS->FreeDosObject(DOS_EXAMINEDATA, x);
+    IDOS->SetIoErr(0);
+}
 static void put_away(Job *o, Kind kind, const char *path, int is_others)
 {
-    if (!is_others || !wants_backup(o->p, path)) { journal_add(&o->j, kind, path); return; }
+    const int keep = o->p && (o->p->flags & ASK_BACKUPS) && look(path, NULL) == IS_FILE ? o->p->keep : BESIDE;    /* a drawer always stays beside */
+    if (!is_others || !wants_backup(o->p, path) || keep == NOT_KEPT) { journal_add(&o->j, kind, path); return; }
     struct DateStamp now;
     struct ClockData c = {0};
     char suffix[24];
     IUtility->Amiga2Date(IDOS->DateStampToSeconds(IDOS->DateStamp(&now)), &c);
     snprintf(suffix, sizeof suffix, ".bak-%04u%02u%02u", c.year, c.month, c.mday);
+    if (keep == IN_DRAWER) { put_in_drawer(o, kind, path, suffix + 5); return; }
     journal_keep(&o->j, kind, path, suffix);
 }
 
@@ -713,7 +742,7 @@ static const char *carry_out(Job *o)
     }
     written = 0;
     for (uint32_t i = 0; !err && i < o->ncopies; i++) {
-        progress("Copying your settings", written, o->settings_size);
+        progress(p ? "Keeping the files that are replaced" : "Copying your settings", written, o->settings_size);
         const Change *from = &o->j.list[o->copies[i].from];
         if (from->protection & EXDF_NO_READ) IDOS->SetProtection(from->backup, 0);
         err = copy_file(from->backup, from->path, from->protection, o->j.list[o->copies[i].to].path);
@@ -765,6 +794,7 @@ void job_free(Job *o)
     for (uint32_t i = 0; i < o->nedits; i++) { free(o->edits[i].path); free(o->edits[i].ready); text_free(&o->edits[i].text); }
     free(o->edits);
     for (uint32_t i = 0; o->ready && i < o->p->nfiles; i++) free(o->ready[i]);
+    if (o->p) choices_unplace(o->p);
     free(o->ready); free(o->swap);
     for (uint32_t i = 0; i < o->ntransfers; i++) { free(o->transfers[i].from); free(o->transfers[i].to); }
     free(o->transfers);
@@ -790,6 +820,26 @@ int find_home(const Package *p, char *drawer)
     strlcpy(drawer, r.drawer, PATHLEN);
     record_free(&r);
     return 1;
+}
+
+/* Everything that goes to the same volume needs its space together. */
+static const char *check_volumes(const Job *o)
+{
+    const Package *p = o->p;
+    const char *err = NULL;
+    for (uint32_t k = 0; k <= p->ncomponents + 1 && !err; k++) {
+        const char *at = !k ? o->drawer : k > p->ncomponents ? o->keep_in : *p->components[k - 1].own && o->selected[k - 1] ? p->components[k - 1].where : "";
+        uint64_t need = 64 << 10;
+        char v[256], w[256];
+        if (!*at || !volume_of(at, v, sizeof v)) continue;
+        for (uint32_t i = 0; i < p->nfiles; i++) {
+            const File *f = &p->files[i];
+            if (o->todo[i] && volume_of(f->placed ? p->components[f->component].where : o->drawer, w, sizeof w) && same_name(v, w)) need += f->size + 2048;
+        }
+        if (*o->keep_in && volume_of(o->keep_in, w, sizeof w) && same_name(v, w)) need += o->settings_size + o->ncopies * 2048ULL;
+        err = check_space(at, need);
+    }
+    return err;
 }
 
 /* Replaces file i of the package. One that the Amiga loads when it starts is written beside the old one first. */
@@ -827,8 +877,9 @@ static const char *plan_others(Job *o)
         if (twice) return fail("The script changes a file that this installer changes already", path);
         if (a->kind == DO_REMOVE) {
             if (there == IS_DRAWER && !wants_backup(o->p, path)) return fail("The script can't remove a drawer without backups", path);
+            uint32_t at = o->j.n;
             put_away(o, MOVE_AWAY, path, 1);
-            if (!o->j.bad) o->j.list[o->j.n - 1].late = 1;
+            if (!o->j.bad) o->j.list[at].late = 1;
             o->removed++;
         } else if (a->kind == DO_EDIT) {
             int problem;
@@ -862,7 +913,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
 {
     static char path[PATHLEN];
     uint8_t sha[32];
-    char h[65];
+    char h[65], there[65];
     const char *err;
     int n;
     memset(o, 0, sizeof *o);
@@ -915,6 +966,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     if (*p->home_id) text_add(&o->record, "home %s\n", p->home_id);
     if (p->flags & PERMANENT) text_add(&o->record, "permanent yes\n");
     form_record(&o->record);
+    if ((err = choices_place(p, selected, o->drawer))) return err;
+    choices_record(p, selected, &o->record);
 
     for (uint32_t i = 0; i < p->nfiles; i++) {
         const File *f = &p->files[i];
@@ -923,8 +976,9 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (is_converted(p, f->name)) continue;                  /* the script has the new contents */
         if (!strcmp(f->name, OWN_ICON) && o->drawer[strlen(o->drawer) - 1] == ':') continue;
         if (!place(path, o->drawer, f->name)) return LONG_NAME;
-        int shared = strchr(f->name, ':') != NULL, ours = 0;
-        for (uint32_t k = 0; shared && k < o->old.nshared; k++) ours |= same_name(o->old.shared[k] + 65, f->name);
+        int shared = !f->placed && strchr(f->name, ':') != NULL, ours = 0;
+        const char *put = NULL;                                  /* the checksum of what this package put there last time */
+        for (uint32_t k = 0; shared && k < o->old.nshared; k++) if (same_name(o->old.shared[k] + 65, f->name)) { ours = 1; put = o->old.shared[k]; }
         const Had *was = had ? record_find(&o->old, f->name) : NULL;
         int own = !shared && is_settings(p, f->name);            /* the user's from now on */
         IDOS->SetIoErr(0);
@@ -947,7 +1001,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             if (!was && !ours && !own) continue;
         }
         else if (shared) {
-            if (plan_shared_file(o, f, path, sha)) { plan_replace(o, i, path, 1); o->replaced++; }
+            hex(sha, there);
+            if (plan_shared_file(o, f, path, sha)) { plan_replace(o, i, path, !put || strncmp(put, there, 64)); o->replaced++; }
             else if (!ours) continue;
         }
         else if (!was && !own && f->replace == REPLACE_ALWAYS) { plan_replace(o, i, path, 1); o->replaced++; }
@@ -986,7 +1041,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     journal_add(&o->j, look(o->record_file, NULL) ? MOVE_AWAY : MAKE_FILE, o->record_file);
     if (o->j.bad || o->record.bad) return NO_MEMORY;
     IDOS->SetIoErr(0);
-    return check_space(o->drawer, o->bytes + (o->fresh + o->replaced + o->mended) * 2048ULL + (64 << 10));
+    if (o->ncopies) tell("The files that are replaced are kept in: %s", o->keep_in);
+    return check_volumes(o);
 }
 
 const char *verify(const char *id)

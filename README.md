@@ -109,10 +109,27 @@ is replaced and anything else stays. A file can say otherwise:
 Three settings in `[package]` are for system software such as drivers:
 
 ```toml
-backups = true                  # files of others that are replaced, changed or removed stay as <name>.bak-<date>
+backups = true                  # files of others that are replaced, changed or removed stay as <name>.bak-<date>.
+                                # With "ask", the user chooses: beside the new ones, in a drawer, or not at all
 place = "SYS:Documentation"     # the drawer always goes here, so the user isn't asked
 uninstall = false               # the Amiga may not start without it, so Alpaca refuses to uninstall it
 ```
+
+### A component with a drawer of its own
+
+An SDK, for example, needn't be in the program's drawer. The user can choose its drawer, and `drawer` is the first suggestion:
+
+```toml
+[[component]]
+id = "sdk"
+name = "Files for developers"
+drawer = "SDK:local/mylib"
+files = [{ from = "sdk/**", to = "{component}" }]
+```
+
+If the Amiga has no `SDK:`, the suggestion is a drawer in `Work:` or `SYS:`. An update suggests the drawer that was chosen last time.
+In a script, `alpaca.drawer("sdk")` is this drawer. In the Shell, the choices are `DRAWERS "sdk=Work:SDK"` and `BACKUPS BESIDE`, `NONE`
+or a drawer.
 
 ### Copyright and trademarks
 

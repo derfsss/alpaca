@@ -34,6 +34,7 @@ typedef struct {
     Live *live;
     uint32_t nlive;
     Copy *copies;
+    char keep_in[PATHLEN];       /* the new drawer for the files that are replaced, if the user wants one */
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;
     Text where;                  /* and where they are, a line for each place */

@@ -123,7 +123,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     ix.sha(runtime);
     let p = &s.package;
     for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?, amiga_text(p.place.as_deref().unwrap_or(""))?] { ix.str(&t) }
-    ix.n(1, p.backups as u64 | (!p.uninstall as u64) << 1);
+    ix.n(1, match &p.backups { crate::settings::Backups::Fixed(b) => *b as u64, _ => 1 | 4 } | (!p.uninstall as u64) << 1);
     let (id, name, file) = s.part_of.as_ref().map_or(("", "", ""), |h| (&h.id, &h.name, &h.file));
     for t in [amiga_text(id)?, shown(name)?, amiga_text(file)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);
@@ -142,6 +142,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     for c in &s.components {
         for t in [&c.id, &c.name, &c.description] { ix.str(&shown(t)?) }
         ix.n(1, (c.required || only) as u64 | (c.selected as u64) << 1);
+        ix.str(&amiga_text(c.drawer.as_deref().unwrap_or(""))?);
     }
     ix.n(4, resources.len() as u64);
     for r in &resources {

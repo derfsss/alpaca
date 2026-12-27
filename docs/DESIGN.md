@@ -327,6 +327,15 @@ Each installation leaves a record: its files with their checksums, assigns, star
   `OPEN` it reads its file in `ENVARC:` again. A message to it needs the name `REXX`, or it is never answered.
 - AmiDock writes its file again itself, so an object there is known by its program. A menu entry is known by the whole line.
 
+### Drawers and backups that the user chooses
+
+- A component with `drawer` has files called `{id}/name` in the package. They get their real names when the plan is made, and the
+  record has those names. It also has `own <id> <drawer>` and `backups beside`, `none` or the drawer, for the next update.
+- In its own drawer the rule is the same as in the program's: the installer stops at a file of somebody else.
+- A drawer for replaced files gets a new drawer for each installation, `<program>-<date>`, and in it a drawer for each volume with
+  the old paths. The copies are written and compared before anything is replaced, and undoing deletes them.
+- A whole drawer that a script removes always stays beside, because renaming it is safe and copying it could need much space.
+
 ### Packages that share a drawer
 
 `[part_of]` puts a package into the drawer of another one. Its own record has a line `home <id>`.
@@ -433,7 +442,7 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 |---|---|---|
 | 1 (done) | Open a document from the last page, with a link in its text (the user's idea, instead of a button). AlpacaTrace names the current drawer when a file with a short name isn't found | Workbench's `OpenWorkbenchObjectA()`, which does what a double-click does. It must also work when the page has only **Restart now** |
 | 2 (done) | Entries in texts that belong to others: the Workbench context menu (`contextmenus.cfg`) and AmiDock (`AmiDock.amiga.com.xml`) | One function for both, below |
-| 3 | The user chooses if replaced files are kept, and where. Also the drawer of a component, for example an SDK | On another volume the file is copied and compared before the old one goes. The copies keep their path, so equal names don't meet. The record has the place |
+| 3 (done) | The user chooses if replaced files are kept, and where. Also the drawer of a component, for example an SDK | On another volume the file is copied and compared before the old one goes. The copies keep their path, so equal names don't meet. The record has the place |
 | 4 | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
 | 5 | Try out downloading, before it is designed | Unpacking with `xadmaster.library`, HTTPS with AmiSSL, no network, a wrong checksum, stopping half way |
 | 6 | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without AmiSSL or a network, the page for missing files stays as it is today |

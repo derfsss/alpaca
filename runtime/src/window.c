@@ -1,6 +1,7 @@
 #include "window.h"
 #include "install.h"
 #include "form.h"
+#include "choices.h"
 #include "language.h"
 #include "notices.h"
 #include "script.h"
@@ -43,7 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT };          /* gadgets, and what the user asked for */
+enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
 typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
@@ -54,6 +55,7 @@ static struct Window *win;
 static View legal;                                               /* what stands under the progress bar */
 static Object *legal_space;
 static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space;
+static Object *keep, *keep_in, *keep_choose, *drawer_choose, **owns, **own_choose;     /* on the drawer page; owns has one for each component, or NULL */
 static struct List part_nodes;
 static Step *steps;
 static int nsteps, now, wanted, working_now, aborted;
@@ -194,6 +196,8 @@ static void open_link(void)
 
 static void show_space(void);
 static void choose_drawer(void);
+static void choose_other(Object *gadget);
+static void show_keep(void);
 static int answer(void);
 static uint32 idcmp(struct Hook *h, Object *o, struct IntuiMessage *m)
 {
@@ -220,6 +224,9 @@ static void events(void)
             case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: wanted = r & WMHI_GADGETMASK; break;
             case DRAWER: show_space(); break;
             case CHOOSE: choose_drawer(); break;
+            case KEEP: show_keep(); break;
+            case CHOOSE_KEEP: choose_other(keep_in); break;
+            default: if ((r & WMHI_GADGETMASK) >= CHOOSE_OWN) choose_other(owns[(r & WMHI_GADGETMASK) - CHOOSE_OWN]);
             }
             break;
         case WMHI_NEWSIZE: scroll_to(view.top); break;
@@ -327,7 +334,7 @@ static const char *target(void)                                  /* the complete
 {
     static char t[PATHLEN];
     const char *d = NULL;
-    IIntuition->GetAttr(STRINGA_TextVal, drawer, (uint32 *)&d);
+    if (drawer) IIntuition->GetAttr(STRINGA_TextVal, drawer, (uint32 *)&d);
     strlcpy(t, d ? d : "", sizeof t);
     return t;
 }
@@ -350,6 +357,59 @@ static void choose_drawer(void)
     }
     if (f) IAsl->FreeAslRequest(f);
     show_space();
+}
+/* The drawer that the user picks is taken as it is. */
+static void choose_other(Object *gadget)
+{
+    static char t[PATHLEN];
+    const char *d = NULL;
+    IIntuition->GetAttr(STRINGA_TextVal, gadget, (uint32 *)&d);
+    strlcpy(t, d ? d : "", sizeof t);
+    if (look(t, NULL) != IS_DRAWER) *IDOS->PathPart(t) = 0;
+    struct FileRequester *f = IAsl->AllocAslRequestTags(ASL_FileRequest, ASLFR_Window, win, ASLFR_SleepWindow, TRUE, ASLFR_DrawersOnly, TRUE,
+        ASLFR_TitleText, tr("Choose a drawer"), ASLFR_InitialDrawer, t, TAG_DONE);
+    if (f && IAsl->AslRequestTags(f, TAG_DONE)) {
+        strlcpy(t, f->fr_Drawer, sizeof t);
+        size_t n = strlen(t);
+        if (n > 1 && t[n - 1] == '/') t[n - 1] = 0;
+        SET_IN(gadget, STRINGA_TextVal, t);
+    }
+    if (f) IAsl->FreeAslRequest(f);
+}
+static void show_keep(void)
+{
+    uint32 how = 0;
+    if (!keep) return;
+    IIntuition->GetAttr(CHOOSER_Selected, keep, &how);
+    SET_IN(keep_in, GA_Disabled, how != IN_DRAWER);
+    SET_IN(keep_choose, GA_Disabled, how != IN_DRAWER);
+    if (win && shown_page == SHOW_DRAWER) ILayout->RefreshPageGadget((struct Gadget *)keep_in, pages, win, NULL);    /* string.gadget doesn't draw this itself */
+}
+/* The page, from what is chosen now. */
+static void fill_drawers(int fixed)
+{
+    if (drawer && fixed) { SET_IN(drawer, GA_Disabled, TRUE); SET_IN(drawer_choose, GA_Disabled, TRUE); }
+    for (uint32_t i = 0; i < pkg->ncomponents; i++) {
+        if (!owns[i]) continue;
+        SET_IN(owns[i], STRINGA_TextVal, pkg->components[i].where, GA_Disabled, !selected[i]);
+        SET_IN(own_choose[i], GA_Disabled, !selected[i]);
+    }
+    if (keep) {
+        SET_IN(keep, CHOOSER_Selected, pkg->keep);
+        if (*pkg->keep_in) SET_IN(keep_in, STRINGA_TextVal, pkg->keep_in);
+        show_keep();
+    }
+}
+static void read_drawers(void)
+{
+    const char *d;
+    for (uint32_t i = 0; i < pkg->ncomponents; i++)
+        if (owns[i] && IIntuition->GetAttr(STRINGA_TextVal, owns[i], (uint32 *)&d) && d) strlcpy(pkg->components[i].where, d, sizeof pkg->components[i].where);
+    if (!keep) return;
+    uint32 how = 0;
+    IIntuition->GetAttr(CHOOSER_Selected, keep, &how);
+    pkg->keep = (int)how;
+    if (IIntuition->GetAttr(STRINGA_TextVal, keep_in, (uint32 *)&d) && d) strlcpy(pkg->keep_in, d, sizeof pkg->keep_in);
 }
 static void show_space(void)
 {
@@ -417,7 +477,11 @@ static const char *ready_text(const char *err, int update)
         snprintf(t, sizeof t, tr("Drawer: %s"), shown_drawer());
         view_add(&page_text, 'p', t);
         if (pkg->ncomponents > 1)
-            for (uint32_t i = 0; i < pkg->ncomponents; i++) if (selected[i]) view_add(&page_text, 'l', pkg->components[i].name);
+            for (uint32_t i = 0; i < pkg->ncomponents; i++) if (selected[i]) {
+                const Component *c = &pkg->components[i];
+                if (*c->own) snprintf(t, sizeof t, "%s: %s", c->name, c->where);
+                view_add(&page_text, 'l', *c->own ? t : c->name);
+            }
         snprintf(t, sizeof t, tr("Files: %lu new, %lu replaced, %lu removed. %s will be written."), (unsigned long)job.fresh,
                  (unsigned long)(job.replaced + job.mended), (unsigned long)job.removed, size_text(job.bytes));
         text_add(&page_text, "b\n");
@@ -508,7 +572,9 @@ static int make_steps(int update)
     if (choice) add_step(S_PARTS, tr("Components"), 0);
     static char home[PATHLEN];
     at_home = !update && (*pkg->place || (!first_drawer && find_home(pkg, home)));
-    if (!update && !at_home) add_step(S_DRAWER, tr("Drawer"), 0);
+    int more = keep != NULL;
+    for (uint32_t i = 0; i < pkg->ncomponents; i++) more |= owns[i] != NULL;
+    if ((!update && !at_home) || more) add_step(S_DRAWER, tr("Drawer"), 0);
     add_step(S_READY, tr("Ready"), 0);
     add_step(S_WORK, tr("Installing"), 0);
     const char *t = tr("Finished");
@@ -532,6 +598,58 @@ static Object *space(struct Hook *h, int width, int height)
 {
     return IIntuition->NewObject(ISpace->SPACE_GetClass(), NULL, GA_ReadOnly, TRUE, SPACE_Transparent, TRUE, SPACE_MinWidth, width,
                                  SPACE_MinHeight, height, SPACE_RenderHook, h, SPACE_BevelStyle, BVS_FIELD, TAG_DONE);
+}
+/* A drawer that can be written or chosen, under its label. */
+static Object *drawer_row(const char *text, const char *first, int id, int choose, Object **gadget, Object **choose_gadget)
+{
+    Object *t = label();
+    if (t) IIntuition->SetAttrs(t, GA_Text, text, TAG_DONE);
+    *choose_gadget = button(choose, choose == CHOOSE ? "C_hoose..." : "Choose...");
+    *gadget = IIntuition->NewObject(IString->STRING_GetClass(), NULL, GA_ID, id, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
+                                    STRINGA_TextVal, first, STRINGA_MaxChars, 1000, TAG_DONE);
+    return IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+        LAYOUT_AddChild, t, CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
+            LAYOUT_AddChild, *gadget, LAYOUT_AddChild, *choose_gadget, CHILD_WeightedWidth, 0, TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
+}
+static Object *make_drawer_page(const char *start)
+{
+    static char ask_for[200], texts[8][200], backups[80];
+    static const char *shown[4];
+    int k = 0;
+    Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE, TAG_DONE), *row;
+#define ROW(o, weight) IIntuition->SetAttrs(all, LAYOUT_AddChild, o, CHILD_WeightedHeight, weight, TAG_DONE)
+    owns = calloc(pkg->ncomponents + 1, sizeof *owns);
+    own_choose = calloc(pkg->ncomponents + 1, sizeof *own_choose);
+    if (!all || !owns || !own_choose) return NULL;
+    if (!*pkg->place) {                                          /* otherwise there is nothing to choose */
+        if (*pkg->home_id) snprintf(ask_for, sizeof ask_for, tr("The drawer that %.100s is in:"), pkg->home_name);
+        row = drawer_row(*pkg->home_id ? ask_for : tr("Install it in this drawer:"), start, DRAWER, CHOOSE, &drawer, &drawer_choose);
+        if (!row || !drawer) return NULL;
+        ROW(row, 0);
+    }
+    for (uint32_t i = 0; i < pkg->ncomponents; i++) {
+        const Component *c = &pkg->components[i];
+        if (!*c->own || k == 8) continue;
+        snprintf(texts[k], sizeof texts[k], tr("Drawer for %.100s:"), c->name);
+        row = drawer_row(texts[k++], c->own, 0, CHOOSE_OWN + (int)i, &owns[i], &own_choose[i]);
+        if (!row || !owns[i] || !own_choose[i]) return NULL;
+        ROW(row, 0);
+    }
+    if (pkg->flags & ASK_BACKUPS) {
+        shown[BESIDE] = tr("Keep them beside the new ones"); shown[IN_DRAWER] = tr("Keep them in a drawer"); shown[NOT_KEPT] = tr("Don't keep them");
+        Object *t = label();
+        if (t) IIntuition->SetAttrs(t, GA_Text, tr("Files that are replaced or removed:"), TAG_DONE);
+        keep = IIntuition->NewObject(IChooser->CHOOSER_GetClass(), NULL, GA_ID, KEEP, GA_RelVerify, TRUE, GA_TabCycle, TRUE, CHOOSER_PopUp, TRUE, CHOOSER_LabelArray, shown, TAG_DONE);
+        snprintf(backups, sizeof backups, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", tr("Replaced files"));
+        row = drawer_row(tr("Drawer for them:"), backups, 0, CHOOSE_KEEP, &keep_in, &keep_choose);
+        if (!t || !keep || !row || !keep_in || !keep_choose) return NULL;
+        ROW(t, 0); ROW(keep, 0); ROW(row, 0);
+    }
+    ROW(space_text = label(), 0);
+    ROW(label(), 100);
+#undef ROW
+    return space_text ? all : NULL;
 }
 /* A form: each question has its label above it, or beside a checkbox. */
 static Object *form_page(Page *g)
@@ -624,18 +742,7 @@ static int open_window(void)
     Object *text_page = make_text_page();
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
-    Object *where = label();
-    static char ask_for[200];
-    if (*pkg->home_id) snprintf(ask_for, sizeof ask_for, tr("The drawer that %.100s is in:"), pkg->home_name);
-    if (where) IIntuition->SetAttrs(where, GA_Text, *pkg->home_id ? ask_for : tr("Install it in this drawer:"), TAG_DONE);
-    Object *drawer_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
-        LAYOUT_AddChild, where, CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
-            LAYOUT_AddChild, drawer = IIntuition->NewObject(IString->STRING_GetClass(), NULL, GA_ID, DRAWER, GA_RelVerify, TRUE, GA_TabCycle, TRUE,
-                STRINGA_TextVal, start, STRINGA_MaxChars, 1000, TAG_DONE),
-            LAYOUT_AddChild, button(CHOOSE, "C_hoose..."), CHILD_WeightedWidth, 0, TAG_DONE), CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, space_text = label(), CHILD_WeightedHeight, 0,
-        LAYOUT_AddChild, label(), TAG_DONE);
+    Object *drawer_page = make_drawer_page(start);
     for (uint32_t i = 0; i < pkg->npages && !legal.text; i++)
         if (pkg->pages[i].kind == PAGE_PROGRESS && (legal.text = (char *)package_resource(pkg, pkg->pages[i].text))) to_local((char *)legal.text);
     legal.picture = picture;
@@ -670,7 +777,7 @@ static int open_window(void)
         LAYOUT_AddChild, cancel = button(CANCEL, "_Cancel"), TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, middle, LAYOUT_AddChild, bottom, CHILD_WeightedHeight, 0, TAG_DONE);
-    if (!paper || !scroller || !parts || !drawer || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !about || !all) return 0;
+    if (!paper || !scroller || !parts || !drawer_page || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !about || !all) return 0;
     if (banner.argb) {
         Object *b = space(&banner_hook, 200, banner.h + 4);
         if (b) all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
@@ -754,7 +861,7 @@ static int walk(int update)
         case S_MISSING: show_text(missing_text(&missing)); if (missing) next_text = "I _agree"; break;
         case S_FORM: fill_form(&pkg->pages[s->text]); show(SHOW_FORM + form_number(s->text)); break;
         case S_PARTS: make_parts(); show(SHOW_PARTS); break;
-        case S_DRAWER: show(SHOW_DRAWER); show_space(); break;
+        case S_DRAWER: fill_drawers(update || at_home); show(SHOW_DRAWER); show_space(); break;
         case S_READY:
             aborted = 0;
             err = plan(update, 1);
@@ -781,10 +888,11 @@ static int walk(int update)
         case NEXT:
             if (!can_next) break;
             if (s->kind == S_PARTS) read_parts();
+            if (s->kind == S_DRAWER) read_drawers();
             if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
             now++;
             break;
-        case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
+        case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
         case CANCEL: free(text); return RETURN_WARN;
         }
     }
@@ -827,6 +935,8 @@ int window_install(Package *p, const char *to)
         if (!err) {
             default_selection(p, had ? &old : NULL, selected);
             form_start(p, had ? &old : NULL);
+            choices_start(p, had ? &old : NULL);
+            if (had && drawer) SET_IN(drawer, STRINGA_TextVal, old.drawer);
             err = script_open(p, selected, had ? &old : NULL);
             if (!err && !make_steps(had)) err = NO_MEMORY;
         }
@@ -843,7 +953,7 @@ int window_install(Package *p, const char *to)
     script_close(); form_end();
     job_free(&job); record_free(&old); text_free(&page_text); notes_clear();
     for (int i = 0; i < VIEW_PICTURES; i++) free((void *)pictures[i].argb);
-    free((void *)banner.argb); free(steps); free(selected);
+    free((void *)banner.argb); free(steps); free(selected); free(owns); free(own_choose);
     return rc;
 }
 
