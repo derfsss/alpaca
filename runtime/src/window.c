@@ -57,7 +57,8 @@ static struct List part_nodes;
 static Step *steps;
 static int nsteps, now, wanted, working_now, aborted;
 static View view;
-static Text page_text, notes;
+static Text page_text, notes, last_notes;                       /* last_notes: those for the last page */
+static void notes_clear(void) { text_free(&notes); text_free(&last_notes); }
 static uint8_t *selected;
 static Picture banner, pictures[VIEW_PICTURES];
 
@@ -244,7 +245,7 @@ static void busy_progress(const char *what, uint64_t done, uint64_t total)
     if (p != shown) SET_IN(gauge, FUELGAUGE_Level, p);
     last = what; shown = p;
 }
-static void note(const char *t) { view_add(&notes, 'p', tr(t)); }
+static void note(const char *t) { view_add(&notes, 'p', tr(t)); if (!before_only) view_add(&last_notes, 'p', tr(t)); }
 
 /* ---- the pages ---- */
 
@@ -365,12 +366,12 @@ static const char *plan(int update, int first)
     const char *err;
     if (!update && !at_home && !strchr(target(), ':')) {
         job_free(&job);
-        text_free(&notes);
+        notes_clear();
         return "Please write the complete name of the drawer, for example Work:MyDrawer.";
     }
     for (;;) {
         job_free(&job);
-        text_free(&notes);
+        notes_clear();
         err = job_install(&job, pkg, update || at_home ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
         if ((!err || job.unreadable) && first && !mend && job.changed) {
             char q[400];
@@ -475,7 +476,7 @@ static const char *end_text(const char *err)
         }
         text_free(&list);
     }
-    if (notes.s) text_add(&page_text, "%s", notes.s);
+    if (last_notes.s) text_add(&page_text, "%s", last_notes.s);
     return page_text.bad ? "p-\n" : page_text.s;
 }
 
@@ -605,7 +606,7 @@ static int open_window(void)
     static char title[200];
     struct Screen *s = screen = IIntuition->LockPubScreen(NULL);  /* until the end, because of its pens */
     if (!s) return 0;
-    int ok = view_fonts(s), width = s->Width < 660 ? s->Width : 660, height = s->Height < 500 ? s->Height : 500;
+    int ok = view_fonts(s), width = s->Width < 668 ? s->Width : 668, height = 553;      /* with the borders */
     if (!ok) return 0;
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
@@ -667,6 +668,7 @@ static int open_window(void)
             LAYOUT_AddChild, b, CHILD_WeightedHeight, 0, CHILD_MaxHeight, banner.h + 4, LAYOUT_AddChild, all, TAG_DONE);
         height += banner.h;
     }
+    if (height > screen->Height) height = screen->Height;
     window = IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, title, WA_ScreenTitle, "Alpaca " VERSION, WA_CloseGadget, TRUE, WA_DragBar, TRUE,
         WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, width, WA_Height, height,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
@@ -812,7 +814,7 @@ int window_install(Package *p, const char *to)
         int had = err ? 0 : record_read(p->id, &old);
         if (!err && had < 0) err = "The record of the installed version is damaged.";
         if (!err && notes.s) window_message("An earlier installation was interrupted, so it was undone first.");
-        text_free(&notes);
+        notes_clear();
         if (!err) {
             default_selection(p, had ? &old : NULL, selected);
             form_start(p, had ? &old : NULL);
@@ -830,7 +832,7 @@ int window_install(Package *p, const char *to)
     if (screen) IIntuition->UnlockPubScreen(NULL, screen);
     screen = NULL;
     script_close(); form_end();
-    job_free(&job); record_free(&old); text_free(&page_text); text_free(&notes);
+    job_free(&job); record_free(&old); text_free(&page_text); notes_clear();
     for (int i = 0; i < VIEW_PICTURES; i++) free((void *)pictures[i].argb);
     free((void *)banner.argb); free(steps); free(selected);
     return rc;
@@ -902,7 +904,7 @@ static int ask_settings(const char *id, char *question, size_t size, const char 
         snprintf(sure, sizeof sure, tr("Remove your settings and your work too (files: %lu)? You can't get them back."), (unsigned long)job.nsettings);
         if (how == 3 && !ask(sure, "Remove them|Back")) continue;
         job_free(&job);
-        text_free(&notes);
+        notes_clear();
         *err = job_uninstall(&job, id, how == 1 ? KEEP_SETTINGS : how == 2 ? COPY_SETTINGS : REMOVE_SETTINGS, to);
         return 1;
     }
@@ -924,7 +926,7 @@ int window_uninstall(const char *id)
             LAYOUT_AddChild, next = button(NEXT, "_Uninstall..."), LAYOUT_AddChild, check = button(CHECK_IT, "_Check"),
             LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), LAYOUT_AddChild, cancel = button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
     window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
-        WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 560, WA_Height, 320,
+        WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 568, WA_Height, 373,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
         WINDOW_IDCMPHook, &idcmp_hook, WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE,
         WINDOW_Position, WPOS_CENTERSCREEN, WINDOW_Layout, all, TAG_DONE);
@@ -957,7 +959,7 @@ int window_uninstall(const char *id)
             IIntuition->GetAttr(LISTBROWSER_SelectedNode, list, (uint32 *)&n);
             if (n && what == CHECK_IT) {
                 Text result = {0};
-                text_free(&notes);
+                notes_clear();
                 IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
                 const char *bad = verify(n->ln_Name);
                 IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
@@ -972,7 +974,7 @@ int window_uninstall(const char *id)
         static char t[PATHLEN + 4000];
         char *of = strdup(n->ln_Name);
         if (!of) { window_message(NO_MEMORY); continue; }
-        text_free(&notes);
+        notes_clear();
         IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
         err = job_uninstall(&job, of, KEEP_SETTINGS, NULL);
         if (!err) {
@@ -1006,6 +1008,6 @@ int window_uninstall(const char *id)
     view_fonts_close();
     IIntuition->UnlockPubScreen(NULL, screen);
     screen = NULL;
-    text_free(&notes);
+    notes_clear();
     return err ? RETURN_FAIL : RETURN_OK;
 }

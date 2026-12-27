@@ -29,6 +29,7 @@ const char *log_text(void) { return log_lines; }
 
 const char *no_translation(const char *s) { return s; }
 const char *(*translate)(const char *) = no_translation;
+int before_only;
 
 const char *fail(const char *what, const char *path)
 {

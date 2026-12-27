@@ -34,6 +34,7 @@ extern int (*poll_user)(void);                             /* called often; 1 to
 void tell_nobody(const char *);
 void progress_nobody(const char *, uint64_t, uint64_t);
 int poll_nobody(void);
+extern int before_only;                                    /* set while telling what is of no use after the installation */
 void tell(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 /* The last lines of what was done, for the problem report. tell() and fail() add to it. */

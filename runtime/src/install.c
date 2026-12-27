@@ -451,13 +451,13 @@ static int plan_shared_file(Job *o, const File *f, const char *path, const uint8
     char theirs[16];
     int rule = is_forced(o->p, f->name) ? REPLACE_ALWAYS : f->replace;
     if (rule == REPLACE_ALWAYS) return 1;
-    if (rule == REPLACE_NEVER) { tell("This file is already there and is not replaced: %s", path); return 0; }
+    if (rule == REPLACE_NEVER) { before_only = 1; tell("This file is already there and is not replaced: %s", path); before_only = 0; return 0; }
     for (uint32_t i = 0; i < o->old.nshared; i++) {              /* the one we installed, unchanged */
         uint8_t was[32];
         if (same_name(o->old.shared[i] + 65, f->name) && unhex(o->old.shared[i], was) && !memcmp(was, sha, 32) && !*f->version) return 1;
     }
-    if (!file_version(path, theirs) || !*f->version) { tell("This file is already there and is not replaced: %s", path); return 0; }
-    if (version_compare(theirs, f->version) >= 0) { tell("%s stays, because version %s is not older than %s.", path, theirs, f->version); return 0; }
+    if (!file_version(path, theirs) || !*f->version) { before_only = 1; tell("This file is already there and is not replaced: %s", path); before_only = 0; return 0; }
+    if (version_compare(theirs, f->version) >= 0) { before_only = 1; tell("%s stays, because version %s is not older than %s.", path, theirs, f->version); before_only = 0; return 0; }
     tell("%s %s is replaced by version %s.", path, theirs, f->version);
     return 1;
 }
