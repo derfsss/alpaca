@@ -83,6 +83,11 @@ and the installer over 2 GB. The seven new German texts still have to be checked
 all eight scripts and the window test, and 4,311 cases with a failure or crash at every step, none wrong. After the last change to
 the notes on the last page, `others.txt`, `settings.txt` and the crash cases were run once more, with the same result. No power cuts there.
 
+**Version 1.2, on QEMU with SFS** (27 December 2026, with the next steps 1 to 7): all scripts, the window test, menu and dock entries, choices, log,
+downloads (also with a failure at each of 13 steps), 5,687 cases with a failure or crash, and 20 power cuts, none wrong. Two more cuts, with a runtime that
+saves nothing, went wrong as they have to. The older runtime 1.1 is updated, and refuses the newer records without changing them.
+Not repeated: the X5000, other file systems, and the installer over 2 GB.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
@@ -456,7 +461,7 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 | 4 (done) | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
 | 5 (done) | Try out downloading, before it is designed | What we found is below, "Downloading" |
 | 6 (done) | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without a network, the page for missing files stays as it is |
-| 7 | The graphics drivers' package again | The context menu, GPUDocky, the introduction's button, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu |
+| 7 (done) | The graphics drivers' package again | The context menu, GPUDocky, the introduction's link, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu. It needed four more things: `alpaca.need()`, `alpaca.backup()`, `optional = true`, and `replace = "never"` in a component's drawer. Tested on QEMU, not yet on the X5000 |
 
 **Entries in other programs' texts (step 2):**
 
