@@ -54,7 +54,8 @@ void text_free(Text *t);
 const char *sealed_write(const char *path, Text *t);
 /* The lines after the first. NULL if there is a problem; then *unfinished is 1 only if the whole file was read and its
    checksum is wrong or missing, so not when memory or the disk is the problem. */
-char *sealed_read(const char *path, const char *first_line, int *unfinished);
+#define WRITTEN_BY_NEWER -1
+char *sealed_read(const char *path, const char *first_line, int *unfinished);      /* 1 it has no right end, 0 it can't be read */
 int flush_volume(const char *name);                        /* what was written so far is on the disk */
 void hex(const uint8_t sha[32], char out[65]);
 int unhex(const char *s, uint8_t sha[32]);

@@ -929,7 +929,7 @@ int window_install(Package *p, const char *to)
         if (!err && !(locked = lock_home())) err = fail("Another installation is running, or this drawer can't be used", HOME);
         if (!err) err = recover();
         int had = err ? 0 : record_read(p->id, &old);
-        if (!err && had < 0) err = "The record of the installed version is damaged.";
+        if (!err && had < 0) err = record_bad(had, p->id);
         if (!err && notes.s) window_message("An earlier installation was interrupted, so it was undone first.");
         notes_clear();
         if (!err) {

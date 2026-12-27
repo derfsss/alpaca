@@ -16,7 +16,7 @@ int record_read(const char *id, Record *r)
     record_path(id, path, sizeof path);
     if (strpbrk(id, "/:") || !look(path, NULL)) return 0;
     int unfinished;
-    if (!(r->text = sealed_read(path, FIRST, &unfinished))) return -1;
+    if (!(r->text = sealed_read(path, FIRST, &unfinished))) return unfinished == WRITTEN_BY_NEWER ? -2 : -1;
     size_t lines = 1;
     for (char *s = r->text; *s; s++) lines += *s == '\n';
     r->files = calloc(lines, sizeof *r->files);
@@ -58,8 +58,16 @@ int record_read(const char *id, Record *r)
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;
+    int out = r->text && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
     record_free(r);
-    return -1;
+    return out;                                                  /* its checksum is right, so it has lines that this version doesn't know */
+}
+
+const char *record_bad(int had, const char *id)
+{
+    char path[256];
+    record_path(id, path, sizeof path);
+    return fail(had == -2 ? "This was installed by a newer version of Alpaca, so this version can't change it" : "The record of the installed version is damaged", path);
 }
 
 int record_part(const Record *r, const char *id)
@@ -87,6 +95,7 @@ void record_start(Text *t, const char *name, const char *version, const char *dr
     text_add(t, FIRST "\nname %s\nversion %s\ndrawer %s\n", name, version, drawer);
 }
 
+static int record_state;                                         /* of the one that record_each hands over */
 int record_each(void (*use)(const char *, const Record *))
 {
     int n = 0;
@@ -97,7 +106,8 @@ int record_each(void (*use)(const char *, const Record *))
         if (strncmp(x->Name, "alpaca-old-", 11) == 0) continue;
         n++;
         if (!use) continue;
-        use(x->Name, record_read(x->Name, &r) == 1 ? &r : NULL);
+        record_state = record_read(x->Name, &r);
+        use(x->Name, record_state == 1 ? &r : NULL);
         record_free(&r);
     }
     if (d) IDOS->ReleaseDirContext(d);
@@ -106,7 +116,7 @@ int record_each(void (*use)(const char *, const Record *))
 static void list_one(const char *id, const Record *r)
 {
     if (r) printf("%-30s %s %s: %s\n", id, r->name, r->version, r->drawer);
-    else printf("%-30s (%s)\n", id, translate("its record is damaged"));
+    else printf("%-30s (%s)\n", id, translate(record_state == -2 ? "installed by a newer version of Alpaca" : "its record is damaged"));
 }
 void record_list(void) { if (!record_each(list_one)) puts(translate("Alpaca has installed nothing.")); }
 int record_count(void) { return record_each(NULL); }

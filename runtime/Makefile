@@ -1,6 +1,6 @@
 # Alpaca's runtime and its test programs. Runs inside walkero/amigagccondocker:os4-gcc15-3.7.0.
 CC      := ppc-amigaos-gcc
-VERSION ?= 1.1
+VERSION ?= 1.2
 DATE    ?= 26.12.2026
 B       := ../build/runtime
 XZ      := ../third_party/xz-embedded
@@ -28,11 +28,11 @@ $(B)/alpaca-runtime-test: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 # A newer one, to test that it replaces the shared copy, and one that doesn't save to the disk, which the power cut test must notice.
 $(B)/alpaca-runtime-test2: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.2"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.3"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/alpaca-runtime-noflush: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.2"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.3"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/lua/%.o: $(LUA)/%.c Makefile
 	@mkdir -p $(B)/lua

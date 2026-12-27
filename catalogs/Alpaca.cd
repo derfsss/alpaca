@@ -176,9 +176,6 @@ Choose...
 MSG_23E786AD (602375853//)
 _Back
 ;
-MSG_2451DBAC (609344428//)
-The record of the installed version is damaged.
-;
 MSG_245D816B (610107755//)
 There is a file with the name of a drawer
 ;
@@ -308,6 +305,9 @@ Files: %lu new, %lu replaced, %lu removed. %s will be written.
 MSG_392072FB (958427899//)
 This can't be added to the context menu, because there is no place for it: %s
 ;
+MSG_3A79652A (981034282//)
+This was installed by a newer version of Alpaca, so this version can't change it
+;
 MSG_3B0B889A (990611610//)
 Uninstalled.
 ;
@@ -331,9 +331,6 @@ MSG_3E859E77 (1048944247//)
 ;
 MSG_3ECF98F6 (1053792502//)
 Always installed
-;
-MSG_3F1A7AA5 (1058699941//)
-Its record is damaged
 ;
 MSG_3F43DEAE (1061412526//)
 Ready to repair %s %s
@@ -457,6 +454,9 @@ MSG_53F03A72 (1408252530//)
 ;
 MSG_54BE1AA0 (1421744800//)
 _Later
+;
+MSG_551E0F99 (1428033433//)
+installed by a newer version of Alpaca
 ;
 MSG_56AC9985 (1454152069//)
 Checking the files

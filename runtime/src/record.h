@@ -22,7 +22,8 @@ typedef struct {
     uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings, nentries, nowns;
 } Record;
 void record_path(const char *id, char *out, int size);
-int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged */
+int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged, -2 made by a newer Alpaca */
+const char *record_bad(int had, const char *id);               /* the text for -1 and -2 */
 int record_part(const Record *r, const char *id);              /* 1 chosen, 0 not, -1 this version did not have it */
 const Had *record_find(const Record *r, const char *name);
 void record_free(Record *r);

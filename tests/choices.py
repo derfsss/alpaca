@@ -2,7 +2,7 @@
 Usage: choices.py <folder> <alpaca.exe> <test runtime> <DevHub machine>
 
 The machine has to be booked and running. Everything happens in RAM: and in drawers of its own in Test: and LIBS:."""
-import os, shutil, subprocess, sys
+import hashlib, os, shutil, subprocess, sys
 d, alpaca, runtime = map(os.path.abspath, sys.argv[1:4]); machine = sys.argv[4]
 hub = os.path.join(os.environ['LOCALAPPDATA'], 'DevHub', 'bin', 'devhub.exe')
 shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
@@ -17,6 +17,7 @@ def check(what, ok, more=''):
     wrong += not ok
     print('ok   ' if ok else 'WRONG', what, '' if ok else more, flush=True)
 def listing(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL FILES LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
+def drawers(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL DIRS LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
 def text(f): return run(f'Type {f}')
 
 def make(name, version, backups='"ask"', sdk='s1'):
@@ -60,7 +61,7 @@ try:
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all')
     f = listing(HERE); check('the suggested drawer', f'{HERE}/SDK/include/a.h'.lower() in f, f)
     f = listing(LIBS); check('beside: the old file has the date in its name', any('/shared.bak-' in x for x in f) and len(f) == 2, f)
-    go(gone); f = listing(HERE); check('uninstalling takes the component away too', not f, f)
+    go(gone); f = listing(HERE); check('uninstalling takes the component away too', not f and not drawers(HERE), f | drawers(HERE))
 
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS NONE DRAWERS "sdk={HERE}/Other"')
     f = listing(HERE); check('another drawer', f'{HERE}/Other/include/a.h'.lower() in f and not any('/sdk/' in x for x in f), f)
@@ -69,7 +70,7 @@ try:
     check('the update goes into the same drawer', f'{HERE}/Other/include/a.h'.lower() in f and not any('/sdk/' in x for x in f), f)
     check('with the new text', 'header 1.2' in text(f'{HERE}/Other/include/a.h'))
     go(f'{AT}/v2 DRAWERS "sdk={HERE}/Third"'); f = listing(HERE)
-    check('moving it leaves nothing in the old one', f'{HERE}/Third/include/a.h'.lower() in f and not any('/other/' in x for x in f), f)
+    check('moving it leaves nothing in the old one', f'{HERE}/Third/include/a.h'.lower() in f and not any('/other' in x for x in f | drawers(HERE)), f | drawers(HERE))
 
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS {HERE}/Kept')
     f = listing(f'{HERE}/Kept'); check('a copy in the drawer, with its path', len(f) == 1 and all('/choices-' in x and x.endswith('/libs/alpaca-choices/shared') for x in f), f)
@@ -94,6 +95,21 @@ try:
     go(f'{AT}/v1 {TO} BACKUPS Kept', 20)
     go(f'{AT}/fixed {TO} BACKUPS NONE', 20)
     check('none of these changed anything', 'old' in text(f'{LIBS}/shared') and not listing(HERE))
+
+    fresh(); go(f'{AT}/v1 {TO} COMPONENTS all'); REC = 'SYS:Alpaca/records/org.alpaca.choices'
+    devhub('get', machine, REC, d); whole = open(os.path.join(d, 'org.alpaca.choices'), 'rb').read()
+    def record(name, data, seal=True):
+        if seal: data = data[:data.rindex(b'end ')]; data += b'end ' + hashlib.sha256(data).hexdigest().encode() + b'\n'
+        open(os.path.join(d, name), 'wb').write(data); devhub('put', machine, f'{os.path.join(d, name)}={REC}')
+    before = listing(HERE) | listing(LIBS)
+    for name, data, seal, word in (('newer-line', whole.replace(b'backups ', b'future thing\nbackups '), True, 'newer version of Alpaca'),
+                                   ('newer-first', whole.replace(b'RECORD 1', b'RECORD 2'), True, 'newer version of Alpaca'),
+                                   ('damaged', whole.replace(b'name Choices', b'name Chaices'), False, 'is damaged')):
+        record(name, data, seal)
+        for c in (f'{AT}/v2', gone): r = go(c, 20); check(f'{name}: it says so', word in r, r)
+        r = run('SYS:Alpaca/Alpaca INSTALLED'); check(f'{name}: in the list', word in r, r)
+    check('and nothing was changed', listing(HERE) | listing(LIBS) == before)
+    record('whole', whole); go(gone)
 finally:
     run('UnSetEnv ALPACA_TEST'); run(f'Delete {AT} {HERE} {LIBS} SYS:Alpaca ALL QUIET FORCE')
 print('all right' if not wrong else f'{wrong} wrong')

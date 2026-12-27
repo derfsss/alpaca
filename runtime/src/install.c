@@ -962,7 +962,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     record_path(p->id, o->record_file, sizeof o->record_file);
     int had = record_read(p->id, &o->old);
     IDOS->SetIoErr(0);
-    if (had < 0) return fail("The record of the installed version is damaged", o->record_file);
+    if (had < 0) return record_bad(had, p->id);
     static char home[PATHLEN], why[PATHLEN + 400];
     int known = !had && find_home(p, home);
     if (*p->place && !had) {
@@ -1100,7 +1100,7 @@ const char *verify(const char *id)
     const char *err = NULL;
     IDOS->SetIoErr(0);
     if (!had) return fail("Alpaca has not installed this", id);
-    if (had < 0) { record_path(id, path, sizeof path); return fail("Its record is damaged", path); }
+    if (had < 0) return record_bad(had, id);
     for (uint32_t i = 0; !err && i < r.nfiles + r.nshared; i++) {
         int shared = i >= r.nfiles;
         const char *name = shared ? r.shared[i - r.nfiles] + 65 : r.files[i].name;
@@ -1225,7 +1225,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     record_path(id, o->record_file, sizeof o->record_file);
     IDOS->SetIoErr(0);
     if (!had) return fail("Alpaca has not installed this", id);
-    if (had < 0) return fail("Its record is damaged", o->record_file);
+    if (had < 0) return record_bad(had, id);
     if (r->permanent) return "This can't be uninstalled, because this Amiga may need it to start.";
     strlcpy(o->drawer, r->drawer, sizeof o->drawer);
     o->restart = r->restart;

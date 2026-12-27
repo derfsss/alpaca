@@ -245,7 +245,7 @@ static const char *recover_one(const char *file)
     snprintf(j.file, sizeof j.file, JOURNALS "/%s", file);
     int unfinished;
     char *s = sealed_read(j.file, FIRST, &unfinished);
-    if (!s && !unfinished) return fail("Could not read the plan of an interrupted installation", j.file);
+    if (!s && unfinished != 1) return fail("Could not read the plan of an interrupted installation", j.file);
     if (!s) {                                                    /* it was never finished, so nothing was changed yet */
         IDOS->SetIoErr(0);
         return IDOS->Delete(j.file) ? NULL : fail("Could not remove", j.file);

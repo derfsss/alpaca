@@ -241,13 +241,13 @@ char *sealed_read(const char *path, const char *first, int *unfinished)
     int ok = s && IDOS->Read(fh, s, (int32)n) == (int32)n;
     IDOS->Close(fh);
     if (n >= 0 && n < 69) *unfinished = 1;
-    size_t k = strlen(first);
+    size_t k = strlen(first), same = strcspn(first, "0123456789");
     if (ok) {
         s[n] = 0;
         seal(s, (size_t)n - 69, want);
         ok = !memcmp(s + n - 69, "end ", 4) && !memcmp(s + n - 65, want, 64);
         *unfinished = !ok;
-        ok = ok && !strncmp(s, first, k) && s[k] == '\n';         /* otherwise a newer Alpaca wrote it */
+        if (ok && (strncmp(s, first, k) || s[k] != '\n')) { ok = 0; if (!strncmp(s, first, same)) *unfinished = WRITTEN_BY_NEWER; }
     }
     if (!ok) { free(s); return NULL; }
     s[n - 69] = 0;
