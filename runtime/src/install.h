@@ -21,6 +21,7 @@ typedef struct {
     uint32_t *swap;              /* this is their change in the plan */
     Transfer *transfers;
     uint32_t ntransfers;
+    uint8_t *mend_bits;          /* files with the right contents, but with other protection bits */
     uint8_t *todo, *runtime;     /* which files to write, IS_NEW or REPLACES; the new shared copy, if it needs one */
     uint64_t bytes;
     int started;                 /* job_run() was called */

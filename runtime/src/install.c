@@ -476,9 +476,13 @@ static void set_variable(const char *name, const char *value)
     IDOS->SetVar(name, value, (LONG)strlen(value), GVF_GLOBAL_ONLY);
 }
 
-/* What isn't on a disk, once everything is certain. */
+/* What isn't on a disk, and what needs no undoing, once everything is certain. */
 static void set_now(Job *o)
 {
+    for (uint32_t i = 0; o->p && i < o->p->nfiles; i++) {
+        char path[PATHLEN];
+        if (o->mend_bits[i] && place(path, o->drawer, o->p->files[i].name)) IDOS->SetProtection(path, o->p->files[i].protection);
+    }
     for (uint32_t i = 0; i < o->old.nfiles; i++)                 /* variables that went away */
         if (!strncmp(o->old.files[i].name, "ENVARC:", 7) && !look(o->old.files[i].name, NULL)) set_variable(o->old.files[i].name + 7, NULL);
     for (uint32_t i = 0; o->p && i < o->p->nactions; i++) {
@@ -632,7 +636,7 @@ void job_free(Job *o)
     free(o->ready); free(o->swap);
     for (uint32_t i = 0; i < o->ntransfers; i++) { free(o->transfers[i].from); free(o->transfers[i].to); }
     free(o->transfers);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
 }
 
@@ -733,7 +737,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     o->fill = (Fill){o->drawer, form_value};
     if ((err = check_requirements(p))) return err;
     o->todo = calloc(p->nfiles + 1, 1); o->ready = calloc(p->nfiles + 1, sizeof *o->ready); o->swap = calloc(p->nfiles + 1, sizeof *o->swap);
-    if (!o->todo || !o->ready || !o->swap) return NO_MEMORY;
+    o->mend_bits = calloc(p->nfiles + 1, 1);
+    if (!o->todo || !o->mend_bits || !o->ready || !o->swap) return NO_MEMORY;
     record_path(p->id, o->record_file, sizeof o->record_file);
     int had = record_read(p->id, &o->old);
     IDOS->SetIoErr(0);
@@ -801,7 +806,12 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             plan_replace(o, i, path, 0); o->mended++;
             tell("Not as it was installed, so it is replaced: %s", path);
         }
-        else if (!memcmp(sha, f->sha, 32)) { if (!was && !ours && !own) continue; }  /* the same file; not ours if it was there first */
+        else if (!memcmp(sha, f->sha, 32)) {                     /* the same file; not ours if it was there first */
+            uint32_t bits = f->protection;
+            look(path, &bits);
+            o->mend_bits[i] = !own && (bits & 0xff) != f->protection;
+            if (!was && !ours && !own) continue;
+        }
         else if (shared) {
             if (plan_shared_file(o, f, path, sha)) { plan_replace(o, i, path, 1); o->replaced++; }
             else if (!ours) continue;

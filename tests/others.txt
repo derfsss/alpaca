@@ -72,8 +72,13 @@ Search >NIL: LIBS:alpacatest/gonedrawer.bak-#? "theirs" ALL QUIET
 Test:u/treesum -t "backup of the drawer rc $RC, expected 0"
 Search >NIL: SYS:Documentation/alpacaothers/doc.bak-#? "before" QUIET
 Test:u/treesum -t "backup in the drawer rc $RC, expected 0"
+Protect LIBS:alpacatest/always r
 Test:o/keep QUIET
 Test:u/treesum -t "the same again rc $RC, expected 0"
+List >T:alpacabits LIBS:alpacatest/always LFORMAT "%a"
+Search >NIL: T:alpacabits "rw" QUIET
+Test:u/treesum -t "protection bits put right rc $RC, expected 0"
+Delete >NIL: T:alpacabits
 List LIBS:alpacatest LFORMAT "%n"
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.others
 Test:u/treesum -t "not uninstalled rc $RC, expected 20"

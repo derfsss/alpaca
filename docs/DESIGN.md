@@ -15,6 +15,7 @@ one compressed program. The user runs that program. It shows the pages, installs
   its fixed tag, `os4-gcc15-3.7.0`, because the short tag can point to different versions.
 - Settings in TOML, scripts in Lua 5.5.
 - Protection bits are set when installing, so it doesn't matter where the package was built.
+- A file that is already there with the right contents gets the right bits too. That is done after the decision, and isn't undone.
 - MIT licence.
 - The oldest system is AmigaOS 4.1 Final Edition Update 3.
 - Records and the shared copy of the runtime live in `SYS:Alpaca`.
