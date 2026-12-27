@@ -86,6 +86,8 @@ the notes on the last page, `others.txt`, `settings.txt` and the crash cases wer
 **Version 1.2, on QEMU with SFS** (27 December 2026, with the next steps 1 to 7): all scripts, the window test, menu and dock entries, choices, log,
 downloads (also with a failure at each of 13 steps), 5,687 cases with a failure or crash, and 20 power cuts, none wrong. Two more cuts, with a runtime that
 saves nothing, went wrong as they have to. The older runtime 1.1 is updated, and refuses the newer records without changing them.
+After the crash cases and power cuts, two small things changed, neither of them in the plan or the undoing: the drawer suggested for a component whose volume
+isn't there (it never worked before), and optional files in the Shell. All scripts, choices and downloads were run again after that.
 Not repeated: the X5000, other file systems, and the installer over 2 GB.
 
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the

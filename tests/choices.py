@@ -20,7 +20,7 @@ def listing(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL 
 def drawers(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL DIRS LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
 def text(f): return run(f'Type {f}')
 
-def make(name, version, backups='"ask"', never='', script=''):
+def make(name, version, backups='"ask"', never='', script='', own=f'{HERE}/SDK'):
     for n, t in (('prog', 'Echo "prog"\n'), ('shared', f'new {version}\n'), ('a.h', f'header {version}\n')): open(os.path.join(d, n), 'w', newline='\n').write(t)
     p = os.path.join(d, name + '.toml')
     open(p, 'w', newline='\n').write(f'''[package]
@@ -40,12 +40,13 @@ files = [{{ from = "prog" }}, {{ from = "shared", to = "LIBS:alpaca-choices", re
 [[component]]
 id = "sdk"
 name = "Developer files"
-drawer = "{HERE}/SDK"
+drawer = "{own}"
 files = [{{ from = "a.h", to = "{{component}}/include"{never} }}]
 ''' + (f'[scripts]\nfile = "{name}.lua"\n' if script else ''))
     if script: open(os.path.join(d, name + '.lua'), 'w', newline='\n').write(script)
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 make('v1', '1.1'); make('v2', '1.2'); make('fixed', '1.1', 'true')
+make('nowhere', '1.1', own='AlpacaNoSuch:AlpacaChoicesSDK')
 make('own', '1.1', never=', replace = "never"', script=f'function plan() alpaca.backup("{LIBS}/shared") end\n')
 
 def go(what, expected=0):
@@ -58,12 +59,17 @@ def fresh():
 TO = f'TO {HERE}/Prog'
 gone = 'SYS:Alpaca/Alpaca UNINSTALL org.alpaca.choices'
 if 'org.' in run('List SYS:Alpaca/records LFORMAT "%n"'): sys.exit('Alpaca has records on this machine. Look at them first')
-run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2', 'fixed', 'own')))
+run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2', 'fixed', 'own', 'nowhere')))
 try:
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all')
     f = listing(HERE); check('the suggested drawer', f'{HERE}/SDK/include/a.h'.lower() in f, f)
     f = listing(LIBS); check('beside: the old file has the date in its name', any('/shared.bak-' in x for x in f) and len(f) == 2, f)
     go(gone); f = listing(HERE); check('uninstalling takes the component away too', not f and not drawers(HERE), f | drawers(HERE))
+
+    fresh(); go(f'{AT}/nowhere {TO} COMPONENTS all'); r = text('SYS:Alpaca/records/org.alpaca.choices')
+    at = next((l.split(None, 2)[2] for l in r.splitlines() if l.startswith('own sdk ')), '')
+    check('without its volume, another one is suggested', at.endswith(':AlpacaChoicesSDK') and 'NoSuch' not in at and f'{at}/include/a.h'.lower() in listing(at), r)
+    go(gone); r = run(f'List {at}'); check('and it is uninstalled there', 'object not found' in r, r)
 
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS NONE DRAWERS "sdk={HERE}/Other"')
     f = listing(HERE); check('another drawer', f'{HERE}/Other/include/a.h'.lower() in f and not any('/sdk/' in x for x in f), f)

@@ -17,7 +17,7 @@ void choices_start(Package *p, const Record *old)
         if (!*c->own) continue;
         strlcpy(c->where, c->own, sizeof c->where);
         char v[256];
-        if (!volume_of(c->own, v, sizeof v)) {                   /* such as SDK: on an Amiga that has none */
+        if (!volume_of(c->own, v, sizeof v) || !look(v, NULL)) {                   /* such as SDK: on an Amiga that has none */
             const char *rest = strchr(c->own, ':') + 1;
             snprintf(c->where, sizeof c->where, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", *rest ? rest : c->name);
         }

@@ -97,7 +97,7 @@ install the program anyway and those files later. The last page lists the names 
 stops, unless `LATER` is given.
 
 If the program works without it, except for one part, say so with `optional = true`, and name that part in `note`. The page then
-doesn't say that the program can't be used before the file is there.
+doesn't say that the program can't be used before the file is there, and in the Shell the installation goes on without `LATER`.
 
 The installer can also get such a file from the internet, if the user wants that:
 

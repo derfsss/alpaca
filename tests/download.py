@@ -37,7 +37,7 @@ font = web('plain.data', FONT)
 big = web('big.lha', b'z' * (good[1] * 3))
 older = web('older.lha', lha([('Dl/Libs/x.library', b'\0$VER: x.library 2.10 (1.1.2020)\r\n\0')]))
 
-def make(name, path='good.lha', sha=good, file='Dl/Libs/x.library', port=PORT, plain=True, scheme='http', script=''):
+def make(name, path='good.lha', sha=good, file='Dl/Libs/x.library', port=PORT, plain=True, scheme='http', script='', more=''):
     open(os.path.join(d, 'prog'), 'w', newline='\n').write('Echo "prog"\n')
     p = os.path.join(d, name + '.toml')
     open(p, 'w', newline='\n').write(f'''[package]
@@ -57,6 +57,7 @@ files = [{{ from = "prog" }}]
 library = "alpaca-dl/x.library"
 version = "2.24"
 later = true
+{more}
 download = {{ from = "{scheme}://10.0.2.2:{port}/{path}", sha256 = "{sha[0]}", size = {sha[1]}, file = "{file}" }}
 ''' + (f'''[[requires]]
 file = "LIBS:alpaca-dl/plain.data"
@@ -70,7 +71,7 @@ BAD = {'gone': (dict(path='none.lha'), "doesn't have this file"), 'cut': (dict(p
        'other': (dict(sha=('0' * 64, good[1])), 'another file'), 'toobig': (dict(path='chunked/big.lha'), 'another file'),
        'closed': (dict(port=8097), "can't be reached"), 'loop': (dict(path='loop'), 'failed'),
        'notthere': (dict(file='Dl/Libs/y.library'), 'could not be unpacked'), 'older': (dict(path='older.lha', sha=older), 'older than the version')}
-make('good'); make('exact', plain=False, script='''local file = "LIBS:alpaca-dl/x.library"
+make('good'); make('optional', plain=False, more='optional = true'); make('exact', plain=False, script='''local file = "LIBS:alpaca-dl/x.library"
 function start() alpaca.need("alpaca-dl/x.library", alpaca.exists(file) and alpaca.file_version(file) ~= "2.24") end
 function plan() alpaca.no_backup(file) end
 ''')
@@ -81,7 +82,7 @@ def there(f): return 'exit code 0,' in run(f'List >NIL: {f}')
 TO = f'TO {HERE}/Prog'
 if 'org.' in run('List SYS:Alpaca/records LFORMAT "%n"'): sys.exit('Alpaca has records on this machine. Look at them first')
 server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.py'), os.path.join(d, 'web'), str(PORT)], stderr=subprocess.DEVNULL)
-run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('good', 'slow', 'exact', *BAD)))
+run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('good', 'slow', 'exact', 'optional', *BAD)))
 try:
     fresh(); r = run(f'{AT}/good {TO}')
     check('without DOWNLOAD it offers and stops', 'exit code 20,' in r and '10.0.2.2' in r and 'Add DOWNLOAD' in r, r)
@@ -101,6 +102,8 @@ try:
     check('an old version is kept as a backup', 'exit code 0,' in r and 'x.library.bak-' in f, r + f)
     r = run(f'{AT}/good LICENCES'); check('the licences of the downloader are shown', 'OpenSSL' in r and 'Daniel Stenberg' in r and 'Jean-loup' in r, r[-600:])
 
+    fresh(); r = run(f'{AT}/optional {TO}')
+    check('without an optional file it goes on, and says so', 'exit code 0,' in r and 'x.library' in r and 'needs these' not in r and there(f'{HERE}/Prog'), r)
     fresh(); r = run(f'{AT}/exact {TO}')
     check('the script says that it is not needed', 'exit code 0,' in r and 'Missing' not in r and not there(f'{LIBS}/x.library'), r)
     newer = f'Echo "*N$VER: x.library 3.7 (1.1.2026)" TO {LIBS}/x.library'

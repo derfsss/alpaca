@@ -152,10 +152,10 @@ static const char *work(Package *p, LONG *a)
             else tell("This Amiga doesn't have these files:");
             page_print(&missing);
             Text offer = {0};
-            int offers = download_offer(p, &offer), still = 1;
+            int offers = download_offer(p, &offer), still = missing_needed(p);
             if (offers && a[DOWNLOAD] && !a[DRYRUN]) {
                 err = download_all(p);
-                still = !err && missing_files(p, NULL, 1);
+                still = !err && missing_needed(p);
             } else if (offers) { say("The installer can download these:"); page_print(&offer); }
             text_free(&offer);
             if (!err && still && !a[LATER] && !a[DRYRUN])
