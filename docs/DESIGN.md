@@ -323,8 +323,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - The record has a line for each entry that is ours: `menu <program>`, a tab and the name, or `dock` in the same way. An entry
   that was there already isn't ours. One that is in the record but not in the file was taken out by the user, so it stays away.
 - `ENVARC:` is changed by the journal, like other texts. `ENV:` isn't on a disk, so it is changed after the decision.
-- After that a running AmiDock is told, through its ARexx port. `ADDOBJECT` adds. It has no command for removing, but with
-  `OPEN` it reads its file in `ENVARC:` again. A message to it needs the name `REXX`, or it is never answered.
+- After that a running AmiDock is told, through its ARexx port. With `OPEN` it reads its file in `ENVARC:` again. `ADDOBJECT`
+  isn't used: AmiDock then writes the object itself, for a moment with the name of the file, and it can't remove one that way. A message to it needs the name `REXX`, or it is never answered.
 - AmiDock writes its file again itself, so an object there is known by its program. A menu entry is known by the whole line.
 
 ### Drawers and backups that the user chooses

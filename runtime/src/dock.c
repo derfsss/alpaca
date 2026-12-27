@@ -1,20 +1,18 @@
-/* Tells a running AmiDock about its new or removed object, through its ARexx port. Without this it would only show it after
-   the next start, and could write its settings over ours. */
+/* Lets a running AmiDock read its settings again, through its ARexx port. Without this it would only show a new object after
+   the next start, and could write its settings over ours. ADDOBJECT isn't used, because AmiDock then writes the object itself,
+   for a moment with another name. */
 #include "entries.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/rexxsyslib.h>
 #include <rexx/errors.h>
 #include <rexx/storage.h>
-#include <stdio.h>
 #include <string.h>
 
-int dock_tell(int remove, const char *name, const char *program)
+int dock_tell(void)
 {
-    char command[PATHLEN + 200];
+    static const char command[] = "OPEN";                        /* without a name it is its file in ENVARC: */
     int done = 0;
-    if (remove) strcpy(command, "OPEN");                         /* it has no command for that, but reads its file in ENVARC: again */
-    else snprintf(command, sizeof command, "ADDOBJECT FILE \"%s\" NAME \"%s\"", program, name);
     struct MsgPort *answer = IExec->AllocSysObjectTags(ASOT_PORT, TAG_DONE), *dock;
     struct RexxMsg *m = answer ? IRexxSys->CreateRexxMsg(answer, NULL, NULL) : NULL;
     if (m && (m->rm_Args[0] = IRexxSys->CreateArgstring(command, strlen(command)))) {

@@ -2,7 +2,7 @@
 Usage: choices.py <folder> <alpaca.exe> <test runtime> <DevHub machine>
 
 The machine has to be booked and running. Everything happens in RAM: and in drawers of its own in Test: and LIBS:."""
-import os, shutil, subprocess, sys, time
+import os, shutil, subprocess, sys
 d, alpaca, runtime = map(os.path.abspath, sys.argv[1:4]); machine = sys.argv[4]
 hub = os.path.join(os.environ['LOCALAPPDATA'], 'DevHub', 'bin', 'devhub.exe')
 shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
@@ -54,8 +54,7 @@ def fresh():
     run(f'Echo "old" TO {LIBS}/shared')
 TO = f'TO {HERE}/Prog'
 gone = 'SYS:Alpaca/Alpaca UNINSTALL org.alpaca.choices'
-time.sleep(2)                                                    # the shared copy goes away a moment after uninstalling
-if any(x in run('List SYS: P=(Alpaca) LFORMAT "%n"').splitlines() for x in ('Alpaca',)): sys.exit('Alpaca has records on this machine. Look at them first')
+if 'org.' in run('List SYS:Alpaca/records LFORMAT "%n"'): sys.exit('Alpaca has records on this machine. Look at them first')
 run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2', 'fixed')))
 try:
     fresh(); go(f'{AT}/v1 {TO} COMPONENTS all')

@@ -665,9 +665,7 @@ static void entries_now(Job *o)
         }
         BPTR fh = changed ? IDOS->Open(path, MODE_NEWFILE) : 0;
         if (fh) { IDOS->Write(fh, text, (int32)strlen(text)); IDOS->Close(fh); }
-        for (int remove = 1; remove >= 0; remove--)              /* the files are right, so it can read and write them now */
-            for (uint32_t i = 0; kind == IN_DOCK && i < o->nlive; i++)
-                if (o->live[i].kind == kind && o->live[i].remove == remove && (dock_tell(remove, o->live[i].name, o->live[i].program), remove)) break;
+        for (uint32_t i = 0; kind == IN_DOCK && i < o->nlive; i++) if (o->live[i].kind == kind) { dock_tell(); break; }     /* the files are right now */
         free(text);
     }
     IDOS->SetIoErr(0);
