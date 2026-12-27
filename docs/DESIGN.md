@@ -73,6 +73,11 @@ volume to another. Not repeated with this: the X5000, other file systems, and th
 **After restarting was added, on QEMU with SFS** (26 December 2026): the same again with 3,985 crash cases, 19 power cuts and
 17 checks of the rules for restarting, none wrong. Not repeated: the X5000, other file systems, and the installer over 2 GB.
 
+**After files that belong to others were added, on QEMU with SFS** (27 December 2026): all scripts, the window test, 4,309 cases
+with a failure or crash, now with a Kickstart file, an edited text, a copy and a removed file, and 17 power cuts, none wrong.
+Two more cuts, with a runtime that saves nothing, went wrong as they have to. Not repeated: the X5000, other file systems,
+and the installer over 2 GB. The seven new German texts still have to be checked with Google Translate.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
