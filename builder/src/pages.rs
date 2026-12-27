@@ -26,6 +26,8 @@ pub struct Look {
     pub resources: Vec<Resource>,
     pub script: Option<u32>,
     pub languages: Vec<Language>,
+    /// What the last page links to.
+    pub documents: Vec<String>,
 }
 
 impl Look {
@@ -75,6 +77,16 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
         }.into());
         look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
     }
+    // Before the installation the documents aren't there yet.
+    let last = |n: u32| look.pages.iter().any(|p| p.kind == PageKind::Finish && p.text == n) || look.languages.iter().any(|l| l.pages.iter().any(|(from, to)| *to == n && look.pages.iter().any(|p| p.kind == PageKind::Finish && p.text == *from)));
+    let mut found = Vec::new();
+    for (n, r) in look.resources.iter().enumerate().filter(|(_, r)| r.picture.is_none()) {
+        for d in documents(&r.data) {
+            if !last(n as u32) { return Err(format!("the link \"{d}\": only the page of type \"finish\" can open a document")) }
+            found.push(d);
+        }
+    }
+    look.documents = found;
     for l in &s.licences {
         let text = look.text(&root.join(&l.file), root)?;
         look.pages.push(Page { kind: PageKind::Notice, title: shown(&l.name)?, text });
@@ -191,6 +203,12 @@ fn number(t: &str, open: &Option<(u8, String)>) -> bool {
     t.split_once(". ").is_some_and(|(n, _)| (1..4).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()) && (n == "1" || !matches!(open, Some((b'p', _)))))
 }
 
+fn is_address(link: &str) -> bool { ["https://", "http://", "mailto:"].iter().any(|p| link.starts_with(p)) }
+/// The links of a finished text that are documents.
+pub fn documents(text: &[u8]) -> Vec<String> {
+    text.split(|b| *b == 3).skip(1).filter_map(|l| Some(String::from_utf8_lossy(l.split(|b| *b == 4).next()?).into_owned())).filter(|l| !is_address(l)).collect()
+}
+
 /// 1 switches bold, 2 switches italic, and a link is 3, address, 4, text, 5.
 pub fn inline(s: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
@@ -215,8 +233,9 @@ pub fn inline(s: &str) -> Result<Vec<u8>, String> {
             out.push(2);
             rest = r;
         } else if let Some((text, (url, r))) = rest.strip_prefix('[').and_then(|r| r.split_once("](")).and_then(|(t, r)| Some((t, r.split_once(')')?))) {
-            if !["https://", "http://", "mailto:"].iter().any(|p| url.starts_with(p)) || !url.bytes().all(|b| (33..127).contains(&b)) {
-                return Err(format!("the link \"{url}\" has to start with https://, http:// or mailto:, without spaces"));
+            let document = url.starts_with("{drawer}/") || crate::actions::PLACES.iter().any(|p| url.starts_with(p));
+            if !(is_address(url) && !url.contains(' ') || document) || !url.bytes().all(|b| (32..127).contains(&b)) {
+                return Err(format!("the link \"{url}\" has to start with https://, http:// or mailto:, without spaces, or be a document of the package, like {{drawer}}/ReadMe"));
             }
             out.push(3);
             out.extend(url.bytes());

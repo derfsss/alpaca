@@ -54,6 +54,18 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     let missing: Vec<_> = check::check(&s, &files, None)?.into_iter().filter(|f| matches!(f, check::Finding::Missing { certain: true, .. })).collect();
     if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
     files::add_icons(&s, root, &mut files)?;
-    let (out, summary) = format::write(runtime, &s, &pages::collect(&s, root)?, &actions::collect(&s)?, files)?;
+    let (look, actions) = (pages::collect(&s, root)?, actions::collect(&s)?);
+    let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program)));
+    for (what, d) in named {
+        let name = actions::inside(d, what)?;
+        if name.contains([',', '<', '>', '&']) && what != "the link" { return Err(format!("{what} \"{d}\" can't have , < > or & in its name")) }
+        let written = actions.iter().filter(|w| w.kind == actions::Kind::File).map(|w| &w.a);
+        if !files.iter().map(|f| &f.name).chain(written).any(|n| n.eq_ignore_ascii_case(name.as_bytes())) { return Err(format!("{what} \"{d}\" isn't a file of this package")) }
+        let icon = format!("{name}.info");
+        if what == "the dock's program" && !name.to_ascii_lowercase().ends_with(".docky") && !files.iter().any(|f| f.name.eq_ignore_ascii_case(icon.as_bytes())) {
+            return Err(format!("{what} \"{d}\" needs an icon, or AmiDock shows a requester: add an [[icon]] for it"));
+        }
+    }
+    let (out, summary) = format::write(runtime, &s, &look, &actions, files)?;
     Ok((s, out, summary))
 }

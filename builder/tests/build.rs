@@ -526,3 +526,30 @@ fn button_keys_are_different() {
         }
     }
 }
+
+#[test]
+fn the_last_page_links_to_documents_of_the_package() {
+    let d = folder("open", &[("p", b"x"), ("r.guide", b"@database")]);
+    let body = format!("[[page]]\ntype = \"finish\"\nfile = \"f.md\"\n{}", one("{ from = \"p\" }, { from = \"r.guide\" }"));
+    let page = |link: &str| std::fs::write(d.join("f.md"), format!("See [the guide]({link}) and [web](https://x.org).")).unwrap();
+    page("{drawer}/R.guide");
+    make(&d, &body).unwrap();
+    error(&d, &body.replace("finish", "text"), "only the page of type");
+    page("{drawer}/missing");
+    error(&d, &body, "isn't a file of this package");
+    page("RAM:x");
+    error(&d, &body, "has to start with");
+}
+
+#[test]
+fn entries_for_the_menu_and_the_dock_name_programs_of_the_package() {
+    let d = folder("entries", &[("p", b"x"), ("q.docky", b"y")]);
+    let body = format!("{}[[menu]]\nname = \"Pea\"\nprogram = \"{{drawer}}/P\"\nsubmenu = \"Utilities\"\n[[dock]]\nname = \"Queue\"\nprogram = \"SYS:Utilities/q.docky\"\ncomponent = \"a\"\n", one("{ from = \"p\" }, { from = \"q.docky\", to = \"SYS:Utilities\" }"));
+    make(&d, &body).unwrap();
+    error(&d, &body.replace("{drawer}/P", "{drawer}/missing"), "isn't a file of this package");
+    error(&d, &body.replace("SYS:Utilities/q.docky", "{drawer}/p"), "needs an icon");
+    error(&d, &body.replace("SYS:Utilities/q.docky", "Work:q"), "has to start with");
+    error(&d, &body.replace("Pea", "Pea, green"), "without , < >");
+    error(&d, &body.replace("Queue", ""), "needs a name");
+    error(&d, &body.replace("component = \"a\"", "component = \"b\""), "no component");
+}

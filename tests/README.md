@@ -13,6 +13,7 @@
 | `restart.py`, `restart.txt` | When a restart is needed, and which. The test runtime only says so; `real-warm` and `real-cold` do it | `restart.py <T>/restart <alpaca.exe>`; the files go to `Test:q`. A cold restart hangs QEMU |
 | `others.py`, `others.txt` | Rules for files that are there already, backups, a fixed place, and scripts that edit, copy and remove | `others.py <T>/others <alpaca.exe> <test runtime>`; the files go to `Test:o` |
 | `language.py`, `language.txt` | Catalogs, wrong ones too, other character sets, and the order of the preferred languages | `language.py <T>/l <ENVARC:Sys/locale.prefs of the machine> <catalogs/Alpaca.cd>`; see the start of `language.txt`. AmigaOS keeps catalogs in memory, so restart the machine before a second run |
+| `entries.py` | Entries in the context menu and in AmiDock, with the machine's real settings | It does everything itself; see its start. `runtime/tests/entries.c` tests the texts on the PC |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |

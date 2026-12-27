@@ -38,6 +38,7 @@
 #include <proto/space.h>
 #include <proto/string.h>
 #include <proto/window.h>
+#include <proto/wb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -171,12 +172,21 @@ static int ask(const char *text, const char *buttons)
 }
 void window_message(const char *text) { ask(text, "OK"); }
 
+static Job job;
+static void open_document(const char *name)                      /* as if the user had double-clicked it */
+{
+    char path[PATHLEN], t[PATHLEN + 200];
+    if (place(path, job.drawer, strncmp(name, "{drawer}/", 9) ? name : name + 9) && look(path, NULL) == IS_FILE && IWorkbench->OpenWorkbenchObject(path, TAG_DONE)) return;
+    snprintf(t, sizeof t, tr("This document could not be opened:\n%s"), path);
+    window_message(t);
+}
 static void open_link(void)
 {
     struct IBox b;
     char url[1100] = "URL:";
     IIntuition->GetAttr(SPACE_RenderBox, paper, (uint32 *)&b);
     if (!showing_text || !view_link(&view, win->MouseX - b.Left, win->MouseY - b.Top, url + 4, sizeof url - 4)) return;
+    if (strncmp(url + 4, "http", 4) && strncmp(url + 4, "mailto:", 7)) { open_document(url + 4); return; }
     BPTR f = IDOS->Open(url, MODE_OLDFILE);                      /* AmigaOS starts the user's browser */
     if (f) IDOS->Close(f);
     else { char t[1300]; snprintf(t, sizeof t, tr("This address could not be opened:\n%s"), url + 4); window_message(t); }
@@ -356,7 +366,6 @@ static void show_space(void)
     SET_IN(space_text, GA_Text, b);
 }
 
-static Job job;
 static int at_home;                                              /* it goes into the drawer of a program that is known */
 static int mend;                                                 /* the user wants damaged files put right */
 static const char *plan(int update, int first)

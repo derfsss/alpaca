@@ -26,7 +26,7 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_LAST = DO_LATER, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_LAST = DO_DOCK, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */

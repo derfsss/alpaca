@@ -15,6 +15,8 @@ pub enum Kind {
     Restart = 9,
     Drawer = 10,
     Later = 11,
+    Menu = 12,
+    Dock = 13,
 }
 
 #[derive(Debug)]
@@ -49,6 +51,25 @@ fn name(what: &str, s: &str) -> Result<Vec<u8>, String> {
     amiga_text(s)
 }
 
+/// "{drawer}/a/b" as "a/b", or a name in a system place.
+pub fn inside(file: &str, what: &str) -> Result<String, String> {
+    let to = file.strip_prefix("{drawer}/").map(String::from).or_else(|| {
+        let place = PLACES.iter().find(|p| file.len() > p.len() && file.is_char_boundary(p.len()) && file[..p.len()].eq_ignore_ascii_case(p))?;
+        Some(format!("{place}{}", &file[place.len()..]))
+    }).ok_or_else(|| format!("{what} \"{file}\": it has to start with {{drawer}}/ or one of {}", PLACES.join(" ")))?;
+    for part in to.split_once(':').map_or(to.as_str(), |t| t.1).split('/') { crate::files::check_part(part)?; }
+    Ok(to)
+}
+
+/// An entry goes into a file of another program, so nothing in it may have a meaning there.
+fn entry(what: &str, texts: &[&str]) -> Result<(), String> {
+    for t in texts {
+        if t.len() > 60 || t.contains([',', '<', '>', '&', '{', '}']) || t.chars().any(char::is_control) { return Err(format!("{what} \"{t}\": use up to 60 letters, without , < > & {{ and }}")) }
+    }
+    if texts[0].trim().is_empty() { return Err(format!("a {what} needs a name")) }
+    Ok(())
+}
+
 pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     let fields: Vec<&str> = s.pages.iter().flat_map(|p| p.fields.iter().map(|f| f.id.as_str())).collect();
     let part = |c: &Option<String>| match c {
@@ -70,6 +91,7 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
             if v.split('.').count() != 2 || !v.split('.').all(|p| !p.is_empty() && p.len() < 6 && p.bytes().all(|c| c.is_ascii_digit())) { return Err(format!("requires: version \"{v}\" has to be like 53.12")) }
             let mut b = v.as_bytes().to_vec();
             if let Some(n) = &r.note { b.push(b' '); b.extend(crate::pages::inline(n)?) }
+            if let Some(d) = crate::pages::documents(&b).first() { return Err(format!("the link \"{d}\": only the page of type \"finish\" can open a document")) }
             out.push(Action { kind: Kind::Later, component: 0xffff, a: what, b });
             continue;
         }
@@ -100,11 +122,7 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         out.push(Action { kind: Kind::Variable, component: part(&x.component)?, a: name("variable", &x.name)?, b: template(&x.value, &fields)? });
     }
     for x in &s.write {
-        let to = x.file.strip_prefix("{drawer}/").map(String::from).or_else(|| {
-            let place = PLACES.iter().find(|p| x.file.len() > p.len() && x.file.is_char_boundary(p.len()) && x.file[..p.len()].eq_ignore_ascii_case(p))?;
-            Some(format!("{place}{}", &x.file[place.len()..]))
-        }).ok_or_else(|| format!("write file \"{}\": it has to start with {{drawer}}/ or one of {}", x.file, PLACES.join(" ")))?;
-        for part in to.split_once(':').map_or(to.as_str(), |t| t.1).split('/') { crate::files::check_part(part)?; }
+        let to = inside(&x.file, "write file")?;
         out.push(Action { kind: Kind::File, component: part(&x.component)?, a: amiga_text(&to)?, b: template(&x.text, &fields)? });
     }
     for x in &s.drawers {
@@ -123,6 +141,14 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         // Removing these would remove the settings of AmigaOS itself.
         if to.starts_with("ENVARC:") && inner.split('/').next().is_some_and(|p| p.eq_ignore_ascii_case("Sys")) { return wrong("ENVARC:Sys belongs to AmigaOS") }
         out.push(Action { kind: Kind::Settings, component: 0xffff, a: amiga_text(&to)?, b: Vec::new() });
+    }
+    for x in &s.menus {
+        entry("menu", &[&x.name, &x.submenu, &x.before])?;
+        out.push(Action { kind: Kind::Menu, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&format!("{}\n{}\n{}", x.program, x.submenu, x.before), &[])? });
+    }
+    for x in &s.docks {
+        entry("dock", &[&x.name])?;
+        out.push(Action { kind: Kind::Dock, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&x.program, &[])? });
     }
     for x in &s.run {
         out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });

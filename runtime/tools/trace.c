@@ -63,6 +63,13 @@ static uint32 put(uint32 at, const char *s)                      /* only visible
     for (; *s; s++) log_[at++] = (unsigned char)*s < 32 ? '?' : *s;
     return at;
 }
+/* Where a file would have been that wasn't found under a name without a volume. */
+static void sought(const char *name, char *full, uint32 size)
+{
+    *full = 0;
+    if (!name || !*name || strchr(name, ':')) return;
+    if (!IDOS->NameFromLock(IDOS->GetCurrentDir(), full, size) || !IDOS->AddPart(full, name, size)) *full = 0;
+}
 /* One line: what, "ok" or "no", name as the program gave it, full name if it is known, and who did it if the command
    has not started them: perhaps something else that began meanwhile, perhaps a program that Workbench started for it. */
 static void note(const char *what, int ok, const char *name, const char *full)
@@ -110,6 +117,7 @@ static void opened(BPTR f, CONST_STRPTR name, LONG mode)
     char full[NAME] = "";
     if (begin()) {
         if (f && !IDOS->NameFromFH(f, full, sizeof full)) full[0] = 0;
+        if (!f) sought(name, full, sizeof full);
         note(mode == MODE_OLDFILE ? "file" : "write", f != 0, name, full);
         end();
     }
@@ -139,6 +147,7 @@ static BPTR my_Lock(struct DOSIFace *I, CONST_STRPTR name, LONG type)
     if (begin()) {
         char full[NAME] = "";
         if (l && !IDOS->NameFromLock(l, full, sizeof full)) full[0] = 0;
+        if (!l) sought(name, full, sizeof full);
         note("lock", l != 0, name, full);
         end();
     }
@@ -156,6 +165,7 @@ static BPTR my_LoadSeg(struct DOSIFace *I, CONST_STRPTR name)
         BPTR l = s ? old_Lock(IDOS, name, SHARED_LOCK) : 0;
         if (l && !IDOS->NameFromLock(l, full, sizeof full)) full[0] = 0;
         if (l) IDOS->UnLock(l);
+        if (!s) sought(name, full, sizeof full);
         note("program", s != 0, name, full);
         end();
     }

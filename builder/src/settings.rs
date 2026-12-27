@@ -36,6 +36,10 @@ pub struct Settings {
     pub write: Vec<Write>,
     #[serde(default)]
     pub settings: Vec<Own>,
+    #[serde(default, rename = "menu")]
+    pub menus: Vec<MenuEntry>,
+    #[serde(default, rename = "dock")]
+    pub docks: Vec<DockEntry>,
     #[serde(default)]
     pub scripts: Scripts,
     #[serde(default, rename = "language")]
@@ -66,6 +70,30 @@ pub struct Package {
     /// After every installation that changes something, and after uninstalling.
     #[serde(default)]
     pub restart: Restart,
+}
+
+/// A program in Workbench's context menu, if the user has the commodity ContextMenus.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MenuEntry {
+    pub name: String,
+    pub program: String,
+    /// The submenu it goes into, which has to be there. Without it, it is not in a submenu.
+    #[serde(default)]
+    pub submenu: String,
+    /// The entry it stands before. Without it, or if there is none, it is the last one.
+    #[serde(default)]
+    pub before: String,
+    pub component: Option<String>,
+}
+
+/// A program or docky in AmiDock.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DockEntry {
+    pub name: String,
+    pub program: String,
+    pub component: Option<String>,
 }
 
 /// The program whose drawer this package goes into, for example the game that a pack of levels is for.

@@ -11,12 +11,13 @@ typedef struct {
     const char **parts;          /* "1 id" for each component that was chosen, "0 id" for the others */
     const char **values;         /* "field answer" */
     const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
+    const char **entries;        /* "menu program\tname" and "dock program\tname": ours in other programs' settings */
     const char **settings;       /* files and drawers that are the user's own, named like files */
     const char *home;            /* the id of the program whose drawer it is in, or NULL */
     int permanent;               /* it can't be uninstalled */
     int restart;                 /* what the package asks for, also after uninstalling, or 0 */
     const char *startup;         /* the name of its block in S:User-Startup, or NULL */
-    uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings;
+    uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings, nentries;
 } Record;
 void record_path(const char *id, char *out, int size);
 int record_read(const char *id, Record *r);                    /* 1 found, 0 none, -1 damaged */

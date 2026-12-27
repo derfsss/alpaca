@@ -12,6 +12,8 @@ enum { IS_NEW = 1, REPLACES };
 typedef struct { uint32_t from, to; uint64_t size; } Copy;
 /* A file of this Amiga that the script copies. */
 typedef struct { char *from, *to; } Transfer;
+/* An entry in the settings of another program, which also gets it in memory at the end. */
+typedef struct { int kind, remove; char *name, *program, *submenu, *before; } Live;
 typedef struct {
     Package *p;                  /* NULL when uninstalling */
     Record old;                  /* the installed version, if there is one */
@@ -29,6 +31,8 @@ typedef struct {
     int unreadable;              /* a file of the same version can't be read. Repairing would replace it */
     uint32_t changed, mended;    /* files of the same version that are not as they were installed: kept, or to be put right */
     Edit *edits;
+    Live *live;
+    uint32_t nlive;
     Copy *copies;
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;

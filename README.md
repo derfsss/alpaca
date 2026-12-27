@@ -51,6 +51,8 @@ Everything else is optional:
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
 | Files that the user can also install later | `[[requires]]` with `later = true` | [below](#files-that-are-missing) |
 | Copyright and trademarks | a `[[page]]` with `type = "progress"` | [below](#copyright-and-trademarks) |
+| A document that opens from the last page | a link in its text: `[Read me]({drawer}/ReadMe)` | [pages](examples/pages/finish.md) |
+| An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
@@ -117,6 +119,24 @@ uninstall = false               # the Amiga may not start without it, so Alpaca 
 A page of type `progress` is not a page of its own: its text stands under the progress bar while the files are installed.
 A small package is installed in seconds, so the text is also shown behind "Licences...". Keep it short, because it can't be
 scrolled under the bar.
+
+### The context menu and AmiDock
+
+```toml
+[[menu]]
+name = "My Prefs"
+program = "SYS:Prefs/MyPrefs"
+submenu = "Preferences"         # it has to be there. Without this line, the entry isn't in a submenu
+before = "GUI"                  # without this line, it is the last one
+
+[[dock]]
+name = "MyDocky"
+program = "{drawer}/MyDocky.docky"
+```
+
+The menu is that of the commodity ContextMenus. Both can have a `component`. Uninstalling takes only these entries out again.
+What the user renamed stays, and what the user took out doesn't come back with an update. If there is no place for an entry, the
+rest is installed all the same. AmiDock needs an icon for a program that isn't a `.docky`.
 
 ### A program and its packs
 

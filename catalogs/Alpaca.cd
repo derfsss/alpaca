@@ -26,6 +26,9 @@ Drawer
 MSG_031AE9E9 (52095465//)
 Missing: %s
 ;
+MSG_0328B5F2 (52999666//)
+This can't be added to AmiDock, because there is no place for it: %s
+;
 MSG_0377ACD4 (58174676//)
 Remove your settings and your work too (files: %lu)? You can't get them back.
 ;
@@ -194,6 +197,12 @@ Finished
 MSG_27FB68E9 (670787817//)
 Could not make the drawer
 ;
+MSG_284AD927 (675993895//)
+This entry was changed, so it stays: %s
+;
+MSG_28A29900 (681744640//)
+This document could not be opened:\n%s
+;
 MSG_28BDC87C (683526268//)
 Keep them|Copy them, then remove...|Remove them too|Cancel
 ;
@@ -205,6 +214,9 @@ Install the older version|Cancel
 ;
 MSG_2AD28780 (718440320//)
 Component
+;
+MSG_2AE6313E (719728958//)
+Entry in AmiDock: %s
 ;
 MSG_2BB73019 (733425689//)
 Try again later|Give up undoing it
@@ -268,6 +280,9 @@ Uninstall this first, because it is in the same drawer: %.1500s
 ;
 MSG_38F44CB6 (955534518//)
 Files: %lu new, %lu replaced, %lu removed. %s will be written.
+;
+MSG_392072FB (958427899//)
+This can't be added to the context menu, because there is no place for it: %s
 ;
 MSG_3B0B889A (990611610//)
 Uninstalled.
@@ -472,6 +487,9 @@ Afterwards the Amiga needs a cold restart.
 ;
 MSG_6151A2AB (1632740011//)
 You can install %.200s now, but you can't use it before these files are there.
+;
+MSG_61DC040F (1641808911//)
+Entry in the context menu: %s
 ;
 MSG_62F75D7C (1660378492//)
 Could not write

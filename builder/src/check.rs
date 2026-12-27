@@ -76,7 +76,7 @@ fn compare(t: &Trace, s: &Settings, files: &[Entry], have: &BTreeSet<String>) ->
             // What failed in one place and then worked in another isn't missing. Nor are variables and translations.
             let noise = found.contains(base) || variables.contains(base) || base.ends_with(".catalog") || small.contains("catalogs");
             let there = small.strip_prefix("progdir:").is_some_and(|r| ours.contains(r)) || (module && have.contains(base) && !SYSTEM.lines().any(|l| l == base));
-            if !noise && !there { sought.entry(if module { base.to_string() } else { small.clone() }).or_insert(if module { last(name) } else { name.as_str() }.to_string() + &by); }
+            if !noise && !there { sought.entry(if module { base.to_string() } else { small.clone() }).or_insert(if module { last(name) } else if full.is_empty() { name.as_str() } else { full.as_str() }.to_string() + &by); }
         }
     }
     let ignored = |n: &str| s.ignore.iter().any(|i| i.name.to_lowercase() == last(n) || i.name.to_lowercase() == n);

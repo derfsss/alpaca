@@ -1,5 +1,6 @@
 #include "install.h"
 #include "restart.h"
+#include "entries.h"
 #include "form.h"
 #include "language.h"
 #include "script.h"
@@ -521,6 +522,128 @@ static void set_now(Job *o)
     }
 }
 
+/* ---- entries in the settings of other programs, see entries.h ---- */
+
+static const char *const entry_files[] = {NULL, "contextmenus.cfg", "Sys/AmiDock.amiga.com.xml"};
+static void go_live(Job *o, int kind, int remove, const Entry *e)
+{
+    Live *l = realloc(o->live, (o->nlive + 1) * sizeof *l);
+    if (!l) { o->j.bad = 1; return; }
+    o->live = l;
+    l += o->nlive++;
+    *l = (Live){kind, remove, strdup(e->name), strdup(e->program), strdup(e->submenu), strdup(e->before)};
+    if (!l->name || !l->program || !l->submenu || !l->before) o->j.bad = 1;
+}
+/* Changes text if the entry can be added or removed. */
+static int change_entry(char **text, int kind, int remove, const Entry *e)
+{
+    Text t = {0};
+    text_add(&t, "%s", "");
+    int ok = (remove ? entry_remove : entry_add)(&t, kind, *text, e);
+    if (!ok || t.bad) { text_free(&t); return 0; }
+    free(*text);
+    *text = t.s;
+    return 1;
+}
+/* One of the lines "menu program\tname" of a record. */
+static int old_entry(const char *line, int kind, char *room, size_t size, Entry *e)
+{
+    if (strncmp(line, kind == IN_MENU ? "menu " : "dock ", 5) || strlcpy(room, line + 5, size) >= size) return 0;
+    char *name = strchr(room, '\t');
+    if (!name) return 0;
+    *name++ = 0;
+    *e = (Entry){name, room, "", ""};
+    return 1;
+}
+/* The entry of the package. room holds its lines: program, submenu, before. */
+static int new_entry(Job *o, const Action *a, int kind, Text *room, Entry *e)
+{
+    if (a->kind != (kind == IN_MENU ? DO_MENU : DO_DOCK) || !wanted(o, a)) return 0;
+    text_free(room);
+    fill_in(room, a, &o->fill);
+    if (room->bad || !room->s) { o->j.bad = 1; return 0; }
+    char *sub = strchr(room->s, '\n'), *before = NULL;
+    if (sub) { *sub++ = 0; if ((before = strchr(sub, '\n'))) *before++ = 0; }
+    *e = (Entry){a->a, room->s, sub ? sub : "", before ? before : ""};
+    return 1;
+}
+static const char *plan_entries(Job *o)
+{
+    static char path[PATHLEN], line[PATHLEN + 200];
+    const uint32_t n = o->p ? o->p->nactions : 0;
+    for (int kind = IN_MENU; kind <= IN_DOCK; kind++) {
+        const char *say = kind == IN_MENU ? "Entry in the context menu: %s" : "Entry in AmiDock: %s";
+        Text room = {0};
+        Entry e, w;
+        int problem, changed = 0, any = 0;
+        for (uint32_t i = 0; i < n; i++) any |= new_entry(o, &o->p->actions[i], kind, &room, &e);
+        for (uint32_t i = 0; i < o->old.nentries; i++) any |= old_entry(o->old.entries[i], kind, line, sizeof line, &w);
+        if (!any) { text_free(&room); continue; }
+        snprintf(line, sizeof line, "ENVARC:%s", entry_files[kind]);
+        if (!full_path(line, path, sizeof path)) { text_free(&room); return LONG_NAME; }
+        char *text = read_text(path, &problem);
+        IDOS->SetIoErr(0);
+        for (uint32_t i = 0; i < o->old.nentries; i++) {         /* what isn't wanted any more */
+            if (!old_entry(o->old.entries[i], kind, line, sizeof line, &w)) continue;
+            int still = 0;
+            for (uint32_t k = 0; k < n && !still; k++) still = new_entry(o, &o->p->actions[k], kind, &room, &e) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
+            if (still || !text || !entry_there(kind, text, &w)) continue;
+            if (change_entry(&text, kind, 1, &w)) { changed = 1; go_live(o, kind, 1, &w); }
+            else tell("This entry was changed, so it stays: %s", w.name);
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            if (!new_entry(o, &o->p->actions[i], kind, &room, &e)) continue;
+            int ours = 0;
+            for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, line, sizeof line, &w) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
+            if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
+                if (text && entry_there(kind, text, &e)) continue;
+                if (!text || !change_entry(&text, kind, 0, &e)) {
+                    tell(kind == IN_MENU ? "This can't be added to the context menu, because there is no place for it: %s" : "This can't be added to AmiDock, because there is no place for it: %s", e.name);
+                    continue;
+                }
+                changed = 1;
+                go_live(o, kind, 0, &e);
+                tell(say, e.name);
+            }
+            text_add(&o->record, "%s %s\t%s\n", kind == IN_MENU ? "menu" : "dock", e.program, e.name);
+        }
+        if (changed) {
+            Text t = {0};
+            text_add(&t, "%s", text);
+            plan_text(o, path, &t, 1);
+            text_free(&t);
+        }
+        free(text);
+        text_free(&room);
+    }
+    return NULL;
+}
+/* The programs use the copy in ENV:, which isn't on a disk. So it is only changed once everything is certain. */
+static void entries_now(Job *o)
+{
+    for (int kind = IN_MENU; kind <= IN_DOCK; kind++) {
+        char path[80];
+        int problem, changed = 0;
+        snprintf(path, sizeof path, "ENV:%s", entry_files[kind]);
+        for (uint32_t i = 0; i < o->nlive; i++) changed |= o->live[i].kind == kind;
+        char *text = changed ? read_text(path, &problem) : NULL;
+        changed = 0;
+        for (uint32_t i = 0; i < o->nlive; i++) {
+            const Live *l = &o->live[i];
+            const Entry e = {l->name, l->program, l->submenu, l->before};
+            if (l->kind != kind) continue;
+            if (text && entry_there(kind, text, &e) == l->remove) changed |= change_entry(&text, kind, l->remove, &e);
+        }
+        BPTR fh = changed ? IDOS->Open(path, MODE_NEWFILE) : 0;
+        if (fh) { IDOS->Write(fh, text, (int32)strlen(text)); IDOS->Close(fh); }
+        for (int remove = 1; remove >= 0; remove--)              /* the files are right, so it can read and write them now */
+            for (uint32_t i = 0; kind == IN_DOCK && i < o->nlive; i++)
+                if (o->live[i].kind == kind && o->live[i].remove == remove && (dock_tell(remove, o->live[i].name, o->live[i].program), remove)) break;
+        free(text);
+    }
+    IDOS->SetIoErr(0);
+}
+
 /* Copies a file with its details, and compares the copy with it. path is its usual name, for messages. */
 static const char *copy_file(const char *from, const char *path, uint32_t protection, const char *to)
 {
@@ -616,7 +739,7 @@ const char *job_run(Job *o)
     }
     int unassigned = !err;
     if (!err) err = journal_commit(&o->j);
-    if (!err) { set_now(o); return NULL; }
+    if (!err) { set_now(o); entries_now(o); return NULL; }
     for (uint32_t i = 0; unassigned && i < o->old.nassigns && i < 16; i++) if (points[i][0]) assign_now(o->old.assigns[i], points[i]);
     strlcpy(why, err, sizeof why);
     err = journal_undo(&o->j);
@@ -645,6 +768,8 @@ void job_free(Job *o)
     free(o->ready); free(o->swap);
     for (uint32_t i = 0; i < o->ntransfers; i++) { free(o->transfers[i].from); free(o->transfers[i].to); }
     free(o->transfers);
+    for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); }
+    free(o->live);
     journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
 }
@@ -847,6 +972,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
+    if ((err = plan_entries(o))) return err;
     if ((err = plan_others(o))) return err;
     restart_plan(o);
     if (o->uninstall_restart) text_add(&o->record, "restart %s\n", o->uninstall_restart == RESTART_COLD ? "cold" : "warm");
@@ -1055,6 +1181,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     }
     for (uint32_t i = 0; i < r->nshared; i++) tell("Stays, because other programs may use it: %s", r->shared[i] + 65);
     if (r->startup && (err = plan_startup(o, r->startup, NULL))) return err;
+    if ((err = plan_entries(o))) return err;
     journal_add(&o->j, MOVE_AWAY, o->record_file);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);
     for (uint32_t i = r->ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);

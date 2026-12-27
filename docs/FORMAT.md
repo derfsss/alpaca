@@ -56,8 +56,10 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 9 restart | | `warm` or `cold` |
     | 10 drawer | Path in the program's drawer | |
     | 11 needed, but can be installed later | Name of a library, or a complete name with `:` | Lowest version (0.0 for any); then, after a space, a note in the form of a page text, in UTF-8 |
+    | 12 entry in the context menu | Name | Program, submenu and the entry it stands before, a line for each; the last two can be empty |
+    | 13 entry in AmiDock | Name | Program |
 
-    In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
+    In the second string of 1, 2, 3, 4, 7, 12 and 13, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
    date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; what happens to a file of somebody else (1): 0 replace an older version, 1 replace it always, 2 never; SHA-256 of the contents (32).
 
@@ -96,7 +98,7 @@ Lines that end with a line feed. The first letter of each says what it is:
 | `v`, `b` | Line of a plain text, empty line of a plain text |
 | `i` | A picture. The rest of the line is the number of its resource |
 
-Inside a line, byte 1 switches bold and byte 2 italic. A link is byte 3, the address, byte 4, the text, byte 5.
+Inside a line, byte 1 switches bold and byte 2 italic. A link is byte 3, the address (or on the last page a document, `{drawer}/name` or a name in a system place), byte 4, the text, byte 5.
 Pictures are rows of alpha, red, green and blue, one byte each.
 
 Version 1 is not final until Alpaca 1.1 is released.

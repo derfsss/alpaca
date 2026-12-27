@@ -79,6 +79,10 @@ with a failure or crash, now with a Kickstart file, an edited text, a copy and a
 Two more cuts, with a runtime that saves nothing, went wrong as they have to. Not repeated: the X5000, other file systems,
 and the installer over 2 GB. The seven new German texts still have to be checked with Google Translate.
 
+**On the X5000 again** (27 December 2026, with catalogs and the languages as AmigaOS wants them, system on SFS, programs on NGF):
+all eight scripts and the window test, and 4,311 cases with a failure or crash at every step, none wrong. After the last change to
+the notes on the last page, `others.txt`, `settings.txt` and the crash cases were run once more, with the same result. No power cuts there.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
@@ -312,6 +316,17 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 
+### Entries in the settings of other programs
+
+`[[menu]]` changes `contextmenus.cfg` and `[[dock]]` changes `Sys/AmiDock.amiga.com.xml`, in `ENVARC:` and `ENV:`.
+
+- The record has a line for each entry that is ours: `menu <program>`, a tab and the name, or `dock` in the same way. An entry
+  that was there already isn't ours. One that is in the record but not in the file was taken out by the user, so it stays away.
+- `ENVARC:` is changed by the journal, like other texts. `ENV:` isn't on a disk, so it is changed after the decision.
+- After that a running AmiDock is told, through its ARexx port. `ADDOBJECT` adds. It has no command for removing, but with
+  `OPEN` it reads its file in `ENVARC:` again. A message to it needs the name `REXX`, or it is never answered.
+- AmiDock writes its file again itself, so an object there is known by its program. A menu entry is known by the whole line.
+
 ### Packages that share a drawer
 
 `[part_of]` puts a package into the drawer of another one. Its own record has a line `home <id>`.
@@ -416,8 +431,8 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 
 | Step | What | How |
 |---|---|---|
-| 1 | Open a document from the last page. AlpacaTrace names the current drawer when a file with a short name isn't found | Workbench's `OpenWorkbenchObjectA()`, which does what a double-click does. It must also work when the page has only **Restart now** |
-| 2 | Entries in texts that belong to others: the Workbench context menu (`contextmenus.cfg`) and AmiDock (`AmiDock.amiga.com.xml`) | One function for both, below |
+| 1 (done) | Open a document from the last page, with a link in its text (the user's idea, instead of a button). AlpacaTrace names the current drawer when a file with a short name isn't found | Workbench's `OpenWorkbenchObjectA()`, which does what a double-click does. It must also work when the page has only **Restart now** |
+| 2 (done) | Entries in texts that belong to others: the Workbench context menu (`contextmenus.cfg`) and AmiDock (`AmiDock.amiga.com.xml`) | One function for both, below |
 | 3 | The user chooses if replaced files are kept, and where. Also the drawer of a component, for example an SDK | On another volume the file is copied and compared before the old one goes. The copies keep their path, so equal names don't meet. The record has the place |
 | 4 | A log of the installation, and a plain list of old and new setting names (no script needed) | The log is written as the changes are made, and stays after a failure |
 | 5 | Try out downloading, before it is designed | Unpacking with `xadmaster.library`, HTTPS with AmiSSL, no network, a wrong checksum, stopping half way |
