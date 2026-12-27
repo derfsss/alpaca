@@ -1,4 +1,4 @@
-/* Runs on the PC: gcc -Isrc -Itests/pc tests/entries.c src/entries.c && ./a.exe [<real contextmenus.cfg> <real AmiDock.amiga.com.xml>] */
+/* Runs on the PC: gcc -Isrc -Itests/pc tests/entries.c src/entries.c && ./a.exe [<real contextmenus.cfg> <real AmiDock.amiga.com.xml> <real HTTP.LH>] */
 #include "entries.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -29,7 +29,7 @@ static void there_and_back(const char *what, int kind, const char *text, Entry e
 int main(int c, char **v)
 {
     const char *menu = "; mine\n,Workbench,Shell,CLI,NewShell\n,Workbench,>Preferences\n,Workbench,Font,WB,SYS:Prefs/Font\n,Workbench,GUI,WB,SYS:Prefs/GUI\n,Workbench,>Preferences\n,Disk,Info,WB,x\n";
-    Entry m = {"GPU Prefs", "SYS:Prefs/GPUPrefs", "Preferences", "GUI"};
+    Entry m = {"GPU Prefs", "SYS:Prefs/GPUPrefs", "Preferences", "GUI", ""};
     SAME("before another entry", add(IN_MENU, menu, m), "; mine\n,Workbench,Shell,CLI,NewShell\n,Workbench,>Preferences\n,Workbench,Font,WB,SYS:Prefs/Font\n,Workbench,GPU Prefs,WB,SYS:Prefs/GPUPrefs\n,Workbench,GUI,WB,SYS:Prefs/GUI\n,Workbench,>Preferences\n,Disk,Info,WB,x\n");
     there_and_back("menu: there and back", IN_MENU, menu, m);
     m.before = "Shell";                                          /* that one is outside the submenu */
@@ -38,12 +38,12 @@ int main(int c, char **v)
     m.submenu = ""; m.before = "GUI";                            /* and that one is inside */
     SAME("without a submenu", add(IN_MENU, menu, m), "; mine\n,Workbench,Shell,CLI,NewShell\n,Workbench,>Preferences\n,Workbench,Font,WB,SYS:Prefs/Font\n,Workbench,GUI,WB,SYS:Prefs/GUI\n,Workbench,>Preferences\n,Workbench,GPU Prefs,WB,SYS:Prefs/GPUPrefs\n,Disk,Info,WB,x\n");
     const char *nested = ",Workbench,>A\n,Workbench,>B\n,Workbench,x,WB,x\n,Workbench,>B\n,Workbench,y,WB,y\n,Workbench,>A\n";
-    SAME("not into a submenu of the submenu", add(IN_MENU, nested, (Entry){"n", "n", "A", "x"}), ",Workbench,>A\n,Workbench,>B\n,Workbench,x,WB,x\n,Workbench,>B\n,Workbench,y,WB,y\n,Workbench,n,WB,n\n,Workbench,>A\n");
-    SAME("nor before an entry in one", add(IN_MENU, nested, (Entry){"n", "n", "", "y"}), ",Workbench,>A\n,Workbench,>B\n,Workbench,x,WB,x\n,Workbench,>B\n,Workbench,y,WB,y\n,Workbench,>A\n,Workbench,n,WB,n\n");
-    Entry open = {"A", "SYS:A", "Preferences", ""};
+    SAME("not into a submenu of the submenu", add(IN_MENU, nested, (Entry){"n", "n", "A", "x", ""}), ",Workbench,>A\n,Workbench,>B\n,Workbench,x,WB,x\n,Workbench,>B\n,Workbench,y,WB,y\n,Workbench,n,WB,n\n,Workbench,>A\n");
+    SAME("nor before an entry in one", add(IN_MENU, nested, (Entry){"n", "n", "", "y", ""}), ",Workbench,>A\n,Workbench,>B\n,Workbench,x,WB,x\n,Workbench,>B\n,Workbench,y,WB,y\n,Workbench,>A\n,Workbench,n,WB,n\n");
+    Entry open = {"A", "SYS:A", "Preferences", "", ""};
     check("a submenu without an end", !add(IN_MENU, ",Workbench,>Preferences\n,Workbench,Font,WB,x\n", open));
     check("no menu at all", !add(IN_MENU, "", open));
-    Entry has = {"Other name", "sys:prefs/gui", "", ""}, part = {"x", "Prefs/GUI", "", ""};
+    Entry has = {"Other name", "sys:prefs/gui", "", "", ""}, part = {"x", "Prefs/GUI", "", "", ""};
     check("another entry starts the program", entry_there(IN_MENU, menu, &has));
     check("only the end of its name is the same", !entry_there(IN_MENU, menu, &part));
     Text t = {0};
@@ -52,7 +52,7 @@ int main(int c, char **v)
     const char *dock = "<?xml version=\"1.0\"?>\n<pobjects>\n<dict>\n\t<key>Docks</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>Categories</key>\n\t\t\t<array>\n\t\t\t\t<dict>\n\t\t\t\t\t<key>Icons</key>\n\t\t\t\t\t<array>\n"
         "\t\t\t\t\t\t<dict>\n\t\t\t\t\t\t\t<key>Name</key>\n\t\t\t\t\t\t\t<string>Clock</string>\n\t\t\t\t\t\t\t<key>FileName</key>\n\t\t\t\t\t\t\t<string>SYS:Clock</string>\n\t\t\t\t\t\t</dict>\n"
         "\t\t\t\t\t</array>\n\t\t\t\t</dict>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n</dict>\n</pobjects>\n";
-    Entry d = {"GPUDocky", "SYS:Utilities/Dockies/GPUDocky.docky", "", ""}, clock = {"", "sys:clock", "", ""};
+    Entry d = {"GPUDocky", "SYS:Utilities/Dockies/GPUDocky.docky", "", "", ""}, clock = {"", "sys:clock", "", "", ""};
     there_and_back("dock: there and back", IN_DOCK, dock, d);
     const char *with = add(IN_DOCK, dock, d);
     check("after the last object, as deep as the others", with && strstr(with, "</dict>\n\t\t\t\t\t\t<dict>\n\t\t\t\t\t\t\t<key>Name</key>\n\t\t\t\t\t\t\t<string>GPUDocky</string>\n"));
@@ -62,8 +62,25 @@ int main(int c, char **v)
     check("an unknown file", !add(IN_DOCK, "hello\n", d) && !entry_remove(&t, IN_DOCK, "hello\n", &clock));
     char *cut = strdup(dock); cut[strlen(cut) - 60] = 0;
     check("a file that is cut off", !add(IN_DOCK, cut, d));
-    if (c > 1) there_and_back("a real menu", IN_MENU, load(v[1]), (Entry){"Alpaca test", "SYS:Utilities/AlpacaTest", "Utilities", ""});
-    if (c > 2) there_and_back("a real dock", IN_DOCK, load(v[2]), (Entry){"Alpaca test", "SYS:Utilities/AlpacaTest", "", ""});
+    if (c > 1) there_and_back("a real menu", IN_MENU, load(v[1]), (Entry){"Alpaca test", "SYS:Utilities/AlpacaTest", "Utilities", "", ""});
+    if (c > 2) there_and_back("a real dock", IN_DOCK, load(v[2]), (Entry){"Alpaca test", "SYS:Utilities/AlpacaTest", "", "", ""});
+
+    const char *urls = ";DEBUG\n; ClientPath = \"Sys:internet/client\"\n\nClientName=\"Odyssey\"   ClientPath=\"APPDIR:Odyssey\"   CMDFORMAT=\"*\"http://%s*\"\"\n\n;ClientName=\"OWB\"   ClientPath=\"APPDIR:owb\"   CMDFORMAT=\"*\"http://%s*\"\"\n\n";
+    Entry u = {"My Browser", "APPDIR:MyBrowser", "HTTP", "URL=*\"http://%s*\"", ""};
+    there_and_back("url: there and back", IN_URL, urls, u);
+    there_and_back("url: an empty file", IN_URL, "", u);
+    const char *at_end = add(IN_URL, "clientpath APPDIR:x clientname y", u);
+    SAME("after a line without an end", at_end, "clientpath APPDIR:x clientname y\nClientName=\"My Browser\"   ClientPath=\"APPDIR:MyBrowser\"   CMDFORMAT=\"URL=*\"http://%s*\"\"\n\n");
+    check("words without quotes and =", entry_there(IN_URL, at_end, &(Entry){"z", "APPDIR:X", "", "", ""}));
+    check("one that is switched off is there", entry_there(IN_URL, urls, &(Entry){"Other", "APPDIR:OWB", "", "", ""}));
+    check("the same program with its whole path", entry_there(IN_URL, "ClientName = \"b\" ClientPath = \"Work:My things/mybrowser\"\n", &u));
+    check("the example in the comment isn't one", !entry_there(IN_URL, urls, &(Entry){"client", "APPDIR:client", "", "", ""}));
+    check("a word in the arguments isn't one", !entry_there(IN_URL, "ClientName=\"b\" ClientPath=\"c\" CMDFORMAT=\"*\"ClientPath=APPDIR:MyBrowser*\"\"\n", &u));
+    check("ours when it is switched off is taken out", entry_remove(&t, IN_URL, ";ClientName=\"My Browser\"   ClientPath=\"APPDIR:MyBrowser\"   CMDFORMAT=\"x%s\"\n\nrest\n", &u) && !strcmp(t.s, "rest\n"));
+    text_free(&t);
+    check("a renamed one stays", !entry_remove(&t, IN_URL, "ClientName=\"Mine\" ClientPath=\"APPDIR:MyBrowser\"\n", &u));
+    check("lines that end anywhere", !entry_there(IN_URL, "ClientName=\nClientName\nClientName=\"\nClientName=\"*\nClientPath=\"a*", &u));
+    if (c > 3) there_and_back("real URL settings", IN_URL, load(v[3]), u);
     printf("%d wrong\n", wrong);
     return wrong != 0;
 }

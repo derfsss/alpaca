@@ -13,7 +13,7 @@ typedef struct { uint32_t from, to; uint64_t size; } Copy;
 /* A file of this Amiga that the script copies. */
 typedef struct { char *from, *to; int replaces; uint64_t size; } Transfer;
 /* An entry in the settings of another program, which also gets it in memory at the end. */
-typedef struct { int kind, remove; char *name, *program, *submenu, *before; } Live;
+typedef struct { int kind, remove; char *name, *program, *submenu, *before, *path; } Live;
 typedef struct {
     Package *p;                  /* NULL when uninstalling */
     Record old;                  /* the installed version, if there is one */

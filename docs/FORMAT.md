@@ -62,8 +62,9 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 14 new names for settings | File | The character between name and value (a space for spaces and tabs), then a line for each: old name, tab, new name or nothing |
     | 15 download for a kind 11 | The same first string as there | Lines: address, SHA-256, size in bytes, the name in the archive or nothing, the complete name that it is installed as |
     | 16 the program works without a kind 11 | The same first string as there | Empty |
+    | 17 program for web addresses | Name | Lines: `APPDIR:` and the program's name, protocol in capitals, arguments as `CMDFORMAT` has them, complete path of the program. One of these for each protocol |
 
-    In the second string of 1, 2, 3, 4, 7, 12 and 13, `{drawer}` and `{id of a field}` are filled in on the Amiga.
+    In the second string of 1, 2, 3, 4, 7, 12, 13 and 17, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
    date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; what happens to a file of somebody else (1): 0 replace an older version, 1 replace it always, 2 never; SHA-256 of the contents (32).
 

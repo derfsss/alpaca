@@ -11,7 +11,7 @@ typedef struct {
     const char **parts;          /* "1 id" for each component that was chosen, "0 id" for the others */
     const char **values;         /* "field answer" */
     const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
-    const char **entries;        /* "menu program\tname" and "dock program\tname": ours in other programs' settings */
+    const char **entries;        /* "menu program\tname" and "dock program\tname", "link program\tname\tprotocol": ours in other programs' settings */
     const char **settings;       /* files and drawers that are the user's own, named like files */
     const char **owns;           /* "component drawer" */
     const char *backups;         /* what the user chose: beside, none or a drawer. Or NULL */

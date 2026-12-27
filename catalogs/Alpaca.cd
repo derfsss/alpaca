@@ -338,6 +338,9 @@ Licence_s...
 MSG_3C5838C2 (1012414658//)
 Please fill in "%.100s".
 ;
+MSG_3CF5D858 (1022744664//)
+Entry in the URL settings for %s: %s
+;
 MSG_3D194F7D (1025068925//)
 The Amiga has to be restarted to finish the installation. Save your work in other programs first.
 ;
@@ -544,6 +547,9 @@ Version
 ;
 MSG_5DD3A343 (1574150979//)
 The copy needs a new drawer, and this exists already
+;
+MSG_5E003885 (1577072773//)
+This can't be added to the URL settings, because they can't be read: %s
 ;
 MSG_5E25539D (1579504541//)
 The installer can download these:

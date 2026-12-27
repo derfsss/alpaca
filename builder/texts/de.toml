@@ -198,6 +198,8 @@
 "This file is changed: %s" = "Diese Datei wird geändert: %s"
 "Entry in the context menu: %s" = "Eintrag im Kontextmenü: %s"
 "Entry in AmiDock: %s" = "Eintrag in AmiDock: %s"
+"Entry in the URL settings for %s: %s" = "Eintrag in den URL-Einstellungen für %s: %s"
+"This can't be added to the URL settings, because they can't be read: %s" = "Dies kann nicht in die URL-Einstellungen aufgenommen werden, weil sie nicht gelesen werden können: %s"
 "This entry was changed, so it stays: %s" = "Dieser Eintrag wurde geändert und bleibt deshalb: %s"
 "This can't be added to the context menu, because there is no place for it: %s" = "Dies kann nicht ins Kontextmenü aufgenommen werden, weil es dort keinen Platz dafür gibt: %s"
 "This can't be added to AmiDock, because there is no place for it: %s" = "Dies kann nicht in AmiDock aufgenommen werden, weil es dort keinen Platz dafür gibt: %s"

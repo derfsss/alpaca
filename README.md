@@ -54,6 +54,7 @@ Everything else is optional:
 | A document that opens from the last page | a link in its text: `[Read me]({drawer}/ReadMe)` | [pages](examples/pages/finish.md) |
 | New names for the user's settings | `[[convert]]` with `file` and `names` | [below](#settings-with-new-names) |
 | An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
+| A browser or another program that opens addresses | `[[url]]` with `name` and `program` | [below](#programs-for-web-addresses) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
@@ -125,9 +126,14 @@ is replaced and anything else stays. A file can say otherwise:
 
 ```toml
 { from = "x.library", to = "LIBS:", replace = "older" }       # the usual rule outside the drawer
-{ from = "x", to = "C:", replace = "always" }                 # it is ours, whatever version is there. In the drawer too
+{ from = "x", to = "C:", replace = "always" }                 # it is ours, whatever version is there
+{ from = "mygame", replace = "always" }                       # takes over a drawer that was installed without Alpaca
 { from = "default.prefs", to = "ENVARC:x", replace = "never" }  # only if there is none
 ```
+
+Give the last one to all files of the program if it was distributed without Alpaca before. The user then chooses the old drawer.
+From then on these files belong to the installation, also those that are the same already, so updating, checking and uninstalling work as usual.
+Everything else in the drawer stays, icons too. With `backups = true` (below), a copy of each file that is really replaced is kept beside the new one.
 
 Three settings in `[package]` are for system software such as drivers:
 
@@ -198,6 +204,24 @@ program = "{drawer}/MyDocky.docky"
 The menu is that of the commodity ContextMenus. Both can have a `component`. Uninstalling takes only these entries out again.
 What the user renamed stays, and what the user took out doesn't come back with an update. If there is no place for an entry, the
 rest is installed all the same. AmiDock needs an icon for a program that isn't a `.docky`.
+
+### Programs for web addresses
+
+```toml
+[[url]]
+name = "My Browser"                       # as AmigaOS shows it when it asks which program to use
+program = "{drawer}/MyBrowser"
+protocols = ["http", "https", "www"]      # these, if the line isn't there. Also "mailto", "file" or one of your own
+arguments = 'URL="{url}"'                 # what your program is started with. "{url}" if the line isn't there
+```
+
+This adds the program to the settings that `SYS:Prefs/URL` shows. AmigaOS uses them when a program opens an address, such as
+`URL:https://...`. The programs that are there stay. If there is more than one, AmigaOS asks the user.
+
+- `{url}` is the whole address. `{address}` is only the part after the protocol, for example for `MAILTO={address}`.
+- `www` is for addresses without a protocol, such as `www.example.com`. They get `http://`.
+- The program's name can't have spaces, because AmigaOS starts it as `APPDIR:MyBrowser`. Its drawer can.
+- A program that the user has there already, also switched off, isn't added again. Uninstalling takes out only yours.
 
 ### A program and its packs
 

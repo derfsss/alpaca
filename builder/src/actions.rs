@@ -20,6 +20,7 @@ pub enum Kind {
     Names = 14,
     Fetch = 15,
     Optional = 16,
+    Url = 17,
 }
 
 #[derive(Debug)]
@@ -197,6 +198,28 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     for x in &s.docks {
         entry("dock", &[&x.name])?;
         out.push(Action { kind: Kind::Dock, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&x.program, &[])? });
+    }
+    for x in &s.urls {
+        entry("url", &[&x.name])?;
+        let wrong = |why: &str| Err(format!("url \"{}\": {why}", x.name));
+        if x.name.contains(['"', '*', '%', ';']) { return wrong("its name can't have \" * % or ;") }
+        // launch-handler doesn't quote the program's name, and AmigaOS finds the program by it.
+        let file = x.program.rsplit(['/', ':']).next().unwrap();
+        if file.is_empty() || file.len() > 60 || !file.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b)) { return wrong("the name of its program can only have letters, digits and . _ - +") }
+        let a = &x.arguments;
+        if a.len() > 200 || a.contains('%') || a.chars().any(char::is_control) || a.matches(['{', '}']).count() != 2 || a.matches("{url}").count() + a.matches("{address}").count() != 1 {
+            return wrong("arguments needs {url} or {address} once, and can't have % or other { }");
+        }
+        if x.protocols.is_empty() { return wrong("it needs protocols, for example [\"http\", \"https\"]") }
+        let mut seen = Vec::new();
+        for p in &x.protocols {
+            let up = p.to_ascii_uppercase();
+            if p.is_empty() || p.len() > 20 || !p.bytes().all(|b| b.is_ascii_alphanumeric()) || seen.contains(&up) { return wrong(&format!("protocol \"{p}\": use each one once, with only letters and digits, such as \"http\"")) }
+            let whole = match up.as_str() { "WWW" => "http://www.%s".into(), "FILE" => "file:///%s".into(), "MAILTO" => "mailto:%s".into(), _ => format!("{}://%s", p.to_ascii_lowercase()) };
+            let format = a.replace('*', "**").replace('"', "*\"").replace("{url}", &whole).replace("{address}", "%s");
+            out.push(Action { kind: Kind::Url, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&format!("APPDIR:{file}\n{up}\n{format}\n{}", x.program), &[])? });
+            seen.push(up);
+        }
     }
     for x in &s.run {
         out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });

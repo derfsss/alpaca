@@ -560,15 +560,21 @@ static void set_now(Job *o)
 
 /* ---- entries in the settings of other programs, see entries.h ---- */
 
-static const char *const entry_files[] = {NULL, "contextmenus.cfg", "Sys/AmiDock.amiga.com.xml"};
+static const char *const entry_lines[] = {NULL, "menu ", "dock ", "link "};
+/* Where the entries are, in ENVARC: or ENV:. launch-handler has a file for each protocol. */
+static void entry_file(char *path, size_t size, const char *in, int kind, const char *protocol)
+{
+    if (kind == IN_URL) snprintf(path, size, "%slaunch-handler/URL/%s.LH", in, protocol);
+    else snprintf(path, size, "%s%s", in, kind == IN_MENU ? "contextmenus.cfg" : "Sys/AmiDock.amiga.com.xml");
+}
 static void go_live(Job *o, int kind, int remove, const Entry *e)
 {
     Live *l = realloc(o->live, (o->nlive + 1) * sizeof *l);
     if (!l) { o->j.bad = 1; return; }
     o->live = l;
     l += o->nlive++;
-    *l = (Live){kind, remove, strdup(e->name), strdup(e->program), strdup(e->submenu), strdup(e->before)};
-    if (!l->name || !l->program || !l->submenu || !l->before) o->j.bad = 1;
+    *l = (Live){kind, remove, strdup(e->name), strdup(e->program), strdup(e->submenu), strdup(e->before), strdup(e->path)};
+    if (!l->name || !l->program || !l->submenu || !l->before || !l->path) o->j.bad = 1;
 }
 /* Changes text if the entry can be added or removed. */
 static int change_entry(char **text, int kind, int remove, const Entry *e)
@@ -581,69 +587,80 @@ static int change_entry(char **text, int kind, int remove, const Entry *e)
     *text = t.s;
     return 1;
 }
-/* One of the lines "menu program\tname" of a record. */
-static int old_entry(const char *line, int kind, char *room, size_t size, Entry *e)
+/* One of the lines "menu program\tname" of a record. protocol NULL: any. */
+static int old_entry(const char *line, int kind, const char *protocol, char *room, size_t size, Entry *e)
 {
-    if (strncmp(line, kind == IN_MENU ? "menu " : "dock ", 5) || strlcpy(room, line + 5, size) >= size) return 0;
+    if (strncmp(line, entry_lines[kind], 5) || strlcpy(room, line + 5, size) >= size) return 0;
     char *name = strchr(room, '\t');
     if (!name) return 0;
     *name++ = 0;
-    *e = (Entry){name, room, "", ""};
-    return 1;
+    char *of = kind == IN_URL ? strchr(name, '\t') : NULL;
+    if (of) *of++ = 0;
+    *e = (Entry){name, room, of ? of : "", "", ""};
+    return !protocol || !strcmp(e->submenu, protocol);
 }
-/* The entry of the package. room holds its lines: program, submenu, before. */
-static int new_entry(Job *o, const Action *a, int kind, Text *room, Entry *e)
+/* The entry of the package. room holds its lines: program, submenu, before, path. */
+static int new_entry(Job *o, const Action *a, int kind, const char *protocol, Text *room, Entry *e)
 {
-    if (a->kind != (kind == IN_MENU ? DO_MENU : DO_DOCK) || !wanted(o, a)) return 0;
+    if (a->kind != (kind == IN_MENU ? DO_MENU : kind == IN_DOCK ? DO_DOCK : DO_URL) || !wanted(o, a)) return 0;
     text_free(room);
     fill_in(room, a, &o->fill);
     if (room->bad || !room->s) { o->j.bad = 1; return 0; }
-    char *sub = strchr(room->s, '\n'), *before = NULL;
-    if (sub) { *sub++ = 0; if ((before = strchr(sub, '\n'))) *before++ = 0; }
-    *e = (Entry){a->a, room->s, sub ? sub : "", before ? before : ""};
-    return 1;
+    const char *part[4] = {"", "", "", ""};
+    char *s = room->s;
+    for (int i = 0; i < 4 && s; i++) { part[i] = s; if ((s = strchr(s, '\n'))) *s++ = 0; }
+    *e = (Entry){a->a, part[0], part[1], part[2], part[3]};
+    return !protocol || !strcmp(e->submenu, protocol);
 }
-static const char *plan_entries(Job *o)
+static int is_blank(const char *s) { return !s[strspn(s, " \t\r\n")]; }
+/* All entries in one file. protocol is NULL if it isn't one of launch-handler. */
+static const char *plan_entry_file(Job *o, int kind, const char *protocol)
 {
     static char path[PATHLEN], line[PATHLEN + 200];
     const uint32_t n = o->p ? o->p->nactions : 0;
-    for (int kind = IN_MENU; kind <= IN_DOCK; kind++) {
-        const char *say = kind == IN_MENU ? "Entry in the context menu: %s" : "Entry in AmiDock: %s";
+    do {
         Text room = {0};
         Entry e, w;
         int problem, changed = 0, any = 0;
-        for (uint32_t i = 0; i < n; i++) any |= new_entry(o, &o->p->actions[i], kind, &room, &e);
-        for (uint32_t i = 0; i < o->old.nentries; i++) any |= old_entry(o->old.entries[i], kind, line, sizeof line, &w);
+        for (uint32_t i = 0; i < n; i++) any |= new_entry(o, &o->p->actions[i], kind, protocol, &room, &e);
+        for (uint32_t i = 0; i < o->old.nentries; i++) any |= old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w);
         if (!any) { text_free(&room); continue; }
-        snprintf(line, sizeof line, "ENVARC:%s", entry_files[kind]);
+        entry_file(line, sizeof line, "ENVARC:", kind, protocol);
         if (!full_path(line, path, sizeof path)) { text_free(&room); return LONG_NAME; }
         char *text = read_text(path, &problem);
+        if (kind == IN_URL && !text && !problem) {               /* AmigaOS makes it from this one when it is needed, so we start with that too */
+            snprintf(line, sizeof line, "ENVARC:launch-handler/URL/defaults/%s.LH", protocol);
+            if (!(text = read_text(line, &problem)) && !problem) text = strdup("");
+        }
         IDOS->SetIoErr(0);
         for (uint32_t i = 0; i < o->old.nentries; i++) {         /* what isn't wanted any more */
-            if (!old_entry(o->old.entries[i], kind, line, sizeof line, &w)) continue;
+            if (!old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w)) continue;
             int still = 0;
-            for (uint32_t k = 0; k < n && !still; k++) still = new_entry(o, &o->p->actions[k], kind, &room, &e) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
+            for (uint32_t k = 0; k < n && !still; k++) still = new_entry(o, &o->p->actions[k], kind, protocol, &room, &e) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
             if (still || !text || !entry_there(kind, text, &w)) continue;
             if (change_entry(&text, kind, 1, &w)) { changed = 1; go_live(o, kind, 1, &w); }
             else tell("This entry was changed, so it stays: %s", w.name);
         }
         for (uint32_t i = 0; i < n; i++) {
-            if (!new_entry(o, &o->p->actions[i], kind, &room, &e)) continue;
+            if (!new_entry(o, &o->p->actions[i], kind, protocol, &room, &e)) continue;
             int ours = 0;
-            for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, line, sizeof line, &w) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
+            for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
             if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
                 if (text && entry_there(kind, text, &e)) continue;
                 if (!text || !change_entry(&text, kind, 0, &e)) {
-                    tell(kind == IN_MENU ? "This can't be added to the context menu, because there is no place for it: %s" : "This can't be added to AmiDock, because there is no place for it: %s", e.name);
+                    if (kind == IN_URL) tell("This can't be added to the URL settings, because they can't be read: %s", e.name);
+                    else tell(kind == IN_MENU ? "This can't be added to the context menu, because there is no place for it: %s" : "This can't be added to AmiDock, because there is no place for it: %s", e.name);
                     continue;
                 }
                 changed = 1;
                 go_live(o, kind, 0, &e);
-                tell(say, e.name);
+                if (kind == IN_URL) tell("Entry in the URL settings for %s: %s", protocol, e.name);
+                else tell(kind == IN_MENU ? "Entry in the context menu: %s" : "Entry in AmiDock: %s", e.name);
             }
-            text_add(&o->record, "%s %s\t%s\n", kind == IN_MENU ? "menu" : "dock", e.program, e.name);
+            text_add(&o->record, "%s%s\t%s%s%s\n", entry_lines[kind], e.program, e.name, protocol ? "\t" : "", protocol ? protocol : "");
         }
-        if (changed) {
+        if (changed && kind == IN_URL && is_blank(text)) journal_add(&o->j, MOVE_AWAY, path);    /* a protocol that only we had */
+        else if (changed) {
             Text t = {0};
             text_add(&t, "%s", text);
             plan_text(o, path, &t, 1);
@@ -651,29 +668,68 @@ static const char *plan_entries(Job *o)
         }
         free(text);
         text_free(&room);
-    }
+    } while (0);
     return NULL;
+}
+static const char *plan_entries(Job *o)
+{
+    const char *err = plan_entry_file(o, IN_MENU, NULL);
+    if (!err) err = plan_entry_file(o, IN_DOCK, NULL);
+    Text done = {0}, room = {0};
+    static char line[PATHLEN + 200];
+    const uint32_t n = o->p ? o->p->nactions : 0;
+    text_add(&done, " ");
+    for (uint32_t i = 0; !err && i < n + o->old.nentries; i++) { /* each protocol once */
+        Entry e;
+        char word[80];
+        if (!(i < n ? new_entry(o, &o->p->actions[i], IN_URL, NULL, &room, &e) : old_entry(o->old.entries[i - n], IN_URL, NULL, line, sizeof line, &e))) continue;
+        snprintf(word, sizeof word, " %s ", e.submenu);
+        if (done.bad || strstr(done.s, word)) continue;
+        text_add(&done, "%s ", e.submenu);
+        word[strlen(word) - 1] = 0;
+        err = plan_entry_file(o, IN_URL, word + 1);
+    }
+    if (done.bad) o->j.bad = 1;
+    text_free(&done); text_free(&room);
+    return err;
 }
 /* The programs use the copy in ENV:, which isn't on a disk. So it is only changed once everything is certain. */
 static void entries_now(Job *o)
 {
-    for (int kind = IN_MENU; kind <= IN_DOCK; kind++) {
-        char path[80];
-        int problem, changed = 0;
-        snprintf(path, sizeof path, "ENV:%s", entry_files[kind]);
-        for (uint32_t i = 0; i < o->nlive; i++) changed |= o->live[i].kind == kind;
-        char *text = changed ? read_text(path, &problem) : NULL;
-        changed = 0;
-        for (uint32_t i = 0; i < o->nlive; i++) {
+    for (uint32_t first = 0; first < o->nlive; first++) {
+        const int kind = o->live[first].kind;
+        const char *protocol = kind == IN_URL ? o->live[first].submenu : "";
+        char path[120];
+        int problem, changed = 0, done = 0;
+#define SAME_FILE(l) ((l)->kind == kind && (kind != IN_URL || !strcmp((l)->submenu, protocol)))
+        for (uint32_t i = 0; i < first; i++) done |= SAME_FILE(&o->live[i]);
+        if (done) continue;
+        entry_file(path, sizeof path, "ENV:", kind, protocol);
+        char *text = read_text(path, &problem);                  /* launch-handler copies a file that isn't there from ENVARC: */
+        for (uint32_t i = first; i < o->nlive; i++) {
             const Live *l = &o->live[i];
-            const Entry e = {l->name, l->program, l->submenu, l->before};
-            if (l->kind != kind) continue;
+            const Entry e = {l->name, l->program, l->submenu, l->before, l->path};
+            if (!SAME_FILE(l)) continue;
             if (text && entry_there(kind, text, &e) == l->remove) changed |= change_entry(&text, kind, l->remove, &e);
         }
-        BPTR fh = changed ? IDOS->Open(path, MODE_NEWFILE) : 0;
+#undef SAME_FILE
+        const int gone = changed && kind == IN_URL && is_blank(text);
+        if (gone) IDOS->Delete(path);
+        BPTR fh = changed && !gone ? IDOS->Open(path, MODE_NEWFILE) : 0;
         if (fh) { IDOS->Write(fh, text, (int32)strlen(text)); IDOS->Close(fh); }
-        for (uint32_t i = 0; kind == IN_DOCK && i < o->nlive; i++) if (o->live[i].kind == kind) { dock_tell(); break; }     /* the files are right now */
+        if (kind == IN_DOCK) dock_tell();                        /* the files are right now */
         free(text);
+    }
+    /* APPDIR: knows a program once it has been loaded, see appdir-handler.doc. It needn't run for that. */
+    for (uint32_t i = 0; i < o->nlive; i++) {
+        const Live *l = &o->live[i];
+        int again = 0;
+        for (uint32_t k = 0; k < i; k++) again |= o->live[k].kind == IN_URL && !strcmp(o->live[k].path, l->path);
+        if (l->kind != IN_URL || l->remove || again) continue;
+        APTR window = IDOS->SetProcWindow((APTR)-1);
+        BPTR seg = IDOS->LoadSeg(l->path);
+        if (seg) IDOS->UnLoadSeg(seg);
+        IDOS->SetProcWindow(window);
     }
     IDOS->SetIoErr(0);
 }
@@ -836,7 +892,7 @@ void job_free(Job *o)
     free(o->ready); free(o->swap);
     for (uint32_t i = 0; i < o->ntransfers; i++) { free(o->transfers[i].from); free(o->transfers[i].to); }
     free(o->transfers);
-    for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); }
+    for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); free(o->live[i].path); }
     free(o->live);
     journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
@@ -1054,11 +1110,11 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             plan_replace(o, i, path, 0); o->mended++;
             tell("Not as it was installed, so it is replaced: %s", path);
         }
-        else if (!memcmp(sha, f->sha, 32)) {                     /* the same file; not ours if it was there first */
+        else if (!memcmp(sha, f->sha, 32)) {                     /* the same file; not ours if it was there first, unless the package takes over */
             uint32_t bits = f->protection;
             look(path, &bits);
             o->mend_bits[i] = !own && (bits & 0xff) != f->protection;
-            if (!was && !ours && !own) continue;
+            if (!was && !ours && !own && (shared || f->replace != REPLACE_ALWAYS)) continue;
         }
         else if (shared) {
             hex(sha, there);

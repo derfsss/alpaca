@@ -57,7 +57,7 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
     files::add_icons(&s, root, &mut files)?;
     let (look, actions) = (pages::collect(&s, root)?, actions::collect(&s)?);
-    let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program)));
+    let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program))).chain(s.urls.iter().map(|u| ("the url's program", &u.program)));
     for (what, d) in named {
         let name = actions::inside(d, what)?;
         if name.contains([',', '<', '>', '&']) && what != "the link" { return Err(format!("{what} \"{d}\" can't have , < > or & in its name")) }

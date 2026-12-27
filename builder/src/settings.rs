@@ -42,6 +42,8 @@ pub struct Settings {
     pub menus: Vec<MenuEntry>,
     #[serde(default, rename = "dock")]
     pub docks: Vec<DockEntry>,
+    #[serde(default, rename = "url")]
+    pub urls: Vec<UrlEntry>,
     #[serde(default)]
     pub scripts: Scripts,
     #[serde(default, rename = "language")]
@@ -104,6 +106,22 @@ pub struct DockEntry {
     pub program: String,
     pub component: Option<String>,
 }
+
+/// A program that opens web addresses, in the settings of launch-handler (SYS:Prefs/URL).
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct UrlEntry {
+    pub name: String,
+    pub program: String,
+    #[serde(default = "web")]
+    pub protocols: Vec<String>,
+    /// {url} is the complete address, {address} the part after the protocol.
+    #[serde(default = "whole_address")]
+    pub arguments: String,
+    pub component: Option<String>,
+}
+fn web() -> Vec<String> { ["http", "https", "www"].map(String::from).to_vec() }
+fn whole_address() -> String { "\"{url}\"".into() }
 
 /// The program whose drawer this package goes into, for example the game that a pack of levels is for.
 #[derive(Deserialize, Debug)]

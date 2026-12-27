@@ -152,6 +152,67 @@ static int dock_remove(Text *out, const char *text, const Entry *e)
     return 0;
 }
 
-int entry_there(int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_there(text, e) : dock_there(text, e); }
-int entry_add(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_add(out, text, e) : dock_add(out, text, e); }
-int entry_remove(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_remove(out, text, e) : dock_remove(out, text, e); }
+/* ---- launch-handler: a line ClientName="..." ClientPath="..." CMDFORMAT="..." for each program. SYS:Prefs/URL puts a ; before
+   one that the user switches off. The handler doesn't quote the path when it starts the program, so it has to be without spaces:
+   "APPDIR:<program>", as in AmigaOS's own entries ---- */
+
+/* The value of a keyword in a line, wherever it is. In quotes, * is before a character that is meant as it is. */
+static int url_value(const Line *l, const char *keyword, char *out, size_t size)
+{
+    const char *p = l->s, *end = l->s + l->n;
+    int found = 0;
+    while (p < end && (*p == ';' || *p == ' ' || *p == '\t')) p++;
+    while (p < end) {
+        const char *word = p;
+        size_t n = 0;
+        while (p < end && !strchr(" \t=\"", *p)) p++;
+        const size_t w = (size_t)(p - word);
+        int here = w == strlen(keyword) && !strncasecmp(word, keyword, w);
+        int known = here || (w == 10 && (!strncasecmp(word, "ClientName", w) || !strncasecmp(word, "ClientPath", w))) || (w == 9 && !strncasecmp(word, "CmdFormat", w));
+        while (p < end && strchr(" \t", *p)) p++;
+        if (p < end && *p == '=') p++; else if (p == end || (!known && *p != '"')) continue;   /* the = isn't needed */
+        while (p < end && strchr(" \t", *p)) p++;
+        int quoted = p < end && *p == '"';
+        for (p += quoted; p < end && (quoted ? *p != '"' : *p != ' ' && *p != '\t'); p++) {
+            if (quoted && *p == '*' && p + 1 < end) p++;
+            if (here && n + 1 < size) out[n++] = *p;
+        }
+        p += p < end;
+        if (here) { out[n] = 0; found = 1; }
+    }
+    return found;
+}
+static const char *file_of(const char *path) { const char *f = path; for (; *path; path++) if (*path == '/' || *path == ':') f = path + 1; return f; }
+static int url_line(const Line *l, char *name, char *path, size_t size) { return url_value(l, "ClientName", name, size) && url_value(l, "ClientPath", path, size); }
+/* One that is switched off counts too: the user doesn't want it. */
+static int url_there(const char *text, const Entry *e)
+{
+    char name[300], path[300];
+    Line l;
+    for (; line_at(text, &l); text = l.next)
+        if (url_line(&l, name, path, sizeof name) && (!strcasecmp(name, e->name) || !strcasecmp(file_of(path), file_of(e->program)))) return 1;
+    return 0;
+}
+static int url_add(Text *out, const char *text, const Entry *e)
+{
+    Text t = {0};
+    text_add(&t, "ClientName=\"%s\"   ClientPath=\"%s\"   CMDFORMAT=\"%s\"\n\n", e->name, e->program, e->before);
+    if (t.bad) out->bad = 1; else put_in(out, text, text + strlen(text), t.s);
+    text_free(&t);
+    return 1;
+}
+static int url_remove(Text *out, const char *text, const Entry *e)
+{
+    char name[300], path[300];
+    Line l, empty;
+    for (const char *p = text; line_at(p, &l); p = l.next)
+        if (url_line(&l, name, path, sizeof name) && !strcasecmp(name, e->name) && !strcasecmp(path, e->program)) {
+            text_add(out, "%.*s%s", (int)(l.all - text), text, line_at(l.next, &empty) && !empty.n ? empty.next : l.next);
+            return 1;
+        }
+    return 0;
+}
+
+int entry_there(int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_there(text, e) : kind == IN_DOCK ? dock_there(text, e) : url_there(text, e); }
+int entry_add(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_add(out, text, e) : kind == IN_DOCK ? dock_add(out, text, e) : url_add(out, text, e); }
+int entry_remove(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_remove(out, text, e) : kind == IN_DOCK ? dock_remove(out, text, e) : url_remove(out, text, e); }

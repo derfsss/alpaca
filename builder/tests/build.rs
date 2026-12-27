@@ -603,6 +603,19 @@ fn entries_for_the_menu_and_the_dock_name_programs_of_the_package() {
     error(&d, &body.replace("{drawer}/P", "{drawer}/missing"), "isn't a file of this package");
     error(&d, &body.replace("SYS:Utilities/q.docky", "{drawer}/p"), "needs an icon");
     error(&d, &body.replace("SYS:Utilities/q.docky", "Work:q"), "has to start with");
+    let url = format!("{}[[url]]\nname = \"My Browser\"\nprogram = \"{{drawer}}/p\"\narguments = 'URL=\"{{url}}\" *'\nprotocols = [\"http\", \"www\", \"mailto\", \"file\", \"Gemini\"]\n", one("{ from = \"p\" }"));
+    let made = make(&d, &url).unwrap();
+    for line in ["HTTP\nURL=*\"http://%s*\" **\n{drawer}/p", "WWW\nURL=*\"http://www.%s*\"", "MAILTO\nURL=*\"mailto:%s*\"", "FILE\nURL=*\"file:///%s*\"", "GEMINI\nURL=*\"gemini://%s*\""] {
+        let line = format!("APPDIR:p\n{line}");
+        assert!(made.windows(line.len()).any(|w| w == line.as_bytes()), "not there: {line}");
+    }
+    error(&d, &url.replace("{drawer}/p", "{drawer}/missing"), "isn't a file of this package");
+    error(&d, &url.replace("My Browser", "My \\\"Browser"), "its name can't have");
+    error(&d, &url.replace("{drawer}/p", "{drawer}/my p"), "the name of its program");
+    error(&d, &url.replace("{url}", "%s"), "arguments needs");
+    error(&d, &url.replace("{url}", "{url}{address}"), "arguments needs");
+    error(&d, &url.replace("\"www\"", "\"HTTP\""), "each one once");
+    error(&d, &url.replace("\"www\"", "\"../x\""), "only letters and digits");
     error(&d, &body.replace("Pea", "Pea, green"), "without , < >");
     error(&d, &body.replace("Queue", ""), "needs a name");
     error(&d, &body.replace("component = \"a\"", "component = \"b\""), "no component");

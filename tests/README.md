@@ -17,6 +17,7 @@
 | `log.py` | The log, also after a failure and a crash, and new names for settings | It does everything itself; see its start. `runtime/tests/names.c` tests the names on the PC |
 | `download.py`, `download_window.py` | Missing files that are downloaded, with every mistake a server can make | They do everything themselves, `download.py` first; this PC is the server (`server.py`), so only for emulated machines |
 | `entries.py` | Entries in the context menu and in AmiDock, with the machine's real settings | It does everything itself; see its start. `runtime/tests/entries.c` tests the texts on the PC |
+| `links.py` | Programs for web addresses, started by AmigaOS itself, and taking over a drawer that was installed without Alpaca | It does everything itself; see its start |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |

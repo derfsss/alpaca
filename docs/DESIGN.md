@@ -334,6 +334,23 @@ Each installation leaves a record: its files with their checksums, assigns, star
   isn't used: AmiDock then writes the object itself, for a moment with the name of the file, and it can't remove one that way. A message to it needs the name `REXX`, or it is never answered.
 - AmiDock writes its file again itself, so an object there is known by its program. A menu entry is known by the whole line.
 
+`[[url]]` adds a line to `launch-handler/URL/<PROTOCOL>.LH` for each protocol (launch-handler.doc). Its record line is `link <program>`,
+a tab, the name, a tab and the protocol. What we found with launch-handler 53.39:
+
+- It reads `ENV:`, and copies the file from `ENVARC:` if it isn't there. If that isn't there either, it makes it from `defaults`. So we
+  start with the text in `defaults` too; otherwise the browsers that AmigaOS knows would be gone.
+- It doesn't quote the program's path on the command line, so a drawer with a space doesn't work. AmigaOS's own entries have `APPDIR:<program>`, and so do ours.
+  `APPDIR:` knows a program once it was loaded (appdir-handler.doc), so we load it with `LoadSeg()` after the decision. It takes AmigaOS up to
+  two seconds to note that. After a crash just then, the program is found after its first start.
+- `SYS:Prefs/URL` writes the file again, and puts a `;` before a line that the user switches off. An entry is known by its name and
+  program, and one that is switched off counts as there.
+
+### Taking over a drawer
+
+`replace = "always"` in the program's drawer replaces files of an installation without Alpaca. A file that is the same already is recorded as ours too (since 1.3).
+Without that, the usual case, the same version again, would give an empty record: nothing to check, and nothing to uninstall.
+Icons stay the user's, unless the line for the icon says `always` too.
+
 ### The log
 
 `SYS:Alpaca/logs/<id>.txt` is made when the work starts, after the plan. Each line is written before its change is made, and the
@@ -464,6 +481,9 @@ record, so the whole crash series and the power cuts run once after step 4, and 
 | 5 (done) | Try out downloading, before it is designed | What we found is below, "Downloading" |
 | 6 (done) | Download a missing file | Only when the user agrees. The package has the address and the archive's SHA-256; anything else is refused. The file then goes through the plan like the others. Without a network, the page for missing files stays as it is |
 | 7 (done) | The graphics drivers' package again | The context menu, GPUDocky, the introduction's link, MiniGL 2.24, the choices for backups and the SDK, the log, and a text for virtio-gpu. It needed four more things: `alpaca.need()`, `alpaca.backup()`, `optional = true`, and `replace = "never"` in a component's drawer. Tested on QEMU, not yet on the X5000 |
+
+Added after that, in version 1.3 (the user, 27 December 2026): programs for web addresses (`[[url]]`), and taking over a drawer that was
+installed without Alpaca.
 
 **Entries in other programs' texts (step 2):**
 
