@@ -1,7 +1,7 @@
 //! Writes the package. The layout is in docs/FORMAT.md, and runtime/src/package.c reads it.
 use crate::actions::Action;
 use crate::files::{Entry, amiga_text, shown};
-use crate::pages::Look;
+use crate::pages::{Look, Resource};
 use crate::settings::Settings;
 use liblzma::stream::{Check, Filters, LzmaOptions, Stream};
 use sha2::{Digest, Sha256};
@@ -73,7 +73,7 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
 
 /// The name of the installer. Its version is in Workbench's Information window, not in its name.
 pub fn installer_name(s: &Settings) -> String {
-    format!("Install_{}", s.package.drawer.replace(' ', "_").chars().take(90).collect::<String>())
+    format!("Install_{}", s.output.name.as_ref().unwrap_or(&s.package.drawer).replace(' ', "_").chars().take(90).collect::<String>())
 }
 
 /// "12.12.2026" from the seconds since 1978 that AmigaOS uses.
@@ -107,9 +107,13 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     // Similar files next to each other compress better: programs first, then by the end of the name.
     files.sort_by_cached_key(|f| {
         let dot = f.name.iter().rposition(|b| *b == b'.').map_or(f.name.len(), |i| i);
-        (!f.data.starts_with(b"\x7fELF"), f.name[dot..].to_ascii_lowercase(), f.name.clone())
+        (!f.data.starts_with(b"\x7fELF"), f.data.len() % 4 != 0, f.name[dot..].to_ascii_lowercase(), f.name.clone())
     });
-    let mut all: Vec<u8> = look.resources.iter().flat_map(|r| r.data.iter().copied()).collect();
+    // PowerPC code is packed much better if it starts at a multiple of 4, so a resource that nothing uses fills the rest.
+    let texts: usize = look.resources.iter().map(|r| r.data.len()).sum();
+    let fill = Resource { picture: None, data: vec![b'\n'; texts.next_multiple_of(4) - texts] };
+    let resources: Vec<&Resource> = look.resources.iter().chain((!fill.data.is_empty()).then_some(&fill)).collect();
+    let mut all: Vec<u8> = resources.iter().flat_map(|r| r.data.iter().copied()).collect();
     all.extend(files.iter().flat_map(|f| f.data.iter().copied()));
     let runtime = &with_version(runtime, s, files.iter().map(|f| f.date).max().unwrap_or(0))?[..];
     let mut out = runtime.to_vec();
@@ -119,6 +123,8 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     ix.sha(runtime);
     let p = &s.package;
     for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?] { ix.str(&t) }
+    let (id, name, file) = s.part_of.as_ref().map_or(("", "", ""), |h| (&h.id, &h.name, &h.file));
+    for t in [amiga_text(id)?, shown(name)?, amiga_text(file)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);
     for (data, (method, packed)) in all.chunks(BLOCK).zip(pack_all(&all)?) {
         ix.n(8, out.len() as u64);
@@ -136,8 +142,8 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         for t in [&c.id, &c.name, &c.description] { ix.str(&shown(t)?) }
         ix.n(1, (c.required || only) as u64 | (c.selected as u64) << 1);
     }
-    ix.n(4, look.resources.len() as u64);
-    for r in &look.resources {
+    ix.n(4, resources.len() as u64);
+    for r in &resources {
         let (w, h) = r.picture.unwrap_or_default();
         ix.n(1, r.picture.is_some() as u64);
         ix.n(2, w as u64);

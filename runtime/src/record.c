@@ -38,6 +38,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "drawer")) r->drawer = v;
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
         else if (!strcmp(line, "assign")) r->assigns[r->nassigns++] = v;
+        else if (!strcmp(line, "home")) r->home = v;
         else if (!strcmp(line, "startup")) r->startup = v;
         else if (!strcmp(line, "restart")) r->restart = !strcmp(v, "cold") ? RESTART_COLD : RESTART_WARM;
         else if (!strcmp(line, "settings")) r->settings[r->nsettings++] = v;
@@ -106,8 +107,9 @@ int record_count(void) { return record_each(NULL); }
 
 int version_compare(const char *a, const char *b)
 {
-    unsigned long a1 = 0, a2 = 0, b1 = 0, b2 = 0;
-    sscanf(a, "%lu.%lu", &a1, &a2);
-    sscanf(b, "%lu.%lu", &b1, &b2);
-    return a1 != b1 ? (a1 > b1) - (a1 < b1) : (a2 > b2) - (a2 < b2);
+    unsigned long x[3] = {0}, y[3] = {0};
+    sscanf(a, "%lu.%lu.%lu", &x[0], &x[1], &x[2]);
+    sscanf(b, "%lu.%lu.%lu", &y[0], &y[1], &y[2]);
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i] ? 1 : -1;
+    return 0;
 }

@@ -24,7 +24,8 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
 ## Index
 
 1. Where the blocks start (8 bytes), as in the trailer. SHA-256 of the runtime (32 bytes).
-2. Strings: package id, name, version, drawer.
+2. Strings: package id, name, version, drawer; then the id and name of the program whose drawer this package goes into, and a
+   file in that drawer, or three empty strings.
 3. Number of blocks (4 bytes). For each: position (8), packed size (4), unpacked size (4), method (1), SHA-256 of the
    packed data (32).
 4. Number of components (4 bytes). For each: id, name, description (strings), and flags (1): 1 required, 2 chosen at first.
@@ -52,6 +53,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 7 text file | Name | Contents |
     | 8 the user's own | Name of a file or drawer | |
     | 9 restart | | `warm` or `cold` |
+    | 10 drawer | Path in the program's drawer | |
 
     In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
@@ -64,6 +66,8 @@ there already is never replaced, and uninstalling leaves them.
 ## Blocks
 
 The resources and then the files' contents, one after another in the order of the index, are cut into blocks of 4 MiB (the last may be smaller).
+The builder adds a resource of 1 to 3 bytes that nothing uses when the programs would not start at a multiple of 4: PowerPC
+code is packed up to 8% smaller there.
 The runtime accepts blocks up to 16 MiB. Each block is packed by itself:
 
 | Method | Meaning |
@@ -86,6 +90,7 @@ Lines that end with a line feed. The first letter of each says what it is:
 |---|---|
 | `h`, `H` | Large heading, heading |
 | `p`, `l` | Paragraph, list item |
+| `n` | Item of a numbered list: the number, a dot, a space, the text |
 | `v`, `b` | Line of a plain text, empty line of a plain text |
 | `i` | A picture. The rest of the line is the number of its resource |
 

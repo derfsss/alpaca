@@ -316,7 +316,10 @@ static void choose_drawer(void)
         strlcpy(t, f->fr_Drawer, sizeof t);
         size_t n = strlen(t);
         if (n > 1 && t[n - 1] == '/') t[n - 1] = 0;
-        if (!same_name(IDOS->FilePart(t), pkg->drawer)) IDOS->AddPart(t, pkg->drawer, sizeof t);
+        static char in[PATHLEN];                                 /* a renamed drawer of the program that this belongs to? */
+        strlcpy(in, t, sizeof in);
+        int there = *pkg->home_id && IDOS->AddPart(in, pkg->home_file, sizeof in) && look(in, NULL) == IS_FILE;
+        if (!there && !same_name(IDOS->FilePart(t), pkg->drawer)) IDOS->AddPart(t, pkg->drawer, sizeof t);
         SET_IN(drawer, STRINGA_TextVal, t);
     }
     if (f) IAsl->FreeAslRequest(f);
@@ -338,13 +341,14 @@ static void show_space(void)
 }
 
 static Job job;
+static int at_home;                                              /* it goes into the drawer of a program that is known */
 static int mend;                                                 /* the user wants damaged files put right */
 static const char *plan(int update, int first)
 {
     static int older;
     if (first) mend = 0;
     const char *err;
-    if (!update && !strchr(target(), ':')) {
+    if (!update && !at_home && !strchr(target(), ':')) {
         job_free(&job);
         text_free(&notes);
         return "Please write the complete name of the drawer, for example Work:MyDrawer.";
@@ -352,7 +356,7 @@ static const char *plan(int update, int first)
     for (;;) {
         job_free(&job);
         text_free(&notes);
-        err = job_install(&job, pkg, update ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
+        err = job_install(&job, pkg, update || at_home ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
         if ((!err || job.unreadable) && first && !mend && job.changed) {
             char q[400];
             snprintf(q, sizeof q, tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), (unsigned long)job.changed);
@@ -433,7 +437,9 @@ static int make_steps(int update)
     int choice = 0;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;
     if (choice) add_step(S_PARTS, tr("Components"), 0);
-    if (!update) add_step(S_DRAWER, tr("Drawer"), 0);
+    static char home[PATHLEN];
+    at_home = !update && !first_drawer && find_home(pkg, home);
+    if (!update && !at_home) add_step(S_DRAWER, tr("Drawer"), 0);
     add_step(S_READY, tr("Ready"), 0);
     add_step(S_WORK, tr("Installing"), 0);
     const char *t = tr("Finished");
@@ -550,7 +556,9 @@ static int open_window(void)
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
     Object *where = label();
-    if (where) IIntuition->SetAttrs(where, GA_Text, tr("Install it in this drawer:"), TAG_DONE);
+    static char ask_for[200];
+    if (*pkg->home_id) snprintf(ask_for, sizeof ask_for, tr("The drawer that %.100s is in:"), pkg->home_name);
+    if (where) IIntuition->SetAttrs(where, GA_Text, *pkg->home_id ? ask_for : tr("Install it in this drawer:"), TAG_DONE);
     Object *drawer_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, where, CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
@@ -920,6 +928,7 @@ int window_uninstall(const char *id)
             if (*c) c++;
         }
         int kind = err ? 0 : job.restart;
+        if (job.has_parts) one = 0;                              /* so the list stays, with the others in it */
         if (kind && k < sizeof t) snprintf(t + k, sizeof t - k, "\n\n%s", restart_text(&job));
         job_free(&job);
         if (!kind) window_message(t);

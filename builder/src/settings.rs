@@ -7,6 +7,9 @@ use std::path::Path;
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub package: Package,
+    pub part_of: Option<PartOf>,
+    #[serde(default, rename = "drawer")]
+    pub drawers: Vec<Drawer>,
     #[serde(default)]
     pub look: Look,
     #[serde(default, rename = "page")]
@@ -57,6 +60,25 @@ pub struct Package {
     pub restart: Restart,
 }
 
+/// The program whose drawer this package goes into, for example the game that a pack of levels is for.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PartOf {
+    /// The id in its package.
+    pub id: String,
+    pub name: String,
+    /// A file in its drawer. Shows that it is there if it was installed without Alpaca.
+    pub file: String,
+}
+
+/// A drawer that is made even if nothing is in it.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Drawer {
+    pub path: String,
+    pub component: Option<String>,
+}
+
 /// Which restart the Amiga needs. A warm one doesn't load the files in SYS:Kickstart again.
 #[derive(Deserialize, Debug, Default, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -94,10 +116,14 @@ pub enum Kind { File, Lha }
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Output {
+    #[serde(default = "a_file")]
     pub make: Vec<Kind>,
+    /// In the name of the installer, in place of the drawer: Install_<name>.
+    pub name: Option<String>,
 }
+fn a_file() -> Vec<Kind> { vec![Kind::File] }
 impl Default for Output {
-    fn default() -> Self { Output { make: vec![Kind::File] } }
+    fn default() -> Self { Output { make: a_file(), name: None } }
 }
 
 #[derive(Deserialize, Debug, Default)]
@@ -304,13 +330,20 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         return Err(format!("package.id \"{}\": it can't be longer than 100 characters or start with alpaca-old-", p.id));
     }
     if !is_version(&p.version) {
-        return Err(format!("package.version \"{}\": AmigaOS versions are major.minor, for example 1.1 or 0.159", p.version));
+        return Err(format!("package.version \"{}\": AmigaOS versions are major.minor, for example 1.1 or 0.159. A third number is possible: 2.7.1", p.version));
     }
     if p.name.is_empty() {
         return Err("package.name is empty".into());
     }
     shown(&p.name)?;
     check_part(&p.drawer)?;
+    if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
+    if let Some(h) = &s.part_of {
+        if h.id == p.id || h.id.is_empty() { return Err(format!("part_of id \"{}\": it has to be the id of another package", h.id)) }
+        if h.name.is_empty() { return Err("part_of name is empty".into()) }
+        shown(&h.name)?;
+        for part in h.file.split('/') { check_part(part)?; }
+    }
     if s.components.is_empty() {
         return Err("there is no [[component]], so nothing would be installed".into());
     }
@@ -360,7 +393,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
 /// 0.159 is fine for a beta. 0.0 means that there is no version.
 fn is_version(v: &str) -> bool {
     let part = |s: &str| !s.is_empty() && (s == "0" || !s.starts_with('0')) && s.len() < 6 && s.bytes().all(|b| b.is_ascii_digit());
-    v != "0.0" && v.split_once('.').is_some_and(|(a, b)| part(a) && part(b))
+    let n = v.split('.').count();
+    v != "0.0" && v != "0.0.0" && (n == 2 || n == 3) && v.split('.').all(part)
 }
 
 /// Seconds since 1 January 1978, as AmigaOS counts them.

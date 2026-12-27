@@ -279,6 +279,18 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 
+### Packages that share a drawer
+
+`[part_of]` puts a package into the drawer of another one. Its own record has a line `home <id>`.
+
+- The program's drawer comes from the program's record. Without one, the user chooses the drawer, and the file named in the
+  settings has to be in it. So a pack also works with a program that was unpacked from an archive.
+- With a record, another drawer is refused.
+- An update of the pack stays where the pack is, even if the program is gone.
+- The program can't be uninstalled while packages with its id in `home` are there, because they would be of no use. Alpaca
+  names them. Nothing is uninstalled by itself.
+- A drawer from `[[drawer]]` is made by the journal like any other, and is removed at the end only if it is empty.
+
 ## Licences
 
 There are two kinds, and they are never mixed. The **package's** are its licence page, which the user agrees to, and

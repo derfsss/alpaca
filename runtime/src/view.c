@@ -191,6 +191,16 @@ void view_draw(View *v, struct RastPort *rp, int width)
             y = paragraph(v, rp, t + 1, f, INK, MARGIN + 20, right, y) + (*next == 'l' ? 3 : f->tf_YSize / 2);
             break;
         }
+        case 'n': {                                              /* "n1. Text" */
+            const char *text = strchr(t, ' ');
+            int w = f->tf_YSize * 2;                             /* room for two digits */
+            char n[8];
+            if (!text || text - t > (int)sizeof n) break;
+            strlcpy(n, t + 1, (size_t)(text - t));
+            paragraph(v, rp, n, f, ACCENT, MARGIN + 4, MARGIN + 4 + w, y);
+            y = paragraph(v, rp, text + 1, f, INK, MARGIN + 4 + w, right, y) + (*next == 'n' ? 3 : f->tf_YSize / 2);
+            break;
+        }
         case 'v': y = paragraph(v, rp, t + 1, f, INK, MARGIN, right, y); break;
         case 'b': y += f->tf_YSize * 2 / 3; break;
         case 'i': {

@@ -38,7 +38,7 @@ fn run() -> Result<(), String> {
     };
     let settings = PathBuf::from(settings);
     let (s, data, sum) = alpaca::build(&settings, runtime.as_deref().unwrap_or(alpaca::RUNTIME))?;
-    let name = format!("{}-{}-Install", s.package.name.replace([' ', '/', ':', '\\'], "-"), s.package.version);
+    let name = format!("{}-{}-Install", s.output.name.as_ref().unwrap_or(&s.package.name).replace([' ', '/', ':', '\\'], "-"), s.package.version);
     let installer = alpaca::format::installer_name(&s);
     let folder = alpaca::folder_of(&settings);
     // With -o there is one file, and its name says what it is.

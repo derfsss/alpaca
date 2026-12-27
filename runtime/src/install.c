@@ -231,6 +231,17 @@ static const char *written_name(const Action *a)
     return name;
 }
 
+/* An empty drawer that the package asks for, and that has to stay when updating. */
+static int is_wanted_drawer(const Job *o, const char *path)
+{
+    static char p[PATHLEN];
+    for (uint32_t i = 0; i < o->p->nactions; i++) {
+        const Action *a = &o->p->actions[i];
+        if (a->kind == DO_DRAWER && is_chosen(o->selected, a->component) && place(p, o->drawer, a->a) && same_name(p, path)) return 1;
+    }
+    return 0;
+}
+
 static int is_converted(const Package *p, const char *name)
 {
     for (uint32_t i = 0; i < p->nactions; i++) if (p->actions[i].kind == DO_CONVERT && same_name(p->actions[i].a, name)) return 1;
@@ -332,6 +343,11 @@ static const char *plan_actions(Job *o, int had)
             text_add(&lines, "\n");
         } else if (a->kind == DO_SETTINGS) {
             text_add(&o->record, "settings %s\n", a->a);
+        } else if (a->kind == DO_DRAWER) {
+            if (!place(path, o->drawer, a->a) || strlen(path) + 3 > sizeof path) { err = LONG_NAME; continue; }
+            if (look(path, NULL) == IS_FILE) { IDOS->SetIoErr(0); err = fail("There is a file with the name of a drawer", path); continue; }
+            strlcat(path, "/x", sizeof path);                    /* all drawers around a file that isn't made */
+            plan_drawers(&o->j, path);
         } else if (a->kind == DO_CONVERT) {
             err = plan_convert(o, a);
         } else if (written_name(a) && !is_converted(o->p, written_name(a))) {
@@ -576,6 +592,15 @@ void default_selection(const Package *p, const Record *old, uint8_t *selected)
     }
 }
 
+int find_home(const Package *p, char *drawer)
+{
+    Record r;
+    if (!*p->home_id || record_read(p->home_id, &r) != 1) return 0;
+    strlcpy(drawer, r.drawer, PATHLEN);
+    record_free(&r);
+    return 1;
+}
+
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how)
 {
     static char path[PATHLEN];
@@ -593,6 +618,9 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     int had = record_read(p->id, &o->old);
     IDOS->SetIoErr(0);
     if (had < 0) return fail("The record of the installed version is damaged", o->record_file);
+    static char home[PATHLEN], why[PATHLEN + 400];
+    int known = !had && find_home(p, home);
+    if (!to && known) to = home;
     if (!to && !had) return "Say where to install, for example: TO Work:MyDrawer";
     if (to && !full_path(to, o->drawer, sizeof o->drawer)) return fail("This drawer can't be used", to);
     for (const char *c = o->drawer; *c; c++)                     /* plans and records are lines of text */
@@ -604,12 +632,21 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         strlcpy(o->drawer, o->old.drawer, sizeof o->drawer);
         if (version_compare(o->old.version, p->version) > 0 && !(how & OLDER_TOO)) return IS_OLDER;
     }
+    if (*p->home_id && !had) {                                   /* it is of no use anywhere else */
+        const char *is = known && !same_name(o->drawer, home) ? home : NULL;
+        if (!is && (!place(path, o->drawer, p->home_file) || look(path, NULL) != IS_FILE)) is = "";
+        IDOS->SetIoErr(0);
+        if (is && *is) snprintf(why, sizeof why, translate("It has to be installed in the drawer of %.100s: %s"), p->home_name, is);
+        else if (is) snprintf(why, sizeof why, translate("%.100s is not in this drawer: %s\nInstall it first, or choose the drawer that it is in."), p->home_name, o->drawer);
+        if (is) return why;
+    }
     int same = had && !version_compare(o->old.version, p->version), mend = how & REPAIR_IT;
     if (mend && !same) return "Only the installer of the version that is installed can repair it.";
     package_drop_added(p);
     if ((err = script_call("plan", o->drawer))) return err;
     record_start(&o->record, p->name, p->version, o->drawer);
     for (uint32_t i = 0; i < p->ncomponents; i++) text_add(&o->record, "part %d %s\n", selected[i] != 0, p->components[i].id);
+    if (*p->home_id) text_add(&o->record, "home %s\n", p->home_id);
     form_record(&o->record);
 
     for (uint32_t i = 0; i < p->nfiles; i++) {
@@ -664,7 +701,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     }
     restart_plan(o);
     if (o->uninstall_restart) text_add(&o->record, "restart %s\n", o->uninstall_restart == RESTART_COLD ? "cold" : "warm");
-    for (uint32_t i = o->old.ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, o->old.drawers[i]); /* if they are empty now */
+    for (uint32_t i = o->old.ndrawers; i-- > 0;) if (!is_wanted_drawer(o, o->old.drawers[i])) journal_add(&o->j, DROP_DRAWER, o->old.drawers[i]); /* if they are empty now */
     for (uint32_t i = 0; i < o->old.ndrawers; i++) text_add(&o->record, "made %s\n", o->old.drawers[i]);
     for (uint32_t i = 0; i < o->j.n; i++)
         if (o->j.list[i].kind == MAKE_DRAWER) text_add(&o->record, "made %s\n", o->j.list[i].path);
@@ -793,6 +830,14 @@ static const char *check_copy(Job *o, const char *to)
     return bad ? fail("The copy can't be in the drawer that is uninstalled", o->copy_to) : NULL;
 }
 
+/* The packages that are in the drawer of this one. */
+static struct { const char *id; Text names; } home_of;
+static void add_part(const char *id, const Record *r)
+{
+    (void)id;
+    if (r && r->home && !strcmp(r->home, home_of.id)) text_add(&home_of.names, "%s%s", home_of.names.len ? ", " : "", r->name);
+}
+
 const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to)
 {
     static char path[PATHLEN];
@@ -807,6 +852,14 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     if (had < 0) return fail("Its record is damaged", o->record_file);
     strlcpy(o->drawer, r->drawer, sizeof o->drawer);
     o->restart = r->restart;
+    home_of.id = id; home_of.names = (Text){0};
+    record_each(add_part);
+    o->has_parts = home_of.names.len != 0;
+    if (o->has_parts) snprintf(path, sizeof path, translate("Uninstall this first, because it is in the same drawer: %.1500s"), home_of.names.s);
+    int bad = home_of.names.bad;
+    text_free(&home_of.names);
+    if (bad || o->has_parts) return bad ? NO_MEMORY : path;
+    IDOS->SetIoErr(0);
     if (settings == COPY_SETTINGS && (err = check_copy(o, copy_to))) return err;
     for (uint32_t i = 0; i < r->nfiles; i++) {
         const char *name = r->files[i].name;

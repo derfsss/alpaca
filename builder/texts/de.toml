@@ -167,3 +167,8 @@
 "_Later" = "_Später"
 "Restart now|Later" = "Neu starten|Später"
 "If nothing happens for a minute after that, switch the Amiga off and on again. Everything is saved." = "Falls danach eine Minute lang nichts passiert, schalten Sie den Amiga aus und wieder ein. Alles ist gespeichert."
+"It has to be installed in the drawer of %.100s: %s" = "Es muss in die Schublade von %.100s installiert werden: %s"
+"%.100s is not in this drawer: %s\nInstall it first, or choose the drawer that it is in." = "%.100s ist nicht in dieser Schublade: %s\nInstallieren Sie es zuerst, oder wählen Sie die Schublade, in der es ist."
+"Uninstall this first, because it is in the same drawer: %.1500s" = "Deinstallieren Sie zuerst, was in derselben Schublade ist: %.1500s"
+"There is a file with the name of a drawer" = "Es gibt eine Datei mit dem Namen einer Schublade"
+"The drawer that %.100s is in:" = "Die Schublade, in der %.100s ist:"

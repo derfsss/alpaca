@@ -13,6 +13,7 @@ pub enum Kind {
     File = 7,
     Settings = 8,
     Restart = 9,
+    Drawer = 10,
 }
 
 #[derive(Debug)]
@@ -87,6 +88,11 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         }).ok_or_else(|| format!("write file \"{}\": it has to start with {{drawer}}/ or one of {}", x.file, PLACES.join(" ")))?;
         for part in to.split_once(':').map_or(to.as_str(), |t| t.1).split('/') { crate::files::check_part(part)?; }
         out.push(Action { kind: Kind::File, component: part(&x.component)?, a: amiga_text(&to)?, b: template(&x.text, &fields)? });
+    }
+    for x in &s.drawers {
+        let to = x.path.strip_prefix("{drawer}/").map(|p| p.trim_end_matches('/')).ok_or_else(|| format!("drawer path \"{}\": it has to start with {{drawer}}/", x.path))?;
+        for part in to.split('/') { crate::files::check_part(part)?; }
+        out.push(Action { kind: Kind::Drawer, component: part(&x.component)?, a: amiga_text(to)?, b: Vec::new() });
     }
     for x in &s.settings {
         let wrong = |why: &str| Err(format!("settings path \"{}\": {why}", x.path));

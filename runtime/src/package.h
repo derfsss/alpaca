@@ -25,7 +25,7 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_LAST = DO_RESTART, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LAST = DO_DRAWER, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */
@@ -34,6 +34,7 @@ typedef struct {
     BPTR fh;
     uint8_t *index;                 /* the strings below point into this */
     const char *id, *name, *version, *drawer;
+    const char *home_id, *home_name, *home_file;   /* the program whose drawer this goes into, and a file it has there; or "" */
     uint64_t start, total;          /* where the package begins; size of all files */
     uint8_t runtime_sha[32];
     uint32_t nblocks, nfiles, largest_packed, largest_size;

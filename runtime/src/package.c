@@ -101,6 +101,7 @@ const char *package_open(Package *p, const char *path)
     if (num(&in, 8) != p->start) return DAMAGED;
     sha(&in, p->runtime_sha);
     p->id = str(&in); p->name = text(&in); p->version = str(&in); p->drawer = str(&in);
+    p->home_id = str(&in); p->home_name = text(&in); p->home_file = str(&in);
     p->nblocks = (uint32_t)num(&in, 4);
     if (in.bad || p->nblocks > len / 49) return DAMAGED;
     if (!(p->blocks = calloc(p->nblocks + 1, sizeof *p->blocks))) return MEMORY;
@@ -187,7 +188,7 @@ const char *package_open(Package *p, const char *path)
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
         a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = str(&in);
-        if (in.bad || a->kind < 1 || a->kind > DO_LAST || (a->kind == DO_FILE && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
+        if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER) && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 55) return DAMAGED;

@@ -60,6 +60,36 @@ fn same_input_gives_the_same_file() {
 }
 
 #[test]
+fn the_length_of_a_text_does_not_change_how_programs_are_packed() {
+    let size = |text: &str| {
+        let d = folder(&format!("fill{}", text.len()), &[("p", alpaca::RUNTIME), ("t.txt", text.as_bytes())]);
+        make(&d, &format!("[[page]]\ntype = \"text\"\nfile = \"t.txt\"\n{}", one("{ from = \"p\" }"))).unwrap().len()
+    };
+    let sizes = ["1", "12", "123", "1234"].map(size);
+    let (min, max) = (sizes.iter().min().unwrap(), sizes.iter().max().unwrap());
+    assert!(max - min < 2000, "{sizes:?}");
+}
+
+#[test]
+fn packages_that_belong_together() {
+    let d = folder("parts", &[("p", b"x"), ("i.info", b"\xe3\x10icon"), ("bad.info", b"PNG")]);
+    let with = |more: &str| format!("{more}\n{}", one("{ from = \"p\" }"));
+    let part = |id: &str, file: &str| with(&format!("[part_of]\nid = \"{id}\"\nname = \"Game\"\nfile = \"{file}\""));
+    let out = make(&d, &part("org.test.game", "game")).unwrap();
+    assert!(out.windows(21).any(|w| w == b"org.test.game\0\0\x04Game\0"));
+    error(&d, &part("org.test.a", "game"), "another package");
+    error(&d, &part("org.test.game", "a:b"), ":");
+    let out = make(&d, &with("[output]\nname = \"Game Pack\"\n[[drawer]]\npath = \"{drawer}/roms/\"")).unwrap();
+    assert!(out.windows(27).any(|w| w == b"$VER: Install_Game_Pack 1.1"));
+    assert!(out.windows(7).any(|w| w == b"\0\x04roms\0"));
+    error(&d, &with("[[drawer]]\npath = \"LIBS:x\""), "has to start with");
+    let icon = |f: &str, more: &str| with(&format!("[[icon]]\nfor = \"{{drawer}}/p\"\npicture = \"{f}\"\n{more}"));
+    assert!(make(&d, &icon("i.info", "")).unwrap().len() > 100);
+    error(&d, &icon("i.info", "stack = 5000"), "its own type");
+    error(&d, &icon("bad.info", ""), "is not an icon");
+}
+
+#[test]
 fn restarts() {
     let d = folder("restart", &[("m/Kickstart/x.kmod", b"x")]);
     let kick = |r: &str| one(&format!("{{ from = \"m/**\", to = \"SYS:\", restart = \"{r}\" }}"));
@@ -90,7 +120,7 @@ fn everything_is_where_the_format_says() {
     assert_eq!((start, at + len), (alpaca::RUNTIME.len(), t));
     assert_eq!(out[t + 32..t + 64], Sha256::digest(&out[at..t])[..]);
     let mut p = at + 40;
-    for _ in 0..4 { p += n(p, 2) + 3 }
+    for _ in 0..7 { p += n(p, 2) + 3 } // the last three are for [part_of]
     let blocks = n(p, 4);
     p += 4;
     assert_eq!(blocks, 2);
@@ -129,6 +159,8 @@ fn page_texts() {
     let link = "a [link](https://x.org/a) b";
     assert_eq!(md("# Title\nline *one*\nline **two**\n\n- item\n  goes on\n- next\n").unwrap(),
         "hTitle\npline \x02one\x02 line \x01two\x01\nlitem goes on\nlnext\n");
+    assert_eq!(md("1. One\n   more\n2. Two\n\nIn\n26. of\n1. New").unwrap(), "n1. One more\nn2. Two\npIn 26. of\nn1. New\n");
+    assert_eq!(md("`a*b*` c ` d").unwrap(), "pa*b* c ` d\n");
     assert_eq!(md(link).unwrap(), "pa \x03https://x.org/a\x04link\x05 b\n");
     assert_eq!(md("## Part ##\n![x](a.png)\n2 * 3 \\*no\\*").unwrap(), "HPart\ni7\np2 * 3 *no*\n");
     assert_eq!(md("\u{201c}caf\u{e9}\u{201d} \u{2013} **open").unwrap(), "p\"caf\u{e9}\" - **open\n");
@@ -211,7 +243,7 @@ fn mistakes_are_reported() {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("org.test.a", &id);
         assert!(settings::parse(&t).unwrap_err().contains("longer than 100"), "{id}");
     }
-    for v in ["1", "0.0", "01.1", "1.01", "1.1.1", "v1.1", ".1", "1."] {
+    for v in ["1", "0.0", "01.1", "1.01", "1.1.1.1", "v1.1", ".1", "1."] {
         let t = format!("{HEAD}{}", one("{ from = \"b/*\" }")).replace("\"1.1\"", &format!("\"{v}\""));
         assert!(settings::parse(&t).unwrap_err().contains("major.minor"), "{v}");
     }

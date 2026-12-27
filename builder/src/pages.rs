@@ -168,12 +168,13 @@ pub fn markdown(text: &str, picture: &mut dyn FnMut(&str) -> Result<u32, String>
             continue;
         } else if let Some(r) = t.strip_prefix("# ") { Some((b'h', r)) }
         else if let Some(r) = t.trim_start_matches('#').strip_prefix(' ').filter(|_| t.starts_with("##")) { Some((b'H', r)) }
+        else if number(t, &open) { Some((b'n', t)) }
         else { t.strip_prefix("- ").or(t.strip_prefix("* ")).map(|r| (b'l', r)) };
         match start {
             Some((kind, r)) => {
                 close(&mut open, &mut out)?;
                 open = Some((kind, r.trim_end_matches([' ', '#']).into()));
-                if kind != b'l' { close(&mut open, &mut out)? }
+                if kind != b'l' && kind != b'n' { close(&mut open, &mut out)? }
             }
             None => match &mut open {
                 Some((_, s)) => { s.push(' '); s.push_str(t) }
@@ -185,6 +186,11 @@ pub fn markdown(text: &str, picture: &mut dyn FnMut(&str) -> Result<u32, String>
     Ok(out)
 }
 
+/// Is this line an item of a numbered list? In the middle of a paragraph only "1." is, because a sentence can end with a number.
+fn number(t: &str, open: &Option<(u8, String)>) -> bool {
+    t.split_once(". ").is_some_and(|(n, _)| (1..4).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()) && (n == "1" || !matches!(open, Some((b'p', _)))))
+}
+
 /// 1 switches bold, 2 switches italic, and a link is 3, address, 4, text, 5.
 fn inline(s: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
@@ -194,6 +200,9 @@ fn inline(s: &str) -> Result<Vec<u8>, String> {
         if let Some(r) = rest.strip_prefix('\\').filter(|r| r.starts_with(|c: char| c.is_ascii_punctuation())) {
             out.extend(simple(&r[..1])?);
             rest = &r[1..];
+        } else if let Some((code, r)) = rest.strip_prefix('`').and_then(|r| r.split_once('`')) {
+            out.extend(simple(code)?); // as it is, without the signs around it
+            rest = r;
         } else if let Some(r) = rest.strip_prefix("**").filter(|r| bold || r.contains("**")) {
             bold = !bold;
             out.push(1);

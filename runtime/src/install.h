@@ -27,6 +27,7 @@ typedef struct {
     uint64_t settings_size;
     Text where;                  /* and where they are, a line for each place */
     char copy_to[PATHLEN];
+    int has_parts;               /* it can't be uninstalled, because these are in its drawer */
     int restart, must_restart, uninstall_restart;    /* RESTART_WARM, RESTART_COLD or 0. See restart.h */
     Text in_use;                 /* names of libraries whose old version is still in memory */
     const uint8_t *selected;
@@ -38,6 +39,8 @@ int place(char *path, const char *drawer, const char *name);     /* the full pat
 void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
 enum { OLDER_TOO = 1, REPAIR_IT = 2 };
+/* 1 if the program whose drawer this package goes into was installed with Alpaca, and its drawer. */
+int find_home(const Package *p, char *drawer);
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how);
 /* What happens to the user's own files: settings that Alpaca wrote, and what the package calls [[settings]]. */
 enum { KEEP_SETTINGS, REMOVE_SETTINGS, COPY_SETTINGS };          /* the last copies them to a new drawer, then removes them */

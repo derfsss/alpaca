@@ -52,12 +52,14 @@ Everything else is optional:
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
+| A pack that goes into the drawer of another program | `[part_of]` with `id`, `name` and `file` | [below](#a-program-and-its-packs) |
+| An empty drawer | `[[drawer]]` with `path` | [below](#a-program-and-its-packs) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
 
 `alpaca build` makes `Install_<drawer>`. Its version is in Workbench's Information window, not in its name. The `.lha` has the
-version in its name.
+version in its name. With `name = "MyLevels"` under `[output]` it is `Install_MyLevels`. Versions have two numbers or three: 1.1 or 2.7.1.
 
-Page texts are Markdown (`.md`: headings, bold, italic, lists, links, PNG pictures) or plain text, where lines that
+Page texts are Markdown (`.md`: headings, bold, italic, lists, numbered lists, links, PNG pictures) or plain text, where lines that
 were only broken because they were full are joined. A file can also go to a
 system place, with for example `to = "LIBS:"`. It replaces only an older version, and stays when the program is uninstalled.
 
@@ -65,6 +67,32 @@ Alpaca's own words are there in English and German. For another language, put th
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
 and `texts` files are UTF-8. The user sees them in the character set of their Amiga, so Russian, for example, needs an
 Amiga set up for Russian. Uninstalling is done by the copy of Alpaca on the user's disk, which speaks English and German.
+
+An `[[icon]]` is a PNG picture and its settings, or a finished `.info` file, which stays as it is.
+
+### A program and its packs
+
+Something large, such as levels or languages, can have an installer of its own that puts it into the program's drawer:
+
+```toml
+[part_of]
+id = "org.example.mygame"       # the id in the program's own package
+name = "MyGame"                 # for sentences like "MyGame is not in this drawer"
+file = "MyGame"                 # a file in the program's drawer
+```
+
+The user isn't asked for a drawer if Alpaca installed the program. Otherwise the user shows where the program is, and `file`
+has to be there. Without the program the pack isn't installed. The program can only be uninstalled after its packs.
+
+Each package needs its own names for its files, so put `LICENSE`, for example, only into the program's package. The packs
+can still show it with `[[licence]]`. If the program needs a drawer that is empty at first, its package makes it:
+
+```toml
+[[drawer]]
+path = "{drawer}/levels"
+```
+
+A drawer in which the user keeps files of their own can be one too. Uninstalling removes it only if it is empty.
 
     alpaca check
 

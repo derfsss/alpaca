@@ -173,6 +173,13 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         if rest.is_empty() != (kind == Type::Drawer) && rest.is_empty() { return Err(whom("{drawer} is a drawer".into())) }
         name.extend(b".info");
         let component = match &i.component { None => 0xffff, Some(c) => s.components.iter().position(|x| x.id == *c).ok_or_else(|| whom(format!("there is no component \"{c}\"")))? };
+        if i.picture.to_ascii_lowercase().ends_with(".info") {   // a finished icon, which stays as it is
+            if i.selected.is_some() || i.kind.is_some() || !i.tool.is_empty() || !i.tooltypes.is_empty() || i.stack.is_some() { return Err(whom("a .info file has its own type, tool, tooltypes and stack".into())) }
+            let data = std::fs::read(root.join(&i.picture)).map_err(|e| whom(format!("{}: {e}", i.picture)))?;
+            if !data.starts_with(&[0xe3, 0x10]) { return Err(whom(format!("{} is not an icon", i.picture))) }
+            add(component, name, 2, data)?;
+            continue;
+        }
         let icon = Icon {
             kind, picture: icon::load(&root.join(&i.picture)).map_err(whom)?, selected: i.selected.as_ref().map(|f| icon::load(&root.join(f))).transpose().map_err(whom)?,
             tool: &i.tool, tooltypes: &i.tooltypes, stack: i.stack.unwrap_or(65536),

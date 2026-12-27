@@ -1,0 +1,50 @@
+FailAt 100
+UnSetEnv >NIL: ALPACA_TEST
+Delete >NIL: Test:out Test:out2 SYS:Alpaca RAM:o ALL FORCE QUIET
+Version Test:p/game FILE
+Test:p/one QUIET
+Test:u/treesum -t "a pack without its program and without TO rc $RC, expected 20"
+Test:p/one TO Test:out
+Test:u/treesum -t "a pack without its program rc $RC, expected 20"
+Test:u/treesum Test:out
+Test:p/game TO Test:out QUIET
+Test:u/treesum -t "the program rc $RC, expected 0"
+List Test:out/roms >NIL:
+Test:u/treesum -t "it has an empty drawer rc $RC, expected 0"
+Test:p/one TO Test:out2
+Test:u/treesum -t "a pack somewhere else rc $RC, expected 20"
+Test:p/one DRYRUN
+Test:u/treesum -t "a pack shows its plan rc $RC, expected 0"
+Test:p/one QUIET
+Test:u/treesum -t "a pack finds the drawer rc $RC, expected 0"
+Test:p/two TO Test:out QUIET
+Test:u/treesum -t "the other pack with TO rc $RC, expected 0"
+Test:u/treesum -v Test:out
+Test:p/game2 QUIET
+Test:u/treesum -t "an update of the program, third number rc $RC, expected 0"
+Test:p/game QUIET
+Test:u/treesum -t "and not back again rc $RC, expected 20"
+List Test:out/roms >NIL:
+Test:u/treesum -t "the empty drawer stays when updating rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.game
+Test:u/treesum -t "the program can't go before the packs rc $RC, expected 20"
+Echo >Test:out/roms/mine.zip "a ROM"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.one QUIET
+Test:u/treesum -t "one pack goes rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.game QUIET
+Test:u/treesum -t "still not rc $RC, expected 20"
+Test:p/two UNINSTALL org.alpaca.parts.two QUIET
+Test:u/treesum -t "the other pack goes rc $RC, expected 0"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.game SETTINGS REMOVE QUIET
+Test:u/treesum -t "now the program goes rc $RC, expected 0"
+Type Test:out/roms/mine.zip
+Test:u/treesum -t "and what the user put there stays rc $RC, expected 0"
+Test:u/treesum -v Test:out SYS:Alpaca
+Delete >NIL: Test:out SYS:Alpaca ALL FORCE QUIET
+MakeDir Test:out
+Copy Test:p/launcher Test:out CLONE QUIET
+Test:p/one TO Test:out QUIET
+Test:u/treesum -t "a program that Alpaca did not install rc $RC, expected 0"
+Test:p/one UNINSTALL org.alpaca.parts.one QUIET
+Test:u/treesum -v Test:out SYS:Alpaca
+Delete >NIL: Test:out Test:out2 SYS:Alpaca ALL FORCE QUIET
