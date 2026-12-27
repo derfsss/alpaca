@@ -383,11 +383,18 @@ variables, startup lines, small text files, running programs, scripts, all the s
 from the Shell without questions, problem report, command-line builder and checker.
 
 **Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer,
-files that belong to others, Kickstart modules.
+files that belong to others, Kickstart modules, the "Installed with Alpaca" window, a program in several installers, catalogs.
 
-**Later:** links between files, themes, sound, passwords, downloads, signing, online updates, preview on Windows,
-visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output,
-automatic install tests.
+**Next, found missing when the graphics drivers were packaged** (the user, 27 December 2026):
+
+- Download a file that is missing, for example a library from OS4Depot. Its checksum has to be in the package.
+- Add entries to the Workbench context menu (ContextMenus), and take them out again when uninstalling.
+- Add a docky to AmiDock, keeping everything that is in the dock already.
+- A button on the last page that opens a document.
+- The user can choose where the copies of replaced files go.
+
+**Later:** links between files, themes, sound, passwords, signing, online updates, preview on Windows, visual editor,
+AmiUpdate and OS4Depot output, automatic install tests, a plain list of old and new setting names (without a script).
 
 **Not planned:** encrypted packages.
 
