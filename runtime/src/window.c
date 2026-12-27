@@ -94,7 +94,18 @@ static uint32 render(struct Hook *h, Object *o, struct gpRender *m)
 
 static int visible = 1;
 static void draw_page(struct RastPort *rp, int w, int h) { visible = h; view_draw(&view, rp, w); }
-static void draw_banner(struct RastPort *rp, int w, int h) { (void)h; if (banner.argb) view_picture(rp, &banner, 0, 0, w); }
+static void draw_banner(struct RastPort *rp, int w, int h)
+{
+    (void)h;
+    if (!banner.argb) return;
+    view_picture(rp, &banner, 0, 0, w);
+    int more = w - banner.w;                                     /* a wider window: the colours of its right edge go on */
+    uint32_t *argb = more > 0 ? malloc((size_t)more * (size_t)banner.h * 4) : NULL;
+    if (!argb) return;
+    for (int i = 0; i < more * banner.h; i++) memcpy(argb + i, (const uint8_t *)banner.argb + ((size_t)(i / more + 1) * (size_t)banner.w - 1) * 4, 4);
+    view_picture(rp, &(Picture){(const void *)argb, more, banner.h}, banner.w, 0, more);
+    free(argb);
+}
 static void draw_steps(struct RastPort *rp, int w, int h)
 {
     struct TextFont *f = view_font(0);
@@ -490,7 +501,7 @@ static int make_steps(int update)
 
 static Object *label(void)
 {
-    return IIntuition->NewObject(IButton->BUTTON_GetClass(), NULL, GA_ReadOnly, TRUE, BUTTON_BevelStyle, BVS_NONE, BUTTON_Transparent, TRUE,
+    return IIntuition->NewObject(IButton->BUTTON_GetClass(), NULL, GA_ReadOnly, TRUE, GA_Underscore, 0, BUTTON_BevelStyle, BVS_NONE, BUTTON_Transparent, TRUE,
                                  BUTTON_Justification, BCJ_LEFT, GA_Text, "", TAG_DONE);
 }
 static Object *button(int id, const char *text)
@@ -514,7 +525,7 @@ static Object *form_page(Page *g)
     for (uint32_t i = 0; i < g->nfields && i < 8; i++) {
         Field *f = &g->fields[i];
         if (f->kind == FIELD_CHECK)
-            f->gadget = IIntuition->NewObject(ICheckBox->CHECKBOX_GetClass(), NULL, GA_Text, f->label, GA_RelVerify, TRUE, GA_TabCycle, TRUE, TAG_DONE);
+            f->gadget = IIntuition->NewObject(ICheckBox->CHECKBOX_GetClass(), NULL, GA_Text, f->label, GA_Underscore, 0, GA_RelVerify, TRUE, GA_TabCycle, TRUE, TAG_DONE);
         else {
             Object *t = label();
             if (t) IIntuition->SetAttrs(t, GA_Text, f->label, TAG_DONE);

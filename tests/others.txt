@@ -11,6 +11,8 @@ Echo >LIBS:alpacatest/forced "their"
 Echo >LIBS:alpacatest/orig "original"
 Echo >LIBS:alpacatest/list "a*Ndriver*Nb"
 Echo >SYS:Documentation/alpacaothers/doc "from before"
+Delete >NIL: ENVARC:alpacaothers#? FORCE QUIET
+Echo >ENVARC:alpacaothers "theirs"
 Protect LIBS:alpacatest/list rw
 SetEnv ALPACA_CPU 22
 Test:u/treesum -t "setenv rc $RC, expected 0"
@@ -46,6 +48,10 @@ Search >NIL: LIBS:alpacatest/wrong "original" QUIET
 Test:u/treesum -t "copied rc $RC, expected 0"
 Search >NIL: SYS:Documentation/alpacaothers/doc "our text" QUIET
 Test:u/treesum -t "taken over rc $RC, expected 0"
+Search >NIL: ENVARC:alpacaothers "ours" QUIET
+Test:u/treesum -t "variable replaced rc $RC, expected 0"
+Search >NIL: ENVARC:alpacaothers.bak-#? "theirs" QUIET
+Test:u/treesum -t "backup of the variable rc $RC, expected 0"
 List >NIL: LIBS:alpacatest/gone
 Test:u/treesum -t "removed rc $RC, expected 20"
 List >NIL: LIBS:alpacatest/gonedrawer
@@ -81,6 +87,8 @@ MakeDir LIBS:alpacatest
 Echo >LIBS:alpacatest/gone "x"
 Echo >LIBS:alpacatest/always "x"
 Echo >LIBS:alpacatest/list "driver"
+Delete >NIL: ENVARC:alpacaothers#? FORCE QUIET
+Echo >ENVARC:alpacaothers "theirs"
 Test:o/plain SET "off=no"
 Test:u/treesum -t "without backups rc $RC, expected 0"
 List >T:alpaca-n LIBS:alpacatest PAT #?.bak#? LFORMAT "%n"
@@ -93,5 +101,8 @@ List >NIL: LIBS:alpacatest/gone
 Test:u/treesum -t "removed without a backup rc $RC, expected 20"
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.others
 Test:u/treesum -t "uninstalled rc $RC, expected 0"
+Search >NIL: ENVARC:alpacaothers "theirs" QUIET
+Test:u/treesum -t "variable of others stays rc $RC, expected 0"
+Delete >NIL: ENVARC:alpacaothers#? ENV:alpacaothers FORCE QUIET
 Delete >NIL: SYS:Documentation/alpacaothers LIBS:alpacatest SYS:Alpaca T:alpaca-n ALL FORCE QUIET
 UnSetEnv ALPACA_CARDS

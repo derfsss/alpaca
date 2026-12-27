@@ -20,6 +20,8 @@ function plan()
     if alpaca.value("off") == "yes" then list = list:gsub("driver", ";driver") end
     alpaca.edit("LIBS:alpacatest/list", list)
   end
+  alpaca.variable("alpacaothers", "ours")
+  if alpaca.exists("LIBS:alpacatest/orig") then alpaca.replace("ENVARC:alpacaothers") end
   if alpaca.size("LIBS:alpacatest/forced") == 6 then alpaca.replace("LIBS:alpacatest/forced") end
   for _, n in ipairs(alpaca.list("LIBS:alpacatest")) do if n:find("^gone") then alpaca.remove("LIBS:alpacatest/" .. n) end end
   if alpaca.exists("LIBS:alpacatest/orig") then alpaca.copy("LIBS:alpacatest/orig", "LIBS:alpacatest/wrong") end
