@@ -1,7 +1,7 @@
 //! Finds the files, and gives each its AmigaOS name, protection bits and date.
 use crate::actions::PLACES;
 use crate::icon::{self, Icon, Type};
-use crate::settings::{Restart, Settings, amiga_date};
+use crate::settings::{Replace, Restart, Settings, amiga_date};
 use globset::GlobBuilder;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +17,7 @@ pub struct Entry {
     pub protection: u32,
     pub date: u32,
     pub restart: Restart,
+    pub replace: Replace,
     pub data: Vec<u8>,
 }
 
@@ -106,6 +107,9 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                     if i > 0 { name.push(b'/') }
                     name.extend(check_part(part).map_err(whom)?);
                 }
+                if !name.contains(&b':') && matches!(f.replace, Some(Replace::Older | Replace::Never)) {
+                    return Err(whom("replace: in the program's own drawer it can only be \"always\". Without it, the installer stops at a file of somebody else".into()));
+                }
                 if f.restart == Restart::Warm && fold(&name).starts_with(&fold(b"SYS:Kickstart/")) {
                     return Err(whom("restart = \"warm\": only a cold restart loads the files in SYS:Kickstart again".into()));
                 }
@@ -120,7 +124,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 };
                 let protection = given.unwrap_or_else(|| default_protection(&name, &data));
                 let key = fold(&name);
-                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: f.restart, data };
+                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: f.restart, replace: f.replace.unwrap_or(Replace::Older), data };
                 if let Some(old) = all.insert(key, e) {
                     return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.display(), from.display())));
                 }
@@ -156,15 +160,17 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         if files.iter().any(|f| fold(&f.name) == fold(&name)) {
             return Err(format!("{} is made by an [[icon]] or by Alpaca, so it can't be one of the files", String::from_utf8_lossy(&name)));
         }
-        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, data });
+        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, replace: Replace::Older, data });
         Ok(())
     };
     for i in &s.icons {
         let whom = |e: String| format!("icon for \"{}\": {e}", i.of);
-        let rest = i.of.strip_prefix("{drawer}").ok_or_else(|| whom("it has to start with {drawer}".into()))?;
-        let mut name = Vec::new();
-        for part in rest.split('/').skip(1) {
-            if !name.is_empty() { name.push(b'/') }
+        let place = PLACES.iter().find(|p| i.of.starts_with(**p));
+        let rest = place.and_then(|p| i.of.strip_prefix(p)).or(i.of.strip_prefix("{drawer}")).ok_or_else(|| whom(format!("it has to start with {{drawer}} or one of {}", PLACES.join(" "))))?;
+        if rest.is_empty() && place.is_some() { return Err(whom("say which file or drawer".into())) }
+        let mut name = place.map(|p| p.as_bytes().to_vec()).unwrap_or_default();
+        for part in rest.split('/').skip(place.is_none() as usize) {
+            if !name.is_empty() && !name.ends_with(b":") { name.push(b'/') }
             name.extend(check_part(part).map_err(whom)?);
         }
         if rest.is_empty() { name.extend(b"{drawer}") } // its icon lies beside it, not in it
@@ -187,7 +193,7 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         add(component, name, 2, icon::make(&icon).map_err(whom)?)?;
     }
     // A program that is used from Workbench is uninstalled from there too.
-    if s.package.uninstall_icon.unwrap_or(!s.icons.is_empty()) {
+    if s.package.uninstall_icon.unwrap_or(s.package.uninstall && !s.icons.is_empty()) {
         let icon = Icon { kind: Type::Project, picture: builtin(crate::UNINSTALL)?, selected: None, tool: "SYS:Alpaca/Alpaca", tooltypes: &[], stack: 131072 };
         add(0xffff, b"Uninstall".to_vec(), 2, format!("alpaca-uninstall {}\n", s.package.id).into_bytes())?;
         add(0xffff, b"Uninstall.info".to_vec(), 2, icon::make(&icon)?)?;

@@ -1,0 +1,97 @@
+FailAt 30
+Delete >NIL: SYS:Documentation/alpacaothers LIBS:alpacatest SYS:Alpaca ALL FORCE QUIET
+MakeDir LIBS:alpacatest LIBS:alpacatest/gonedrawer SYS:Documentation/alpacaothers
+Echo >LIBS:alpacatest/older "theirs"
+Echo >LIBS:alpacatest/always "theirs"
+Echo >LIBS:alpacatest/never "theirs"
+Echo >LIBS:alpacatest/gone "theirs"
+Echo >LIBS:alpacatest/gonedrawer/x "theirs"
+Echo >LIBS:alpacatest/wrong "theirs"
+Echo >LIBS:alpacatest/forced "their"
+Echo >LIBS:alpacatest/orig "original"
+Echo >LIBS:alpacatest/list "a*Ndriver*Nb"
+Echo >SYS:Documentation/alpacaothers/doc "from before"
+Protect LIBS:alpacatest/list rw
+SetEnv ALPACA_CPU 22
+Test:u/treesum -t "setenv rc $RC, expected 0"
+Test:o/keep DRYRUN
+Test:u/treesum -t "refused on a processor rc $RC, expected 20"
+UnSetEnv ALPACA_CPU
+SetEnv ALPACA_CARDS "1af4:1050"
+Test:o/keep COMPONENTS card DRYRUN
+Test:u/treesum -t "locked component rc $RC, expected 20"
+Test:o/keep TO Test:elsewhere DRYRUN
+Test:u/treesum -t "fixed place rc $RC, expected 20"
+Test:o/twice DRYRUN
+Test:u/treesum -t "changed twice rc $RC, expected 20"
+Test:o/keep DRYRUN
+Test:u/treesum -t "dry run rc $RC, expected 0"
+Test:u/treesum -v LIBS:alpacatest SYS:Documentation/alpacaothers
+Test:o/keep QUIET
+Test:u/treesum -t "install rc $RC, expected 0"
+List LIBS:alpacatest ALL LFORMAT "%n"
+Type LIBS:alpacatest/list
+List LIBS:alpacatest/list
+Search >NIL: LIBS:alpacatest/older "theirs" QUIET
+Test:u/treesum -t "unknown version stays rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/never "theirs" QUIET
+Test:u/treesum -t "never replaced rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/always "2.0" QUIET
+Test:u/treesum -t "always replaced rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/forced "2.0" QUIET
+Test:u/treesum -t "replaced by the script rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/list ";driver" QUIET
+Test:u/treesum -t "edited rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/wrong "original" QUIET
+Test:u/treesum -t "copied rc $RC, expected 0"
+Search >NIL: SYS:Documentation/alpacaothers/doc "our text" QUIET
+Test:u/treesum -t "taken over rc $RC, expected 0"
+List >NIL: LIBS:alpacatest/gone
+Test:u/treesum -t "removed rc $RC, expected 20"
+List >NIL: LIBS:alpacatest/gonedrawer
+Test:u/treesum -t "drawer removed rc $RC, expected 20"
+List >NIL: LIBS:alpacatest/card
+Test:u/treesum -t "component off rc $RC, expected 20"
+Search >NIL: LIBS:alpacatest/always.bak-#? "e" QUIET
+Test:u/treesum -t "backup of always rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/forced.bak-#? "e" QUIET
+Test:u/treesum -t "backup of forced rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/list.bak-#? "e" QUIET
+Test:u/treesum -t "backup of list rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/wrong.bak-#? "e" QUIET
+Test:u/treesum -t "backup of wrong rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/gone.bak-#? "e" QUIET
+Test:u/treesum -t "backup of gone rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/gonedrawer.bak-#? "theirs" ALL QUIET
+Test:u/treesum -t "backup of the drawer rc $RC, expected 0"
+Search >NIL: SYS:Documentation/alpacaothers/doc.bak-#? "before" QUIET
+Test:u/treesum -t "backup in the drawer rc $RC, expected 0"
+Test:o/keep QUIET
+Test:u/treesum -t "the same again rc $RC, expected 0"
+List LIBS:alpacatest LFORMAT "%n"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.others
+Test:u/treesum -t "not uninstalled rc $RC, expected 20"
+SetEnv ALPACA_CARDS "1af4:1050 1002:67ef"
+Test:o/keep QUIET
+Test:u/treesum -t "with the card rc $RC, expected 0"
+List >NIL: LIBS:alpacatest/card/prog
+Test:u/treesum -t "component on rc $RC, expected 0"
+Delete >NIL: SYS:Documentation/alpacaothers LIBS:alpacatest SYS:Alpaca ALL FORCE QUIET
+MakeDir LIBS:alpacatest
+Echo >LIBS:alpacatest/gone "x"
+Echo >LIBS:alpacatest/always "x"
+Echo >LIBS:alpacatest/list "driver"
+Test:o/plain SET "off=no"
+Test:u/treesum -t "without backups rc $RC, expected 0"
+List >T:alpaca-n LIBS:alpacatest PAT #?.bak#? LFORMAT "%n"
+Test:u/treesum -t "list rc $RC, expected 0"
+Search >NIL: T:alpaca-n "bak" QUIET
+Test:u/treesum -t "no backups rc $RC, expected 5"
+Search >NIL: LIBS:alpacatest/list ";driver" QUIET
+Test:u/treesum -t "not edited rc $RC, expected 5"
+List >NIL: LIBS:alpacatest/gone
+Test:u/treesum -t "removed without a backup rc $RC, expected 20"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.others
+Test:u/treesum -t "uninstalled rc $RC, expected 0"
+Delete >NIL: SYS:Documentation/alpacaothers LIBS:alpacatest SYS:Alpaca T:alpaca-n ALL FORCE QUIET
+UnSetEnv ALPACA_CARDS

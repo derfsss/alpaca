@@ -41,6 +41,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "home")) r->home = v;
         else if (!strcmp(line, "startup")) r->startup = v;
         else if (!strcmp(line, "restart")) r->restart = !strcmp(v, "cold") ? RESTART_COLD : RESTART_WARM;
+        else if (!strcmp(line, "permanent")) r->permanent = 1;
         else if (!strcmp(line, "settings")) r->settings[r->nsettings++] = v;
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;

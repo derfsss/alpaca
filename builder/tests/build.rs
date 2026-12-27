@@ -87,6 +87,9 @@ fn packages_that_belong_together() {
     assert!(make(&d, &icon("i.info", "")).unwrap().len() > 100);
     error(&d, &icon("i.info", "stack = 5000"), "its own type");
     error(&d, &icon("bad.info", ""), "is not an icon");
+    let at = |of: &str| icon("i.info", "").replace("{drawer}/p", of);
+    assert!(make(&d, &at("SYS:Prefs/P")).unwrap().windows(18).any(|w| w == b"\0\x10SYS:Prefs/P.info"));
+    for of in ["SYS:", "Work:P", "P"] { assert!(make(&d, &at(of)).is_err(), "{of}") }
 }
 
 #[test]
@@ -108,7 +111,7 @@ fn files_for_later_and_the_text_under_the_progress_bar() {
 fn restarts() {
     let d = folder("restart", &[("m/Kickstart/x.kmod", b"x")]);
     let kick = |r: &str| one(&format!("{{ from = \"m/**\", to = \"SYS:\", restart = \"{r}\" }}"));
-    let level = |out: Vec<u8>| out[out.len() - 72 - 33]; // before the checksum of the last file, at the end of the index
+    let level = |out: Vec<u8>| out[out.len() - 72 - 34]; // before the last file's rule for others' files and its checksum, at the end of the index
     assert_eq!(level(make(&d, &one("{ from = \"m/**\" }")).unwrap()), 0);
     assert_eq!(level(make(&d, &kick("none")).unwrap()), 1);
     assert_eq!(level(make(&d, &kick("cold")).unwrap()), 3);
@@ -135,7 +138,10 @@ fn everything_is_where_the_format_says() {
     assert_eq!((start, at + len), (alpaca::RUNTIME.len(), t));
     assert_eq!(out[t + 32..t + 64], Sha256::digest(&out[at..t])[..]);
     let mut p = at + 40;
-    for _ in 0..7 { p += n(p, 2) + 3 } // the last three are for [part_of]
+    for _ in 0..5 { p += n(p, 2) + 3 }
+    assert_eq!(out[p], 0); // backups and uninstall
+    p += 1;
+    for _ in 0..3 { p += n(p, 2) + 3 } // for [part_of]
     let blocks = n(p, 4);
     p += 4;
     assert_eq!(blocks, 2);
@@ -411,7 +417,7 @@ fn icons_and_archive() {
     }
     error(&d, &body("type = \"project\""), "needs a tool");
     error(&d, &body("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"a.png\""), "made by an [[icon]]");
-    error(&d, &body("[[icon]]\nfor = \"C:p\"\npicture = \"a.png\""), "start with {drawer}");
+    error(&d, &body("[[icon]]\nfor = \"Work:p\"\npicture = \"a.png\""), "start with {drawer}");
     make(&d, &body("")).unwrap();
     let s = alpaca::settings::read(&d.join("alpaca.toml")).unwrap();
     let a = alpaca::archive(&s, &d, "Install_Test", b"123456789").unwrap();
@@ -478,6 +484,26 @@ fn finds_missing_files() {
     let (t, n) = look(&all);
     assert!(n == 0 && !t.contains(" for ") && t.contains("nothing.so has no effect") && t.contains("licence"), "{t}");
     make(&d, &format!("{files}{all}")).unwrap();
+}
+
+#[test]
+fn files_of_others() {
+    let d = folder("others", &[("p", b"x")]);
+    let with = |more: &str, file: &str| format!("{more}\n{}", one(file));
+    let to = |r: &str| with("place = \"SYS:Documentation\"\nbackups = true\nuninstall = false", &format!("{{ from = \"p\", to = \"SDK:x\", replace = \"{r}\" }}"));
+    let out = make(&d, &to("always")).unwrap();
+    assert!(out.windows(21).any(|w| w == b"\0\x11SYS:Documentation\0\x03"));
+    // Its restart, its rule, and the checksum of "x".
+    for (rule, n) in [("older", 0), ("always", 1), ("never", 2)] {
+        let want = [&[0, n][..], &Sha256::digest(b"x")].concat();
+        assert!(make(&d, &to(rule)).unwrap().windows(34).any(|w| w == want), "{rule}");
+    }
+    error(&d, &to("sometimes"), "unknown variant");
+    make(&d, &with("", "{ from = \"p\", replace = \"always\" }")).unwrap();
+    error(&d, &with("", "{ from = \"p\", replace = \"never\" }"), "only be \"always\"");
+    error(&d, &with("place = \"Work:\"", "{ from = \"p\" }"), "system place");
+    error(&d, &with("place = \"SYS:a//b\"", "{ from = \"p\" }"), "valid file");
+    error(&d, &with("uninstall = false\nuninstall_icon = true", "{ from = \"p\" }"), "uninstall_icon");
 }
 
 /// Buttons that can be seen at the same time need different keys.

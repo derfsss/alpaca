@@ -7,10 +7,13 @@ Alpaca either makes all of a package's changes or none, also after a crash or a 
 1. **Look.** The installer is checked, the files that are there are compared, and the plan is made. Nothing is changed.
 2. **Plan.** The complete plan is written to `SYS:Alpaca/journals/<number>.undo` and saved to the disk with `FlushVolume`.
 3. **Change.** New drawers are made. Files to be replaced or removed are renamed to `alpaca-old-<number>` in their own
-   drawer. New files are written, read back and compared. The record is written.
+   drawer. New files are written, read back and compared. Files in `SYS:Kickstart` are written beside the old ones, because
+   the Amiga may need them to start. When everything new is on the disk, they take their places, then texts such as
+   `S:User-Startup` change, and then goes what a script removes. The record is written.
 4. **Save.** Every volume that was changed is flushed.
 5. **Decide.** The plan is renamed to `<number>.done`. This is the moment that counts.
-6. **Finish.** The old files are deleted, and then the plan.
+6. **Finish.** The old files are deleted, and then the plan. With `backups = true`, files of others got a name like
+   `x.library.bak-20261227` instead, and those stay.
 
 If something fails before step 5, the plan is undone backwards. If the computer stops, the next start of any Alpaca
 installer, or of `SYS:Alpaca/Alpaca`, looks for plans first: it undoes an `.undo` plan and finishes a `.done` plan. Both can

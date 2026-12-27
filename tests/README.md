@@ -11,6 +11,7 @@
 | `settings.txt` | Keeping, copying, removing and converting what is the user's | `v1`, `v2`, `user` and `treesum` of `undo.py` go to `Test:u` |
 | `parts.py`, `parts.txt` | A program and two packs in one drawer, an empty drawer, three numbers in a version | `parts.py <T>/parts <alpaca.exe>`; the files go to `Test:p` |
 | `restart.py`, `restart.txt` | When a restart is needed, and which. The test runtime only says so; `real-warm` and `real-cold` do it | `restart.py <T>/restart <alpaca.exe>`; the files go to `Test:q`. A cold restart hangs QEMU |
+| `others.py`, `others.txt` | Rules for files that are there already, backups, a fixed place, and scripts that edit, copy and remove | `others.py <T>/others <alpaca.exe> <test runtime>`; the files go to `Test:o` |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |

@@ -56,6 +56,8 @@ Everything else is optional:
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
 | A pack that goes into the drawer of another program | `[part_of]` with `id`, `name` and `file` | [below](#a-program-and-its-packs) |
 | An empty drawer | `[[drawer]]` with `path` | [below](#a-program-and-its-packs) |
+| Files that may replace others, and backups of those | `replace` for files, `backups` in `[package]` | [below](#files-that-are-there-already) |
+| A change to a file of AmigaOS, or removing old files | `alpaca.edit()`, `alpaca.remove()` in a script | [how](docs/SCRIPTS.md#files-that-belong-to-others) |
 | Decisions in Lua | `[scripts]` | [weather](examples/weather/alpaca.toml) |
 
 `alpaca build` makes `Install_<drawer>`. Its version is in Workbench's Information window, not in its name. The `.lha` has the
@@ -87,6 +89,25 @@ note = "in [some.lha on OS4Depot](https://os4depot.net/...)"    # what it is, or
 If anything like that is missing, a page before the choice of the drawer lists it, and the user has to press "I agree" to
 install the program anyway and those files later. The last page lists the names of the files that are still missing. In the Shell the installation
 stops, unless `LATER` is given.
+
+### Files that are there already
+
+In the program's own drawer, the installer stops at a file that isn't from an earlier version. Outside it, an older version
+is replaced and anything else stays. A file can say otherwise:
+
+```toml
+{ from = "x.library", to = "LIBS:", replace = "older" }       # the usual rule outside the drawer
+{ from = "x", to = "C:", replace = "always" }                 # it is ours, whatever version is there. In the drawer too
+{ from = "default.prefs", to = "ENVARC:x", replace = "never" }  # only if there is none
+```
+
+Three settings in `[package]` are for system software such as drivers:
+
+```toml
+backups = true                  # files of others that are replaced, changed or removed stay as <name>.bak-<date>
+place = "SYS:Documentation"     # the drawer always goes here, so the user isn't asked
+uninstall = false               # the Amiga may not start without it, so Alpaca refuses to uninstall it
+```
 
 ### Copyright and trademarks
 

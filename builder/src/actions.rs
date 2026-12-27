@@ -27,7 +27,7 @@ pub struct Action {
 }
 
 /// Places outside the drawer where files may go. Other programs can use what is there.
-pub const PLACES: [&str; 12] = ["C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SOBJS:", "SYS:"];
+pub const PLACES: [&str; 13] = ["C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SDK:", "SOBJS:", "SYS:"];
 
 /// {drawer} and the names of form fields are filled in on the Amiga.
 pub fn template(s: &str, fields: &[&str]) -> Result<Vec<u8>, String> {

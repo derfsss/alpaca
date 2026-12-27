@@ -77,7 +77,7 @@ const char *form_missing_in(const Page *g)
 const char *form_missing(void)
 {
     const char *err = NULL;
-    for (uint32_t i = 0; pkg && i < pkg->npages && !err; i++) err = form_missing_in(&pkg->pages[i]);
+    for (uint32_t i = 0; pkg && i < pkg->npages && !err; i++) if (!pkg->pages[i].skip) err = form_missing_in(&pkg->pages[i]);
     return err;
 }
 void form_record(Text *t) { EACH(f) text_add(t, "value %s %s\n", f->id, form_value(f->id)); }

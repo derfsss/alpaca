@@ -8,16 +8,17 @@ Files go to Test:u on the Amiga, and the program is installed in Test:t."""
 import hashlib, os, re, shutil, subprocess, sys
 U = 'Test:u/'
 KEEP = f'If NOT EXISTS {U}keep\nCopy S:User-Startup {U}keep CLONE QUIET\nEndIf\nSetDate {U}user 01-Jan-26 12:00:00'      # the machine's own one
-CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ALL FORCE QUIET\nCopy {U}keep S:User-Startup CLONE QUIET'
+CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest SYS:Kickstart/alpacatest ALL FORCE QUIET\nCopy {U}keep S:User-Startup CLONE QUIET'
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
-SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest'
-N = 5   # drawers in SUM
+SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest SYS:Kickstart/alpacatest'
+N = 6   # drawers in SUM
 OWN = ['MakeDir Test:t/App/own', 'MakeDir Test:t/App/own/deep', *(f'Copy {U}user Test:t/App/own/{n} CLONE QUIET' for n in ('conv', 'deep/two')), 'Protect Test:t/App/own/conv r', f'Copy {U}user ENVARC:alpacatest/mine CLONE QUIET']   # what the program made
+OTHERS = [f'Copy {U}user LIBS:alpacatest/{n} CLONE QUIET' for n in ('layout', 'beta')]    # files of others, which version 2 changes and removes
 SCRIPT = '[scripts]\nfile = "two.lua"\n'
-LUA = b'function plan()\n  local old = alpaca.read(alpaca.drawer() .. "/own/conv")\n  if old and not old:find("^FORMAT") then alpaca.convert("own/conv", "FORMAT=2\\n{drawer} " .. old) end\nend\n'
+LUA = b'function plan()\n  local old = alpaca.read(alpaca.drawer() .. "/own/conv")\n  if old and not old:find("^FORMAT") then alpaca.convert("own/conv", "FORMAT=2\\n{drawer} " .. old) end\n  local list = alpaca.read("LIBS:alpacatest/layout")\n  if list then alpaca.edit("LIBS:alpacatest/layout", list .. "MODULE x\\n") alpaca.copy("LIBS:alpacatest/beta", "LIBS:alpacatest/new/copy") end\n  alpaca.remove("LIBS:alpacatest/beta")\nend\n'
 SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App QUIET'),
-    'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET', *OWN], V2 + ' QUIET'),
+    'update':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET', *OWN, *OTHERS], V2 + ' QUIET'),
     'uninstall': ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
     'repair':    ([V1 + ' TO Test:t/App QUIET', f'Copy {U}user Test:t/App/prog CLONE QUIET', f'Copy {U}user Test:t/App/settings CLONE QUIET', 'Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET'], V1 + ' REPAIR QUIET'),
     'remove':    ([V1 + ' TO Test:t/App QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE QUIET'),
@@ -37,6 +38,7 @@ def make(d, alpaca, runtime, newer, treesum):
     for v, n in ((1, 'installer'), (2, 'uninstall')): put(f'icon{v}.png', open(os.path.join(art, n + '.png'), 'rb').read())
     put('two.lua', LUA)
     put('zlib.txt', b'Words of the zlib test licence.\n')
+    for v in (1, 2): put(f'src{v}/kick/x.chip', b'chip %d\n' % v * 999)
     for v in (1, 2): put(f'src{v}/lib/x.library', b'\x7fELF $VER: x.library %d.0 (1.1.2026)\0' % v)
     for v, files in ((1, one), (2, two)):
         for n, b in files.items(): put(f'src{v}/{n}', b)
@@ -46,6 +48,7 @@ name = "Undo test"
 version = "1.{v}"
 drawer = "App"
 date = 2026-01-0{v}
+backups = {"true" if v == 2 else "false"}
 [[licence]]
 name = "Zlib test"
 file = "zlib.txt"
@@ -55,7 +58,8 @@ name = "All"
 files = [ {{ from = "src{v}/*" }}, {{ from = "src{v}/docs/**", to = "{{drawer}}/docs" }},
   {{ from = "src{v}/ro/*", to = "{{drawer}}/ro", protect = "r" }},
   {{ from = "src{v}/{'old' if v == 1 else 'new'}/*", to = "{{drawer}}/{'old' if v == 1 else 'new'}" }},
-  {{ from = "src{v}/lib/*", to = "LIBS:alpacatest" }} ]
+  {{ from = "src{v}/lib/*", to = "LIBS:alpacatest" }},
+  {{ from = "src{v}/kick/*", to = "SYS:Kickstart/alpacatest", replace = "always", restart = "none" }} ]
 [[assign]]
 name = "ALPTEST"
 path = "{{drawer}}/{'old' if v == 1 else 'new'}"
@@ -90,7 +94,7 @@ picture = "icon{v}.png"
     lines = ['FailAt 100', KEEP, OFF + ' >NIL:']
     for k, (before, cmd) in SETUP.items():
         lines += [f'{U}treesum -t "## {k} base"', CLEAN, *before, SUM, cmd, SUM]
-    lines += [f'{U}treesum -t "## contents"', CLEAN, *SETUP['update'][0], SETUP['update'][1], U + 'treesum -v Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest', 'Type S:User-Startup', CLEAN]
+    lines += [f'{U}treesum -t "## contents"', CLEAN, *SETUP['update'][0], SETUP['update'][1], U + 'treesum -v Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest SYS:Kickstart/alpacatest', 'Type S:User-Startup', CLEAN]
     open(os.path.join(d, 'base.txt'), 'w', newline='\n').write('\n'.join(lines) + '\n')
 
 def base(text):

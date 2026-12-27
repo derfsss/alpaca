@@ -227,6 +227,22 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 - A file the user has changed is kept.
 - If the Amiga has to be restarted, the last page offers it. See below.
 
+### Files that belong to others
+
+System software, such as a graphics driver, has to replace, change and remove files that it didn't install. Added on
+27 December 2026 for that:
+
+- `replace` says for each file what happens to one that is there already: only an older one is replaced, always, or never.
+- A script can also edit a text file, copy a file, and remove one. It says what it wants, and Alpaca does it, so all of it
+  can be undone.
+- `backups = true` keeps every such file as `<name>.bak-<date>`. A drawer can only be removed with it.
+- `place` gives the drawer a fixed place, for packages whose own drawer only has documents.
+- `uninstall = false` is for what the Amiga may need to start.
+- **The order protects the start of the Amiga.** A file in `SYS:Kickstart` that is there already is written beside the old one,
+  and swapped only when everything else is on the disk. Then text files are changed, `Kicklayout` among them, and only then
+  old files are removed. So `Kicklayout` never names a file that isn't there yet, or that has gone.
+- One file can only be changed once in an installation.
+
 ## Restarting
 
 `IExec->ColdReboot()` is the **warm** restart: it doesn't load the files in `SYS:Kickstart` again. `IExec->IceColdReboot()`
@@ -352,9 +368,10 @@ the program wrote itself.
 variables, startup lines, small text files, running programs, scripts, all the safety steps, update, uninstall, installing
 from the Shell without questions, problem report, command-line builder and checker.
 
-**Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer.
+**Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer,
+files that belong to others, Kickstart modules.
 
-**Later:** links between files, edits in other programs' text files, themes, sound, passwords, downloads, Kickstart modules, signing, online updates, preview on Windows,
+**Later:** links between files, themes, sound, passwords, downloads, signing, online updates, preview on Windows,
 visual editor, packages in parts, an "Installed programs" window, AmiUpdate and OS4Depot output,
 automatic install tests.
 

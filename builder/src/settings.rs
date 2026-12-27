@@ -51,6 +51,14 @@ pub struct Package {
     pub name: String,
     pub version: String,
     pub drawer: String,
+    /// Its drawer always goes here, for example "SYS:Documentation". Then the user isn't asked.
+    pub place: Option<String>,
+    /// Keep files of others that are replaced, changed or removed, as "<name>.bak-<date>".
+    #[serde(default)]
+    pub backups: bool,
+    /// For what the Amiga may need to start, such as a graphics driver.
+    #[serde(default = "yes")]
+    pub uninstall: bool,
     /// Given to every file. Without it each file keeps its own date.
     pub date: Option<toml::value::Datetime>,
     /// An icon in the drawer that uninstalls. Without this setting, there is one if there is any [[icon]].
@@ -91,10 +99,20 @@ pub enum Restart {
     Cold = 3,
 }
 
+/// What happens to a file that is there already and isn't this package's.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Replace {
+    /// Only an older version, by the "$VER:" in both. The default outside the drawer.
+    Older = 0,
+    Always = 1,
+    Never = 2,
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct IconFor {
-    /// {drawer} itself, or a file or drawer in it.
+    /// {drawer} itself, a file or drawer in it, or one in a system place, like "SYS:Prefs/MyPrefs".
     #[serde(rename = "for")]
     pub of: String,
     pub picture: String,
@@ -311,6 +329,7 @@ pub struct Files {
     /// If one of these files is written.
     #[serde(default)]
     pub restart: Restart,
+    pub replace: Option<Replace>,
     #[serde(default)]
     pub comment: String,
 }
@@ -346,6 +365,14 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     }
     shown(&p.name)?;
     check_part(&p.drawer)?;
+    if let Some(at) = &p.place {
+        let wrong = || format!("package.place \"{at}\": use a system place, for example SYS:Documentation");
+        let (volume, rest) = at.split_once(':').ok_or_else(wrong)?;
+        if !crate::actions::PLACES.contains(&format!("{volume}:").as_str()) { return Err(wrong()) }
+        if !rest.is_empty() { for part in rest.split('/') { check_part(part)?; } }
+        if s.part_of.is_some() { return Err("package.place can't be used together with [part_of]".into()) }
+    }
+    if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
     if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
     if let Some(h) = &s.part_of {
         if h.id == p.id || h.id.is_empty() { return Err(format!("part_of id \"{}\": it has to be the id of another package", h.id)) }

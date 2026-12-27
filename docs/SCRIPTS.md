@@ -42,6 +42,14 @@ undoing, updating and uninstalling work for a script's changes too, with nothing
 | `alpaca.compare(a, b)` | Compares versions: less than 0, 0, or more than 0 |
 | `alpaca.memory()` | All memory, in MB |
 | `alpaca.get_variable(name)` | A variable of AmigaOS, or nil |
+| `alpaca.size(path)` | The size of a file in bytes, or nil |
+| `alpaca.contains(path, text)` | true if this text is somewhere in the file, which can be a program |
+| `alpaca.list(drawer)` | The names of everything in a drawer, as a table |
+| `alpaca.cards()` | The graphics cards, as a table of texts such as `"1002:67ef"` (vendor and device), or nil if that can't be found out |
+| `alpaca.machine()` | The name of the Amiga, and the number of its processor type (`GCIT_Model` in AmigaOS's `exec/exectags.h`) |
+| `alpaca.lock(component, yes)` | As `select()`, and the user can't change it. Only in `start()` and `check()` |
+| `alpaca.describe(component, text)` | Another description, for example why it is locked |
+| `alpaca.skip(field)` | Leaves out the form that has this question. Only in `start()`. The answer is then the default, or what `set()` gave |
 | `alpaca.say(text)` | Shows a line on the Ready page and at the end |
 | `alpaca.stop(text)` | Stops. In `check()`, the user sees the text and stays on the page |
 
@@ -54,6 +62,10 @@ Only in `plan()`:
 | `alpaca.variable(name, value)` | A variable in `ENV:` and `ENVARC:` |
 | `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings` |
 | `alpaca.convert(file, text)` | New contents for a settings file that is there, also if the user changed it. See below |
+| `alpaca.replace(file)` | A file of the package, named as in the package, is written whatever version is there. Also `ENVARC:name` after `variable("name", ...)` |
+| `alpaca.edit(path, text)` | New contents for a text file that belongs to others. See below |
+| `alpaca.copy(from, to)` | Copies a file of this Amiga |
+| `alpaca.remove(path)` | Removes a file. A drawer too, if the package has `backups = true` |
 | `alpaca.run(command)` | A command for after the installation. **Alpaca can't undo what it does** |
 | `alpaca.restart(kind)` | The Amiga has to be restarted afterwards: `"warm"`, or `"cold"` for files in `SYS:Kickstart` |
 
@@ -84,6 +96,26 @@ end
 - The old file stays beside the new one, for example as `game.cfg.1.1`, until another version is installed.
 - It is part of the plan: a dry run shows it, and if anything goes wrong the old file is back.
 - It is for text files. For others, let your program convert them when it starts, or use `[[run]]`, which can't be undone.
+
+## Files that belong to others
+
+Sometimes an installer has to change a file of AmigaOS or remove what an old installer left. `edit()`, `copy()` and `remove()`
+do that as part of the plan: a dry run lists it, and if anything goes wrong or the power fails, it is undone.
+
+```lua
+function plan()
+  local list = alpaca.read("DEVS:mylist")
+  if list and not list:find("mydevice", 1, true) then alpaca.edit("DEVS:mylist", list .. "mydevice\n") end
+  alpaca.remove("LIBS:myoldname.library")
+end
+```
+
+- Take paths with the complete name. A file can be changed only once by the same installer. That includes `S:User-Startup`,
+  which Alpaca changes itself when the package has assigns or startup lines.
+- With `backups = true` in `[package]`, the old file stays as `<name>.bak-<date>`.
+- **Uninstalling doesn't take these changes back.** They aren't in the record.
+- Alpaca first writes all new files, then changes texts, then removes. So a text never names a file that isn't there yet.
+- Change only the lines you know, and leave everything else as it is. Test the script on copies of real files.
 
 Lua's `string`, `table` and `math` are there. `io`, `os`, `package`, `debug`, `load` and similar functions are not.
 

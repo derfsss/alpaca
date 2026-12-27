@@ -18,7 +18,7 @@ static void put(Journal *j, Kind kind, uint32_t protection, const char *path, co
         if (!l) { j->bad = 1; return; }
         j->list = l; j->room = room;
     }
-    Change c = {kind, protection, strdup(path), backup ? strdup(backup) : NULL};
+    Change c = {kind, protection, strdup(path), backup ? strdup(backup) : NULL, 0};
     if (!c.path || (backup && !c.backup)) { free(c.path); free(c.backup); j->bad = 1; return; }
     j->list[j->n++] = c;
 }
@@ -39,6 +39,26 @@ void journal_add(Journal *j, Kind kind, const char *path)
     }
     j->bad = 1;
 }
+
+void journal_keep(Journal *j, Kind kind, const char *path, const char *suffix)
+{
+    char backup[PATHLEN], end[40];
+    uint32_t protection = 0;
+    look(path, &protection);
+    for (int n = 1; n < 1000; n++) {
+        if (n == 1) strlcpy(end, suffix, sizeof end); else snprintf(end, sizeof end, "%s-%d", suffix, n);
+        if (strlcpy(backup, path, sizeof backup) >= sizeof backup) break;
+        char *name = IDOS->FilePart(backup);
+        if (strlen(name) + strlen(end) > 107) name[107 - strlen(end)] = 0;       /* no file system has longer names */
+        if (strlcat(backup, end, sizeof backup) >= sizeof backup) break;
+        int taken = look(backup, NULL) != NOTHING;
+        for (uint32_t i = 0; i < j->n && !taken; i++) taken = j->list[i].backup && same_name(j->list[i].backup, backup);
+        if (!taken) { put(j, kind, protection, path, backup); return; }
+    }
+    j->bad = 1;
+}
+/* Only names of our own are deleted at the end. */
+static int is_ours(const char *backup) { return !strncmp(IDOS->FilePart(backup), "alpaca-old-", 11); }
 
 /* Every volume that the changes touch, once each. */
 static int flush_volumes(const Journal *j)
@@ -96,15 +116,15 @@ const char *journal_apply(Change *c)
     return step("change made") ? TESTED : NULL;
 }
 
-/* The file is missing only for a moment, which matters for S:User-Startup. */
-const char *journal_swap(const Change *c, const char *ready)
+/* The file is missing only for a moment, which matters for S:User-Startup and for what starts the Amiga. */
+const char *journal_swap(const Change *c, const char *ready, uint32_t protection)
 {
     if (c->protection & (EXDF_NO_DELETE | EXDF_NO_WRITE)) IDOS->SetProtection(c->path, 0);
     if (step("edit: protection cleared")) return TESTED;
     if (!IDOS->Rename(c->path, c->backup)) return fail("Could not replace", c->path);
     if (step("edit: old file moved")) return TESTED;
     if (!IDOS->Rename(ready, c->path)) return fail("Could not replace", c->path);
-    IDOS->SetProtection(c->path, c->protection);
+    IDOS->SetProtection(c->path, protection);
     return step("edit: new file in place") ? TESTED : NULL;
 }
 
@@ -157,7 +177,7 @@ static const char *finish(Journal *j)
     const char *err = NULL;
     for (uint32_t i = 0; i < j->n; i++) {
         Change *c = &j->list[i];
-        if ((c->kind == MOVE_AWAY || c->kind == EDIT_FILE) && !delete_it(c->backup)) err = fail("Could not remove the old file", c->backup);
+        if ((c->kind == MOVE_AWAY || c->kind == EDIT_FILE) && is_ours(c->backup) && !delete_it(c->backup)) err = fail("Could not remove the old file", c->backup);
         if (step("finish: old file removed")) return TESTED;
     }
     for (uint32_t i = 0; i < j->n; i++)

@@ -13,6 +13,7 @@ typedef struct {
     const char **assigns, **shared;   /* names of assigns; "sha path" of shared files, which stay */
     const char **settings;       /* files and drawers that are the user's own, named like files */
     const char *home;            /* the id of the program whose drawer it is in, or NULL */
+    int permanent;               /* it can't be uninstalled */
     int restart;                 /* what the package asks for, also after uninstalling, or 0 */
     const char *startup;         /* the name of its block in S:User-Startup, or NULL */
     uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nvalues, nsettings;

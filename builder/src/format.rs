@@ -122,7 +122,8 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     ix.n(8, start);
     ix.sha(runtime);
     let p = &s.package;
-    for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?] { ix.str(&t) }
+    for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?, amiga_text(p.place.as_deref().unwrap_or(""))?] { ix.str(&t) }
+    ix.n(1, p.backups as u64 | (!p.uninstall as u64) << 1);
     let (id, name, file) = s.part_of.as_ref().map_or(("", "", ""), |h| (&h.id, &h.name, &h.file));
     for t in [amiga_text(id)?, shown(name)?, amiga_text(file)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);
@@ -196,6 +197,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.n(4, f.protection as u64);
         ix.n(4, f.date as u64);
         ix.n(1, f.restart as u64);
+        ix.n(1, f.replace as u64);
         ix.sha(&f.data);
     }
     seal(&mut out, start, &ix.0);

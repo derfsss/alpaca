@@ -6,9 +6,10 @@
 
 typedef struct { uint64_t offset; uint32_t packed, size; uint8_t method; uint8_t sha[32]; } Block;
 /* A name with a colon is a shared file outside the drawer. */
-typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart; uint8_t sha[32]; } File;
+typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart, replace; uint8_t sha[32]; } File;
+enum { REPLACE_OLDER, REPLACE_ALWAYS, REPLACE_NEVER };           /* what happens to somebody else's file with this name */
 enum { RESTART_AUTO, RESTART_NONE, RESTART_WARM, RESTART_COLD };              /* the stronger, the higher */
-typedef struct { const char *id, *name, *about; int required, selected; } Component;
+typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; } Component;   /* the script sets the last two */
 typedef struct { int picture; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
 enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE, PAGE_PROGRESS };    /* a notice is only shown with the licences, the text for the progress page there too */
 enum { FIELD_TEXT = 1, FIELD_CHECK, FIELD_CHOICE };
@@ -19,13 +20,13 @@ typedef struct {
     char *value;                    /* form.c */
     void *gadget;                   /* window.c */
 } Field;
-typedef struct { int kind; const char *title, *intro; uint32_t text, nfields; Field *fields; } Page;
+typedef struct { int kind; const char *title, *intro; uint32_t text, nfields; Field *fields; int skip; } Page;    /* skip: the script leaves this form out */
 typedef struct {
     const char *names, **keys, **values;
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_LAST = DO_LATER, DO_CONVERT };   /* DO_CONVERT comes only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_LAST = DO_LATER, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */
@@ -34,6 +35,8 @@ typedef struct {
     BPTR fh;
     uint8_t *index;                 /* the strings below point into this */
     const char *id, *name, *version, *drawer;
+    const char *place;              /* its drawer always goes here, or "" */
+    int flags;                      /* of the following */
     const char *home_id, *home_name, *home_file;   /* the program whose drawer this goes into, and a file it has there; or "" */
     uint64_t start, total;          /* where the package begins; size of all files */
     uint8_t runtime_sha[32];
@@ -48,6 +51,8 @@ typedef struct {
     uint32_t ncomponents, nresources, npages, nactions, nlanguages, banner, script;    /* the last two are 1 more than their resource, or 0 */
     uint64_t files_at;              /* the resources come before the files */
 } Package;
+
+enum { BACKUPS = 1, PERMANENT = 2 };                            /* keep replaced files of others; it can't be uninstalled */
 
 /* Files and actions with component 0xffff are always installed. */
 static inline int is_chosen(const uint8_t *selected, uint32_t component) { return component == 0xffff || selected[component]; }

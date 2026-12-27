@@ -10,11 +10,17 @@ typedef struct { char *path, *ready; Text text; int swap; } Edit;
 enum { IS_NEW = 1, REPLACES };
 /* A copy of the user's file, made when uninstalling. Both are numbers of changes in the plan. */
 typedef struct { uint32_t from, to; uint64_t size; } Copy;
+/* A file of this Amiga that the script copies. */
+typedef struct { char *from, *to; } Transfer;
 typedef struct {
     Package *p;                  /* NULL when uninstalling */
     Record old;                  /* the installed version, if there is one */
     Journal j;
     Text record;
+    char **ready;                /* files that the Amiga needs to start are written under this name first, and */
+    uint32_t *swap;              /* this is their change in the plan */
+    Transfer *transfers;
+    uint32_t ntransfers;
     uint8_t *todo, *runtime;     /* which files to write, IS_NEW or REPLACES; the new shared copy, if it needs one */
     uint64_t bytes;
     int started;                 /* job_run() was called */

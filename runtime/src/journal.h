@@ -10,13 +10,15 @@ typedef enum {
     MOVE_AWAY = 'o',        /* path exists, and is renamed to backup. A new file may take its place */
     DROP_DRAWER = 'r'       /* at the very end, delete this drawer if it is empty */
 } Kind;
-typedef struct { Kind kind; uint32_t protection; char *path, *backup; } Change;
+typedef struct { Kind kind; uint32_t protection; char *path, *backup; int late; } Change;    /* late: not before the new files are in place */
 typedef struct { Change *list; uint32_t n, room, names; int bad; char file[64]; } Journal;
 
 void journal_add(Journal *j, Kind kind, const char *path);   /* finds backup name and protection itself */
+/* The same for MOVE_AWAY and EDIT_FILE, but the old file stays for the user: "x.library" becomes for example "x.library.bak-20261227". */
+void journal_keep(Journal *j, Kind kind, const char *path, const char *suffix);
 const char *journal_begin(Journal *j);                       /* the plan is on the disk when this returns */
 const char *journal_apply(Change *c);                        /* makes a drawer, or moves a file away */
-const char *journal_swap(const Change *c, const char *ready); /* for EDIT_FILE: puts the new text in place */
+const char *journal_swap(const Change *c, const char *ready, uint32_t protection);    /* for EDIT_FILE: puts the new file in place */
 const char *journal_commit(Journal *j);                      /* after this it can't be undone any more */
 const char *journal_undo(Journal *j);
 void journal_free(Journal *j);

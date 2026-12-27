@@ -69,7 +69,7 @@ static int safe_settings(const char *s)
 /* Names inside the chosen drawer, without a leading or double slash, or in one of a few system places. */
 static int safe_name(const char *s)
 {
-    static const char *const places[] = {"C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SOBJS:", "SYS:"};
+    static const char *const places[] = {"C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SDK:", "SOBJS:", "SYS:"};
     for (unsigned i = 0; strchr(s, ':') && i < sizeof places / sizeof *places; i++)
         if (!strncmp(s, places[i], strlen(places[i]))) { s += strlen(places[i]); break; }
     if (!*s || *s == '/') return 0;
@@ -101,6 +101,7 @@ const char *package_open(Package *p, const char *path)
     if (num(&in, 8) != p->start) return DAMAGED;
     sha(&in, p->runtime_sha);
     p->id = str(&in); p->name = text(&in); p->version = str(&in); p->drawer = str(&in);
+    p->place = str(&in); p->flags = (int)num(&in, 1);
     p->home_id = str(&in); p->home_name = text(&in); p->home_file = str(&in);
     p->nblocks = (uint32_t)num(&in, 4);
     if (in.bad || p->nblocks > len / 49) return DAMAGED;
@@ -196,8 +197,8 @@ const char *package_open(Package *p, const char *path)
     for (uint32_t i = 0; i < p->nfiles; i++) {
         File *f = &p->files[i];
         f->name = str(&in); f->comment = str(&in); f->version = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
-        f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); f->restart = (int)num(&in, 1); sha(&in, f->sha);
-        if (in.bad || !safe_name(f->name) || f->restart > RESTART_COLD || (f->component != 0xffff && f->component >= p->ncomponents) || f->size > total) return DAMAGED;
+        f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); f->restart = (int)num(&in, 1); f->replace = (int)num(&in, 1); sha(&in, f->sha);
+        if (in.bad || !safe_name(f->name) || f->restart > RESTART_COLD || f->replace > REPLACE_NEVER || (f->component != 0xffff && f->component >= p->ncomponents) || f->size > total) return DAMAGED;
         total -= f->size;
     }
     if (total || in.p != in.end) return DAMAGED;

@@ -84,12 +84,13 @@ static void shell_progress(const char *what, uint64_t done, uint64_t total)
 static const char *choose(const Package *p, const char *list, uint8_t *selected)
 {
     int all = same_name(list, "all");
-    for (uint32_t i = 0; i < p->ncomponents; i++) selected[i] = all || p->components[i].required;
+    for (uint32_t i = 0; i < p->ncomponents; i++) if (!p->components[i].locked) selected[i] = all || p->components[i].required;
     while (!all && *list) {
         size_t n = strcspn(list, ",");
         uint32_t i = 0;
         while (i < p->ncomponents && (strncmp(p->components[i].id, list, n) || p->components[i].id[n])) i++;
         if (i == p->ncomponents) return "There is no such component. LIST shows them.";
+        if (p->components[i].locked && !selected[i]) return "This component can't be used on this Amiga. LIST shows them all.";
         selected[i] = 1;
         list += n + (list[n] != 0);
     }

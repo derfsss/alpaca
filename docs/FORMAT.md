@@ -24,7 +24,8 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
 ## Index
 
 1. Where the blocks start (8 bytes), as in the trailer. SHA-256 of the runtime (32 bytes).
-2. Strings: package id, name, version, drawer; then the id and name of the program whose drawer this package goes into, and a
+2. Strings: package id, name, version, drawer, and the place that the drawer always goes to, or an empty string. Flags (1 byte):
+   1 keep replaced files of others, 2 it can't be uninstalled. Then strings: the id and name of the program whose drawer this package goes into, and a
    file in that drawer, or three empty strings.
 3. Number of blocks (4 bytes). For each: position (8), packed size (4), unpacked size (4), method (1), SHA-256 of the
    packed data (32).
@@ -58,11 +59,11 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
 
     In the second string of 1, 2, 3, 4 and 7, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
-   date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; SHA-256 of the contents (32).
+   date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; what happens to a file of somebody else (1): 0 replace an older version, 1 replace it always, 2 never; SHA-256 of the contents (32).
 
 Names use `/` between drawers. They are inside the chosen drawer, or start with one of `C:` `CLASSES:` `DEVS:` `ENVARC:`
-`FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
-there already is never replaced, and uninstalling leaves them.
+`FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SDK:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
+there already is not replaced, unless the file says so, and uninstalling leaves them.
 
 ## Blocks
 

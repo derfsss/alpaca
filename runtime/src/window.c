@@ -284,10 +284,10 @@ static void make_parts(void)
     for (uint32_t i = 0; i < pkg->ncomponents; i++) {
         const Component *c = &pkg->components[i];
         struct Node *n = IListBrowser->AllocListBrowserNode(3, LBNA_CheckBox, TRUE, LBNA_Checked, selected[i], LBNA_UserData, i,
-            LBNA_Flags, c->required ? LBFLG_READONLY : 0,
+            LBNA_Flags, c->required || c->locked ? LBFLG_READONLY : 0,
             LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, c->name,
             LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_Text, size_text(part_size((int)i)),
-            LBNA_Column, 2, LBNCA_CopyText, TRUE, LBNCA_Text, *c->about ? c->about : c->required ? tr("Always installed") : "", TAG_DONE);
+            LBNA_Column, 2, LBNCA_CopyText, TRUE, LBNCA_Text, *c->note ? c->note : *c->about ? c->about : c->required ? tr("Always installed") : "", TAG_DONE);
         if (n) IExec->AddTail(&part_nodes, n);
     }
     SET_IN(parts, LISTBROWSER_Labels, &part_nodes);
@@ -297,7 +297,7 @@ static void read_parts(void)
     for (struct Node *n = IExec->GetHead(&part_nodes); n; n = IExec->GetSucc(n)) {
         uint32 checked = 0, i = 0;
         IListBrowser->GetListBrowserNodeAttrs(n, LBNA_Checked, &checked, LBNA_UserData, &i, TAG_DONE);
-        selected[i] = checked || pkg->components[i].required;
+        if (!pkg->components[i].locked) selected[i] = checked || pkg->components[i].required;
     }
 }
 
@@ -441,7 +441,7 @@ static const char *end_text(const char *err)
             head = head > strlen((char *)own) ? strlen((char *)own) : head;
             text_add(&page_text, "%.*s", (int)head, (char *)own);
         } else view_add(&page_text, 'h', tr("Installation complete"));
-        snprintf(t, sizeof t, tr("%.200s has been installed in %.1800s"), pkg->name, job.drawer);
+        snprintf(t, sizeof t, tr(*pkg->place ? "%.200s has been installed. Its own drawer is %.1800s" : "%.200s has been installed in %.1800s"), pkg->name, job.drawer);
         view_add(&page_text, 'p', t);
         if (job.restart) view_add(&page_text, 'p', restart_text(&job));
         if (own) text_add(&page_text, "%s", (char *)own + head);
@@ -467,16 +467,16 @@ static int make_steps(int update)
     if (!(steps = calloc(pkg->npages + 7, sizeof *steps))) return 0;
     for (uint32_t i = 0; i < pkg->npages; i++) {
         const Page *g = &pkg->pages[i];
-        if (g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
+        if (!g->skip && g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
     }
     Text list = {0};
     if (missing_files(pkg, &list, 1)) add_step(S_MISSING, tr("Missing files"), 0);
     text_free(&list);
     int choice = 0;
-    for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required;
+    for (uint32_t i = 0; i < pkg->ncomponents; i++) choice |= !pkg->components[i].required && !pkg->components[i].locked;
     if (choice) add_step(S_PARTS, tr("Components"), 0);
     static char home[PATHLEN];
-    at_home = !update && !first_drawer && find_home(pkg, home);
+    at_home = !update && (*pkg->place || (!first_drawer && find_home(pkg, home)));
     if (!update && !at_home) add_step(S_DRAWER, tr("Drawer"), 0);
     add_step(S_READY, tr("Ready"), 0);
     add_step(S_WORK, tr("Installing"), 0);
