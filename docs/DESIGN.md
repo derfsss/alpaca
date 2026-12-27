@@ -92,7 +92,7 @@ Not repeated: the X5000, other file systems, and the installer over 2 GB.
 
 **Version 1.3** (27 December 2026). On QEMU with SFS: all scripts, the window test, menu and dock entries, web addresses, choices, log, downloads,
 5,687 cases with a failure or crash, and 20 power cuts, none wrong. Of the cuts with a runtime that saves nothing, `noflush:decision` went wrong as it has to.
-`noflush:before` went wrong only 3 times out of 5: SFS sometimes writes its buffers by itself just before the cut. So one right result of a cut before the
+`noflush:before` went wrong only 3 times out of 5, probably because SFS sometimes writes its buffers by itself just before the cut (not looked into). So one right result of a cut before the
 decision proves less than one from the decision on.
 On the X5000: the eight `.txt` scripts, menu and dock entries, web addresses, choices, log, the window test, and 5,689 cases, none wrong. No downloads or power cuts there.
 The graphics drivers' package was updated there, and the CPS-2 games were installed over a drawer without Alpaca.
