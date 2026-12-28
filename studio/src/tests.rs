@@ -1321,3 +1321,52 @@ fn undo_works_in_every_section() {
     click(&mut h, "New");
     assert!(h.state().new.is_some() && off(&h, "Undo") && off(&h, "Redo"));
 }
+
+/// The About window tells which copy this is, and shows the licence of everything in the program.
+#[test]
+fn about_shows_the_age_and_every_licence() {
+    let file = include_str!("../../LICENCES-STUDIO.txt");
+    // Every line that names a part is one in the list.
+    let named = file.split(&"=".repeat(100)).skip(1).map(|t| t.trim_start().lines().take_while(|l| !l.is_empty()).count()).sum::<usize>();
+    assert_eq!(about::PARTS.len(), named + 1);
+    assert!(about::PARTS.iter().all(|p| p.text.len() > 200 && p.version.chars().any(|c| c.is_ascii_digit())));
+    // What Cargo.lock has and the program uses was listed in this version.
+    let lock = include_str!("../../Cargo.lock").replace('\r', "");
+    for p in ["egui", "eframe", "winit", "wgpu", "rfd", "toml", "liblzma-sys", "epaint_default_fonts"] {
+        let l = about::PARTS.iter().filter(|x| x.name == p).collect::<Vec<_>>();
+        assert!(!l.is_empty() && l.iter().all(|x| lock.contains(&format!("name = \"{p}\"\nversion = \"{}\"", x.version))), "run builder/licences.py: {p}");
+    }
+    let d = folder("about");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    h.run_steps(3);
+    let was = toml(&h);
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: About...");
+    h.get_by_label_contains(about::MADE);
+    h.get_by_label_contains(&format!("with Alpaca {}", alpaca::VERSION));
+    h.get_by_label("Licence of Alpaca Studio");
+    picture(&mut h, "about");
+    // Behind it nothing listens.
+    for (m, k) in [(egui::Modifiers::COMMAND, egui::Key::Z), (egui::Modifiers::NONE, egui::Key::F5), (egui::Modifiers::COMMAND, egui::Key::S)] { h.key_press_modifiers(m, k); h.run_steps(3) }
+    assert!(toml(&h) == was && !h.state().viewing && h.state().project.as_ref().unwrap().changed() && h.state().about.is_some());
+    click(&mut h, "accesskit");
+    h.get_by_label("Licence of accesskit");
+    // The longest line and the smallest window.
+    let wide = about::PARTS.iter().enumerate().max_by_key(|p| p.1.text.lines().map(str::len).max()).unwrap().0;
+    h.state_mut().about = Some(wide);
+    h.set_size(vec2(640.0, 480.0));
+    h.run_steps(4);
+    picture(&mut h, "about-640");
+    h.key_press(egui::Key::C);
+    h.run_steps(3);
+    assert!(h.state().about.is_none());
+    // It is there without a package too.
+    let mut h = window(None);
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: About...");
+    assert!(h.state().about.is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h.state().about.is_none());
+}

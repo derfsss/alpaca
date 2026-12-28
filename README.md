@@ -406,6 +406,7 @@ to get the window. With arguments it works in the Shell:
   decides where its own pages are, such as the one for the drawer.
 - **Undo** and **Redo** (Ctrl+Z and Ctrl+Y, or the toolbar) work everywhere, also in the tree and after saving. Each action is one
   step, and Studio goes back to the section where it was made.
+- **About** in the Project menu shows the version, when this copy was made and from what, and the licences of everything in it.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building

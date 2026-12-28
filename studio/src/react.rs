@@ -208,19 +208,25 @@ pub fn at<R>(ui: &mut Ui, r: Rect, salt: impl Hash + std::fmt::Debug, add: impl 
 }
 /// A question in a window of its own. Gives the number of the button.
 pub fn requester(ctx: &egui::Context, title: &str, text: &str, buttons: &[&str]) -> Option<usize> {
-    let mut m = egui::Modal::new(Id::unique("requester")).frame(egui::Frame::NONE);
-    m.backdrop_color = Color32::from_black_alpha(40);
-    m.show(ctx, |ui| {
-        let g = ui.painter().layout(text.into(), FontId::proportional(SIZE), TEXT, 520.0);
-        let size = vec2(g.size().x.max(buttons.len() as f32 * 130.0).max(260.0) + 44.0, g.size().y + 116.0);
-        let (r, _) = ui.allocate_exact_size(size, Sense::hover());
-        let (inside, _) = borders(ui.painter(), r, title, true, 1.0, &[]);
-        paper(ui.painter(), inside, 1.0);
-        let b = Rect::from_min_max(inside.min + vec2(4.0, 4.0), pos2(inside.right() - 4.0, inside.bottom() - HIGH - 9.0));
+    let g = ctx.fonts_mut(|f| f.layout(text.into(), FontId::proportional(SIZE), TEXT, 520.0));
+    let size = vec2(g.size().x.max(buttons.len() as f32 * 130.0).max(260.0) + 44.0, g.size().y + 116.0);
+    panel(ctx, title, size, buttons, |ui| {
+        let b = ui.max_rect();
         well(ui.painter(), b, WELL);
         ui.painter().galley(b.center() - g.size() / 2.0, g, TEXT);
         // The words are also there for those who can't see them.
         ui.interact(b, Id::unique("requester text"), Sense::hover()).widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    })
+}
+/// A window over the others, with a row of buttons at the bottom. Gives the number of the button.
+pub fn panel(ctx: &egui::Context, title: &str, size: Vec2, buttons: &[&str], add: impl FnOnce(&mut Ui)) -> Option<usize> {
+    let mut m = egui::Modal::new(Id::unique("requester")).frame(egui::Frame::NONE);
+    m.backdrop_color = Color32::from_black_alpha(40);
+    m.show(ctx, |ui| {
+        let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+        let (inside, _) = borders(ui.painter(), r, title, true, 1.0, &[]);
+        paper(ui.painter(), inside, 1.0);
+        at(ui, Rect::from_min_max(inside.min + vec2(4.0, 4.0), pos2(inside.right() - 4.0, inside.bottom() - HIGH - 9.0)), "inside", add);
         at(ui, Rect::from_min_max(pos2(inside.left() + 4.0, inside.bottom() - HIGH - 4.0), inside.max - vec2(4.0, 4.0)), "buttons", |ui| spread(ui, buttons))
     }).inner
 }

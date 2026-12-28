@@ -15,3 +15,8 @@
 
 flate2, globset, liblzma, png, serde, sha2, toml, walkdir, and what they use. The full list with every licence text is
 [LICENCES-BUILDER.txt](LICENCES-BUILDER.txt), written by `builder/licences.py`. It has to go with `alpaca.exe`.
+
+## In Alpaca Studio
+
+The builder with everything above, egui, wgpu, winit, rfd, and what they use, and the font DejaVu Sans 2.37. The full list is
+[LICENCES-STUDIO.txt](LICENCES-STUDIO.txt), written by the same script. It is inside `AlpacaStudio.exe`: Project, About.

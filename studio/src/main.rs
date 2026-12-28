@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 //! The window for making installers. What it does with a package is in the builder's library, so another window can do the same.
 
+mod about;
 mod amiga;
 mod tree;
 mod forms;
@@ -81,6 +82,8 @@ pub struct Studio {
     pub package: Option<unpacking::Unpacking>,
     pub said: Option<(bool, String)>,
     pub ask: Option<After>,
+    /// The About window is open, with this licence.
+    pub about: Option<usize>,
     pub outside: Vec<PathBuf>,
     pub checked: Option<Result<Vec<Finding>, String>>,
     pub built: Option<Result<Vec<String>, String>>,
@@ -105,7 +108,7 @@ impl Studio {
         react::style(ctx);
         let (send, receive) = channel();
         Studio {
-            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
+            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
             progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), was: project::Place { section: Section::Program, viewing: false, tree: false, page: 0, step: 0, case: (0, 0), at: HashMap::new() }, focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
@@ -295,7 +298,7 @@ impl Studio {
             self.outside.clear();
             let Some(p) = &mut self.project else { return };
             if let Err(e) = if n == 0 { p.take_theirs() } else { p.save(true) } { self.said = Some((true, e)) }
-        }
+        } else if let Some(at) = &mut self.about && !about::show(ui.ctx(), at) { self.about = None }
     }
 
     /* ---- the window ---- */
@@ -405,13 +408,13 @@ impl Studio {
         let (open, changed, undo, redo) = (p.is_some(), p.is_some_and(Project::changed), p.is_some_and(Project::can_undo), p.is_some_and(Project::can_redo));
         let sections: Vec<(&str, &str, bool)> = SECTIONS.iter().map(|s| (s.1, "", open)).collect();
         let chosen = react::menus(ui, &[
-            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("Quit", "", true)]),
+            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
             ("Edit", vec![("Undo", "Ctrl Z", undo), ("Redo", "Ctrl Y", redo)]),
             ("Settings", sections),
             ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
         ]);
         // Behind a question nothing listens.
-        let quiet = self.ask.is_none() && self.outside.is_empty();
+        let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none();
         let key = |ui: &Ui, m, k| quiet && ui.input_mut(|i| i.consume_key(m, k));
         use egui::{Key as K, Modifiers as M};
         // Before a text field sees them: it would only know about itself. With Shift first, because Ctrl Z would take that too.
@@ -423,6 +426,7 @@ impl Studio {
             Some("Open...") => self.pick(Want::Open),
             Some("Save") => self.save(),
             Some("Unpack an installer...") => self.pick(Want::Unpack),
+            Some("About...") => self.about = Some(0),
             Some("Quit") => self.leave(After::Close),
             Some("Undo") => self.back(false),
             Some("Redo") => self.back(true),

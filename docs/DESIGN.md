@@ -646,4 +646,7 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   case which setting it comes from, so an AmigaOS version can have the same. Only the package's own pages have an order. The
   runtime decides about all others, and about every case, so those have no place that could be changed: "Edit" opens their setting.
 
-**Still missing:** its own icon; the list of other people's licences, which it needs before anyone else gets it.
+- **About** (the user's wish, 2026-12-28, after an old copy was mistaken for the new one twice): `studio/build.rs` puts the time and
+  the commit into the program. The licences are LICENCES-STUDIO.txt, from `builder/licences.py`, which stops if a part has no text.
+
+**Still missing:** its own icon.
