@@ -106,7 +106,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 return Err(whom(format!("the comment \"{}\" is longer than 79 characters", f.comment)));
             }
             let mut found = 0;
-            for (from, parts) in find(root, &f.from).map_err(whom)? {
+            for (from, parts) in find(root, &f.from, &|| false).map_err(whom)? {
                 let mut name = to.clone();
                 for (i, part) in parts.iter().enumerate() {
                     if i > 0 { name.push(b'/') }
@@ -207,8 +207,8 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
 }
 
 /// Files that match, each with its path below the last folder named without a pattern.
-/// `*` stays in one folder and `**` goes into folders.
-fn find(root: &Path, pattern: &str) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
+/// `*` stays in one folder and `**` goes into folders. stop: asked for each file, for a window where the pattern has changed meanwhile.
+pub fn find(root: &Path, pattern: &str, stop: &dyn Fn() -> bool) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     let pattern = pattern.replace('\\', "/");
     let parts: Vec<&str> = pattern.split('/').collect();
     let fixed = parts[..parts.len() - 1].iter().take_while(|p| !p.contains(['*', '?', '[', '{'])).count();
@@ -217,6 +217,7 @@ fn find(root: &Path, pattern: &str) -> Result<Vec<(PathBuf, Vec<String>)>, Strin
     let glob = GlobBuilder::new(&tail).literal_separator(true).build().map_err(|e| e.to_string())?.compile_matcher();
     let mut out = Vec::new();
     for e in walkdir::WalkDir::new(&base).sort_by_file_name() {
+        if stop() { return Err("stopped".into()) }
         let e = e.map_err(|e| format!("from = \"{pattern}\": {e}"))?;
         if !e.file_type().is_file() { continue }
         let below = e.path().strip_prefix(&base).unwrap();

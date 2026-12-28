@@ -72,9 +72,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
                 }
             }
         }
-        let title = p.title.clone().unwrap_or_else(|| match p.kind {
-            PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Progress => "Copyright and trademarks", PageKind::Form | PageKind::Notice => "Settings",
-        }.into());
+        let title = p.title.clone().unwrap_or_else(|| usual_title(p.kind).into());
         look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
     }
     // Before the installation the documents aren't there yet.
@@ -98,6 +96,11 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
         look.script = Some(look.add(Resource { picture: None, data: text.into_bytes() })?);
     }
     Ok(look)
+}
+
+/// For a page without a title of its own.
+pub fn usual_title(kind: PageKind) -> &'static str {
+    match kind { PageKind::Text => "Welcome", PageKind::Licence => "Licence", PageKind::Finish => "Finished", PageKind::Progress => "Copyright and trademarks", PageKind::Form | PageKind::Notice => "Settings" }
 }
 
 /// The same signs in the form that every AmigaOS font has.

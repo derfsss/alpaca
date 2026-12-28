@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod check;
+pub mod edit;
 pub mod files;
 pub mod format;
 pub mod icon;
@@ -8,8 +9,10 @@ pub mod lha;
 pub mod new;
 pub mod notices;
 pub mod pages;
+pub mod preview;
 pub mod script;
 pub mod settings;
+pub mod unpack;
 
 use std::path::Path;
 

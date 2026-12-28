@@ -2,7 +2,7 @@ use alpaca::settings::Kind;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Alpaca 1.4: makes self-running installers for AmigaOS 4
+const HELP: &str = concat!("Alpaca ", env!("CARGO_PKG_VERSION"), ": makes self-running installers for AmigaOS 4
 
   alpaca new <folder> [<template>]            start a package: simple, choices or full
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
@@ -10,7 +10,7 @@ const HELP: &str = "Alpaca 1.4: makes self-running installers for AmigaOS 4
          ... --trace <file>                   and what did a test run on an Amiga open?
   alpaca tracer [-o <file>]                   write AlpacaTrace, the Amiga program for that test run
   alpaca sum <file>                           the checksum and size of a file, for a download
-  alpaca --version | --help";
+  alpaca --version | --help");
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("alpaca 1.5"); return Ok(()) }
+        ["--version"] => { println!("alpaca {}", env!("CARGO_PKG_VERSION")); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),
