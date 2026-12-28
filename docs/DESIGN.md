@@ -629,5 +629,8 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - **The identifier's first part** is remembered in `%APPDATA%\Alpaca Studio\studio.toml`, so that it is written only once.
 - **Menus** in a line under the title, because Windows has no menu bar at the top of the screen. What each does is in one place, also for the keys.
 
-**Still missing:** forms for menus, AmiDock, web addresses, assigns, startup lines, scripts, languages, downloads, restarts of
-single files and `[part_of]`; its own icon; the list of other people's licences, which it needs before anyone else gets it.
+- **Every setting has a form** since 2026-12-28 (`forms.rs`, `system.rs`, `words.rs`). Values that belong together, such as a
+  download's address, size and checksum, come and go in one step. Size and checksum are read from a file that the user downloaded:
+  Studio itself never uses the network. Translations are changed in a table, and the preview shows them before they are saved.
+
+**Still missing:** moving and changing boxes in the decision tree; its own icon; the list of other people's licences, which it needs before anyone else gets it.

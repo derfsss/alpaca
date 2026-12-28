@@ -31,22 +31,22 @@ pub fn field(ui: &mut Ui, t: &mut String, hint: &str, wide: f32, label: Id) -> e
 pub fn example_id(ui: &mut Ui, id: &str) {
     if id.starts_with("org.example.") { row(ui, "", "", |ui, _| wrong(ui, "Replace org.example with your own web address, written backwards, such as com.github.yourname. Never change it after the first release.")); }
 }
-fn weak(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).weak()).wrap()); }
-fn wrong(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).color(react::WRONG)).wrap()); }
-fn get(p: &Project, path: &str) -> String { p.doc.as_ref().and_then(|d| d.text(path)).unwrap_or_default() }
-fn count(p: &Project, path: &str) -> usize { p.doc.as_ref().map_or(0, |d| d.count(path)) }
+pub fn weak(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).weak()).wrap()); }
+pub fn wrong(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).color(react::WRONG)).wrap()); }
+pub fn get(p: &Project, path: &str) -> String { p.doc.as_ref().and_then(|d| d.text(path)).unwrap_or_default() }
+pub fn count(p: &Project, path: &str) -> usize { p.doc.as_ref().map_or(0, |d| d.count(path)) }
 fn yes(p: &Project, path: &str) -> Option<bool> { p.doc.as_ref().and_then(|d| d.yes(path)) }
 
 impl Form<'_> {
     /// needed: an empty one stays in the file, so the reader sees that something is missing there.
-    fn text(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str, needed: bool) {
+    pub fn text(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str, needed: bool) {
         row(ui, name, help, |ui, l| {
             let mut t = get(self.p, path);
             let w = ui.available_width();
             if field(ui, &mut t, hint, w, l).changed() { self.p.set(path, (needed || !t.is_empty()).then(|| t.as_str().into())) }
         });
     }
-    fn file(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, needed: bool) {
+    pub fn file(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, needed: bool) {
         row(ui, name, help, |ui, l| {
             let mut t = get(self.p, path);
             let w = ui.available_width() - 30.0;
@@ -64,7 +64,7 @@ impl Form<'_> {
         });
     }
     /// The first choice is what it means without the setting.
-    fn choice(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, choices: &[(&str, &str)]) {
+    pub fn choice(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, choices: &[(&str, &str)]) {
         row(ui, name, help, |ui, _| { let w = ui.available_width(); self.one(ui, path, name, choices, w) });
     }
     fn one(&mut self, ui: &mut Ui, path: &str, name: &str, choices: &[(&str, &str)], wide: f32) {
@@ -75,7 +75,7 @@ impl Form<'_> {
         }
     }
     /// A list of texts, one in each line. While it is being written its empty lines stay.
-    fn lines(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+    pub fn lines(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
         row(ui, name, help, |ui, l| {
             let id = ui.scope_id().with(("list", path));
             let saved = self.p.doc.as_ref().map(|d| d.list(path)).unwrap_or_default();
@@ -89,13 +89,38 @@ impl Form<'_> {
             }
         });
     }
+    /// A text of several lines.
+    pub fn block(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        row(ui, name, help, |ui, l| {
+            let mut t = get(self.p, path);
+            let w = ui.available_width();
+            if react::edit(ui, TextEdit::multiline(&mut t).id_salt(path).hint_text(RichText::new(hint).color(react::OFF)).desired_rows(5).desired_width(w)).labelled_by(l).changed() { self.p.set(path, Some(t.as_str().into())) }
+        });
+    }
+    /// Old and new names, one pair in each line. While it is being written, lines that aren't finished stay.
+    fn names(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str) {
+        row(ui, name, help, |ui, l| {
+            let id = ui.scope_id().with(("names", path));
+            let saved = self.p.doc.as_ref().map(|d| d.pairs(path)).unwrap_or_default();
+            let full = |t: &str| t.lines().filter_map(|l| l.split_once("->")).map(|(a, b)| (a.trim().to_string(), b.trim().to_string())).filter(|x| !x.0.is_empty()).fold(Vec::new(), |mut l: Vec<(String, String)>, x| { if !l.iter().any(|y| y.0 == x.0) { l.push(x) } l });
+            let mut t = ui.data(|d| d.get_temp::<String>(id)).filter(|t| full(t) == saved).unwrap_or_else(|| saved.iter().map(|(a, b)| format!("{a} -> {b}")).collect::<Vec<_>>().join("\n"));
+            let w = ui.available_width();
+            if react::edit(ui, TextEdit::multiline(&mut t).hint_text(RichText::new("speed -> SPEED").color(react::OFF)).desired_rows(3).desired_width(w)).labelled_by(l).changed() {
+                self.p.set(path, Some(Val::Table(full(&t).into_iter().map(|(a, b)| (a, Val::Text(b))).collect())));
+                ui.data_mut(|d| { d.insert_temp(id, t); });
+            }
+        });
+    }
+    fn number(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        row(ui, name, help, |ui, l| { let mut t = get(self.p, path); if field(ui, &mut t, hint, 110.0, l).changed() { if let Ok(n) = t.parse::<i64>() { self.p.set(path, Some(Val::Number(n))) } else if t.is_empty() && !hint.is_empty() { self.p.set(path, None) } } });
+    }
     /// A list from the settings with its buttons under it: those that add, then Remove and the arrows.
     /// Gives the button that adds, if one was pressed, and the chosen line.
-    fn list(&mut self, ui: &mut Ui, of: &str, what: &str, high: f32, columns: &[(&str, f32)], line: &dyn Fn(&Project, &str) -> Row, add: &[&str]) -> (Option<usize>, Option<usize>) {
+    pub fn list(&mut self, ui: &mut Ui, of: &str, what: &str, high: f32, columns: &[(&str, f32)], line: &dyn Fn(&Project, &str) -> Row, add: &[&str]) -> (Option<usize>, Option<usize>) {
         let n = count(self.p, of);
         let mut at = self.at.get(of).copied().unwrap_or(0).min(n.saturating_sub(1));
         if let Some(i) = react::list(ui, of, high, columns, n, &|i| line(self.p, &format!("{of}.{i}")), (n > 0).then_some(at)) { at = i }
-        let mut b: Vec<(&str, String, bool)> = add.iter().map(|a| (*a, String::new(), true)).collect();
+        let mut b: Vec<(&str, String, bool)> = add.iter().map(|a| (*a, if *a == "Add" { format!("Add {what}") } else { String::new() }, true)).collect();
         b.extend([("Remove", format!("Remove {what}"), n > 0), ("^", format!("Move {what} up"), at > 0), ("v", format!("Move {what} down"), at + 1 < n)]);
         let hit = react::buttons(ui, &b);
         let mut added = None;
@@ -129,6 +154,10 @@ impl Studio {
                     Section::Look => look(ui, &mut f),
                     Section::Needs => needs(ui, &mut f),
                     Section::Earlier => earlier(ui, &mut f),
+                    Section::System => crate::system::system(ui, &mut f),
+                    Section::Workbench => crate::system::workbench(ui, &mut f),
+                    Section::Languages => crate::words::languages(ui, &mut f),
+                    Section::Script => crate::words::script(ui, &mut f),
                     Section::Build | Section::Text => {}
                 }
                 ui.add_space(8.0);
@@ -210,7 +239,6 @@ fn program(ui: &mut Ui, f: &mut Form) {
     f.text(ui, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
     f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "com.github.yourname.yourprogram", true);
     example_id(ui, &get(f.p, "package.id"));
-    if f.p.doc.as_ref().is_some_and(|d| d.has("part_of")) { weak(ui, format!("It goes into the drawer of {}: [part_of] in \"All settings\".", get(f.p, "part_of.name"))) }
     react::title(ui, "Installer");
     row(ui, "Make", "The .lha holds the installer and its icon", |ui, _| {
         let was = f.p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
@@ -233,7 +261,18 @@ fn program(ui: &mut Ui, f: &mut Form) {
     }
     if own || yes(f.p, "package.instructions") != Some(true) { f.file(ui, "package.manual", "Own instructions", "A text of yours about installing and removing it by hand, in place of the one by Alpaca", false) }
     react::title(ui, "On the user's Amiga");
-    f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false);
+    let pack = f.p.doc.as_ref().is_some_and(|d| d.has("part_of"));
+    row(ui, "", "", |ui, _| {
+        let mut on = pack;
+        react::check(ui, &mut on, "It goes into another program's drawer", "").on_hover_text("For levels, languages and other additions with an installer of their own");
+        if on != pack { if on { f.p.set_many(&[("part_of.id", "".into()), ("part_of.name", "".into()), ("part_of.file", "".into())]) } else { f.p.remove("part_of") } }
+    });
+    if pack {
+        f.text(ui, "part_of.name", "That program", "Its name, for sentences such as: MyGame is not in this drawer", "MyGame", true);
+        f.text(ui, "part_of.id", "Its identifier", "The one in the program's own Alpaca package", "com.github.yourname.mygame", true);
+        f.text(ui, "part_of.file", "A file of it", "In its drawer. It shows that the program is there if it was installed without Alpaca", "MyGame", true);
+    }
+    if !pack || !get(f.p, "package.place").is_empty() { f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false) }
     f.choice(ui, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
     f.choice(ui, "package.restart", "Restart", "", &[("auto", "Alpaca finds out if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
     f.check(ui, "package.uninstall", "It can be uninstalled", "Leave this out only for what the Amiga may need to start, such as a graphics driver", true);
@@ -280,6 +319,8 @@ fn files(ui: &mut Ui, f: &mut Form) {
     });
     f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
+    f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Alpaca finds out if it is needed"), ("none", "Not because of these files"), ("warm", "A warm one"), ("cold", "A cold one: for files in SYS:Kickstart")]);
+    f.text(ui, &format!("{at}.comment"), "Comment", "The comment of the files, as AmigaOS shows it", "none", false);
     match f.p.found.get(&get(f.p, &format!("{at}.from"))) {
         None => weak(ui, "Looking for the files..."),
         Some(Err(e)) => wrong(ui, e),
@@ -451,6 +492,7 @@ fn look(ui: &mut Ui, f: &mut Form) {
     f.file(ui, "look.banner", "Banner", "A PNG across the top of the window, 680 pixels wide or a little more", false);
     f.file(ui, "look.icon", "Installer's icon", "A PNG for the icon in the .lha. Without it, there is one that Alpaca brings", false);
     react::title(ui, "Icons");
+    if yes(f.p, "package.uninstall") != Some(false) { let usual = count(f.p, "icon") > 0; f.check(ui, "package.uninstall_icon", "An icon that uninstalls the program", "In its drawer", usual) }
     weak(ui, "Made on the user's Amiga, for the drawer and for programs that don't bring their own.");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.for")), get(p, &format!("{at}.picture"))], name: format!("Icon for {}", get(p, &format!("{at}.for"))), ..Default::default() };
     let (add, i) = f.list(ui, "icon", "icon", 129.0, &[("For", 1.0), ("Picture", 1.0)], &line, &["Add"]);
@@ -464,10 +506,12 @@ fn look(ui: &mut Ui, f: &mut Form) {
     f.file(ui, &format!("{of}.picture"), "Picture", "A PNG, or a finished .info file", true);
     if get(f.p, &format!("{of}.picture")).to_ascii_lowercase().ends_with(".info") { weak(ui, "A finished icon stays as it is."); return }
     f.file(ui, &format!("{of}.selected"), "When selected", "Another picture for when it is clicked", false);
+    crate::system::component(ui, f, &of);
     if get(f.p, &format!("{of}.for")) == "{drawer}" { return }
     f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
     if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", false) }
     f.lines(ui, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
+    f.number(ui, &format!("{of}.stack"), "Stack", "In bytes, for a program that needs more than usual", "as usual");
 }
 
 fn needs(ui: &mut Ui, f: &mut Form) {
@@ -490,7 +534,7 @@ fn needs(ui: &mut Ui, f: &mut Form) {
         let of = format!("requires.{i}");
         let kind = kind_of(f.p, &of);
         if kind == "memory" {
-            row(ui, "Memory in MB", "", |ui, l| { let mut t = get(f.p, &format!("{of}.memory")); if field(ui, &mut t, "", 80.0, l).changed() && let Ok(n) = t.parse::<i64>() { f.p.set(&format!("{of}.memory"), Some(Val::Number(n))) } });
+            f.number(ui, &format!("{of}.memory"), "Memory in MB", "", "");
         } else {
             f.text(ui, &format!("{of}.{kind}"), if kind == "file" { "File" } else { "Library" }, "", if kind == "file" { "FONTS:x.font" } else { "name.library" }, true);
             f.text(ui, &format!("{of}.version"), "Version", "This one or newer", "any", false);
@@ -498,7 +542,7 @@ fn needs(ui: &mut Ui, f: &mut Form) {
             if yes(f.p, &format!("{of}.later")) == Some(true) {
                 f.text(ui, &format!("{of}.note"), "Note", "What it is, or where to get it. It can have a link: [text](https://address)", "", false);
                 f.check(ui, &format!("{of}.optional"), "The program also works without it", "", false);
-                if f.p.doc.as_ref().is_some_and(|d| d.has(&format!("{of}.download"))) { weak(ui, "The installer can download it: see \"All settings\".") }
+download(ui, f, &of);
             }
         }
     }
@@ -510,6 +554,24 @@ fn needs(ui: &mut Ui, f: &mut Form) {
         f.text(ui, &format!("ignore.{i}.name"), "Name", "A name that the check found in your programs, and that nobody needs", "", true);
         f.text(ui, &format!("ignore.{i}.reason"), "Reason", "", "", true);
     }
+}
+
+/// For a requirement that can come later.
+fn download(ui: &mut Ui, f: &mut Form, of: &str) {
+    let at = format!("{of}.download");
+    let was = f.p.doc.as_ref().is_some_and(|d| d.has(&at));
+    row(ui, "", "", |ui, _| {
+        let mut on = was;
+        react::check(ui, &mut on, "The installer can download it", "").on_hover_text("Only if the user wants that. Make sure that its licence allows it");
+        if on != was { f.p.set(&at, on.then(|| Val::Table(vec![("from".into(), "https://".into()), ("sha256".into(), "".into()), ("size".into(), Val::Number(0))]))) }
+    });
+    if !was { return }
+    f.text(ui, &format!("{at}.from"), "Address", "Of the file itself, not of a page about it. The file there must never change, or its checksum is wrong", "https://...", true);
+    row(ui, "", "", |ui, _| if react::button(ui, "_Read size and checksum...", true).on_hover_text("Download the file yourself first, then choose it here").clicked() { f.pick = Some(Want::Sum(at.clone())) });
+    f.number(ui, &format!("{at}.size"), "Size in bytes", "", "");
+    f.text(ui, &format!("{at}.sha256"), "Checksum", "SHA-256. The installer uses the download only if it is exactly this file", "64 digits and letters", true);
+    f.text(ui, &format!("{at}.file"), "In the archive", "Its name in an .lha, for example Libs/x.library", "none: the download is the file itself", false);
+    f.text(ui, &format!("{at}.to"), "Goes to", "", "where it is looked for", false);
 }
 
 fn earlier(ui: &mut Ui, f: &mut Form) {
@@ -532,11 +594,20 @@ fn earlier(ui: &mut Ui, f: &mut Form) {
     let (add, i) = f.list(ui, "settings", "file or drawer", 129.0, &[("", 1.0)], &line, &["Add"]);
     if add.is_some() { f.p.add("settings", &[("path", "{drawer}/".into())]) }
     if let Some(i) = i { f.text(ui, &format!("settings.{i}.path"), "File or drawer", "{drawer}/ is the program's drawer, and ENVARC: the place for settings", "{drawer}/saves", true) }
+    react::title(ui, "Settings with new names");
+    weak(ui, "If this version calls its settings something else, the user's old file is changed to the new names. The old one stays as a copy.");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.file")), p.doc.as_ref().map_or(0, |d| d.pairs(&format!("{at}.names")).len()).to_string()], ..Default::default() };
+    let (add, i) = f.list(ui, "convert", "settings file", 78.0, &[("File", 3.0), ("Names", 1.0)], &line, &["Add"]);
+    if add.is_some() { f.p.add("convert", &[("file", "{drawer}/".into()), ("names", Val::Table(vec![("old".into(), "new".into())]))]) }
+    let Some(i) = i else { return };
+    f.text(ui, &format!("convert.{i}.file"), "File", "A text file with one setting in each line", "{drawer}/settings", true);
+    f.names(ui, &format!("convert.{i}.names"), "Names", "old name -> new name, one in each line. Without a new name, the setting is taken out");
+    f.text(ui, &format!("convert.{i}.separator"), "Between them", "What stands between a name and its value in the file: = or another character. A space means spaces and tabs", "=", false);
 }
 
 fn everything(ui: &mut Ui, p: &mut Project) {
     react::title(ui, "All settings");
-    weak(ui, "The file alpaca.toml itself. Everything that has no form yet is changed here: menus, AmiDock, web addresses, assigns, startup lines, scripts, languages and more. README.md explains them.");
+    weak(ui, "The file alpaca.toml itself. Everything can be changed here too, and README.md explains it. Comments and the order of the lines stay as they are.");
     let mut t = p.toml.text().to_string();
     react::scroll(ui, "all settings", true, true, |ui| {
         let r = react::edit(ui, TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(38));

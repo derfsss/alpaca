@@ -89,6 +89,11 @@ impl Project {
     }
     pub fn set_text(&mut self, file: &str, text: String) { let p = self.root.join(file); if self.texts.contains_key(&p) { self.change(Some(&p), "text", text) } }
 
+    /// One line of a texts file. Letters typed into the same one are undone together.
+    pub fn set_word(&mut self, file: &str, key: &str, text: String) { let p = self.root.join(file); if self.texts.contains_key(&p) { self.change(Some(&p), &format!("word {key}"), text) } }
+    /// Several settings in one step.
+    pub fn set_many(&mut self, l: &[(&str, Val)]) { let r = l.iter().try_fold(self.toml.text().to_string(), |t, (path, v)| edit::set(&t, path, Some(v))); self.done("", r) }
+
     pub fn can_undo(&self) -> bool { !self.history.is_empty() }
     pub fn can_redo(&self) -> bool { !self.undone.is_empty() }
     pub fn undo(&mut self) { if let Some(p) = self.history.pop() { self.file(&p, TextFile::undo); self.undone.push(p); self.refresh() } }

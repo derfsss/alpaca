@@ -4,6 +4,8 @@
 mod amiga;
 mod tree;
 mod forms;
+mod system;
+mod words;
 mod project;
 mod react;
 mod unpacking;
@@ -21,8 +23,8 @@ use std::time::{Duration, Instant};
 const NAME: &str = concat!("Alpaca Studio ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, Build, Text }
-const SECTIONS: [(Section, &str, &str); 9] = [
+pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, System, Workbench, Languages, Script, Build, Text }
+const SECTIONS: [(Section, &str, &str); 13] = [
     (Section::Program, "Program", "Its name, its version and where it goes"),
     (Section::Files, "Files", "What is installed, and the choices the user has"),
     (Section::Pages, "Pages", "Welcome, licence, questions and the last page"),
@@ -30,13 +32,17 @@ const SECTIONS: [(Section, &str, &str); 9] = [
     (Section::Look, "Pictures and icons", "The banner and the icons"),
     (Section::Needs, "Requirements", "What the user's Amiga needs"),
     (Section::Earlier, "Updating", "Old installations, and what belongs to the user"),
+    (Section::System, "System", "Assigns, startup lines, variables, text files and commands"),
+    (Section::Workbench, "Workbench", "The context menu, AmiDock and web addresses"),
+    (Section::Languages, "Languages", "Translations of the texts and pages"),
+    (Section::Script, "Script", "What only a script can do"),
     (Section::Build, "Check and build", "Look for missing files, and make the installer"),
     (Section::Text, "All settings", "The settings file itself"),
 ];
 
 /// What a chosen file or folder is for.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Want { Open, Unpack, UnpackTo, NewFolder, NewFiles, NewLicence, Set(String), Folder(usize), Files(usize), Trace }
+pub enum Want { Open, Unpack, UnpackTo, NewFolder, NewFiles, NewLicence, Set(String), /** The file that is downloaded, for its size and checksum */ Sum(String), Folder(usize), Files(usize), Trace }
 /// What to do when the changes are saved or given up.
 #[derive(Clone, Debug, PartialEq)]
 pub enum After { Close, New, Open(PathBuf) }
@@ -48,6 +54,7 @@ pub enum Done {
     Built(Result<Vec<String>, String>),
     Opened(Result<Box<Package>, String>),
     Progress(u64, u64),
+    Summed(String, Result<(String, i64), String>),
     Unpacked(Box<Package>, Result<(usize, PathBuf), String>),
 }
 
@@ -125,6 +132,7 @@ impl Studio {
                 Want::Files(_) => d.set_title("Choose files").pick_files().unwrap_or_default(),
                 Want::Set(p) if p.ends_with("picture") || p.ends_with("selected") => one(d.set_title("Choose a picture").add_filter("PNG or finished icon", &["png", "info"]).pick_file()),
                 Want::Set(p) if p.starts_with("look.") => one(d.set_title("Choose a picture").add_filter("PNG", &["png"]).pick_file()),
+                Want::Sum(_) => one(d.set_title("Choose the file, exactly as it is downloaded").pick_file()),
                 Want::NewLicence | Want::Set(_) | Want::Trace => one(d.set_title("Choose a file").pick_file()),
             };
             Done::Picked(want, l)
@@ -144,6 +152,10 @@ impl Studio {
             Want::Folder(c) => if let Some(p) = &mut self.project { let w = format!("{}/**", way(p, &first)); p.add(&format!("component.{c}.files"), &[("from", w.as_str().into())]) },
             Want::Files(c) => if let Some(p) = &mut self.project { for f in &l { let w = way(p, f); p.add(&format!("component.{c}.files"), &[("from", w.as_str().into())]) } },
             Want::Trace => self.check(Some(first)),
+            Want::Sum(of) => {
+                self.busy = Some("Reading the file");
+                self.job(move |_| Done::Summed(of, std::fs::read(&first).map(|d| (alpaca::format::sha256(&d), d.len() as i64)).map_err(|e| format!("{}: {e}", first.display()))));
+            }
         }
     }
     /// Counts the files of new patterns, a moment after the last change.
@@ -215,6 +227,8 @@ impl Studio {
                 }
                 Done::Checked(r) => self.checked = Some(r),
                 Done::Built(r) => self.built = Some(r),
+                Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
+                Done::Summed(_, Err(e)) => self.said = Some((true, e)),
                 Done::Opened(Ok(p)) => { self.said = None; self.package = Some(unpacking::Unpacking::new(p)) }
                 Done::Opened(Err(e)) => self.said = Some((true, e)),
                 Done::Progress(a, b) => self.progress = (a, b),
@@ -467,7 +481,7 @@ impl Studio {
             }
             a.on_hover_text("Nearly as on an Amiga with its usual fonts");
             if !codes.is_empty() {
-                let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::names(c).ok().and_then(|n| n.split('|').next()).unwrap_or(c).to_string() };
+                let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::title(c) };
                 let all: Vec<String> = std::iter::once(String::new()).chain(codes).collect();
                 let names: Vec<String> = all.iter().map(|c| name(c)).collect();
                 if let Some(i) = react::chooser(ui, "Language of the preview", &name(&p.code), &names.iter().map(String::as_str).collect::<Vec<_>>(), w) { p.code = all[i].clone(); p.draw() }

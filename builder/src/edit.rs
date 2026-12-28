@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Val { Text(String), Yes(bool), Number(i64), Date(String), List(Vec<String>) }
+pub enum Val { Text(String), Yes(bool), Number(i64), Date(String), List(Vec<String>), /** A whole { a = 1, b = 2 } */ Table(Vec<(String, Val)>) }
 impl From<&str> for Val { fn from(s: &str) -> Val { Val::Text(s.into()) } }
 impl From<bool> for Val { fn from(b: bool) -> Val { Val::Yes(b) } }
 
@@ -18,6 +18,7 @@ impl Val {
             Val::Number(n) => (*n).into(),
             Val::Date(d) => Value::Datetime(toml_edit::Formatted::new(d.parse().map_err(|_| format!("\"{d}\" isn't a date like 2026-12-28"))?)),
             Val::List(l) => Value::Array(l.iter().collect()),
+            Val::Table(l) => { let mut t = InlineTable::new(); for (k, v) in l { t.insert(k, v.value()?); } tidy(&mut t); Value::InlineTable(t) }
         })
     }
 }
@@ -71,6 +72,11 @@ impl Doc {
     pub fn yes(&self, path: &str) -> Option<bool> { match find(&self.0, path)? { Node::Value(v) => v.as_bool(), _ => None } }
     pub fn list(&self, path: &str) -> Vec<String> {
         match find(&self.0, path) { Some(Node::Value(Value::Array(a))) => a.iter().filter_map(|v| v.as_str().map(String::from)).collect(), _ => Vec::new() }
+    }
+    /// The texts in a table with free names, such as translations. An empty path is the file itself.
+    pub fn pairs(&self, path: &str) -> Vec<(String, String)> {
+        let of = |t: &dyn toml_edit::TableLike| t.iter().filter_map(|(k, v)| Some((k.to_string(), v.as_str()?.to_string()))).collect();
+        match if path.is_empty() { Some(Node::Table(self.0.as_table())) } else { find(&self.0, path) } { Some(Node::Table(t)) => of(t), Some(Node::Value(Value::InlineTable(t))) => of(t), _ => Vec::new() }
     }
     /// How many are in a list, of either form.
     pub fn count(&self, path: &str) -> usize {
@@ -185,6 +191,21 @@ pub fn set(text: &str, path: &str, to: Option<&Val>) -> Result<String, String> {
         (NodeMut::Value(Value::InlineTable(t)), None) => { t.remove(key); if t.iter().count() > 0 { tidy(t) } }
         (NodeMut::Value(Value::InlineTable(t)), Some(v)) => match t.get_mut(key) { Some(old) => replace(old, v), None => { t.insert(key, v); tidy(t) } },
         _ => return Err(nothing(table)),
+    }
+    Ok(doc.to_string())
+}
+/// Sets or removes a text by its name in a file that has only such lines. The name can have dots and spaces, as in a translation.
+pub fn set_key(text: &str, key: &str, to: Option<&str>) -> Result<String, String> {
+    let mut doc = read(text)?;
+    match (to, doc.get_mut(key)) {
+        (None, _) => { doc.remove(key); }
+        (Some(v), Some(Item::Value(old))) => replace(old, v.into()),
+        (Some(v), _) => {
+            let first = doc.is_empty();
+            doc.insert(key, toml_edit::value(v));
+            // Comments in a file without any line stay above the first one.
+            if first && let Some(top) = doc.trailing().as_str().map(String::from) && let Some(mut k) = doc.key_mut(key) { k.leaf_decor_mut().set_prefix(top); doc.set_trailing("") }
+        }
     }
     Ok(doc.to_string())
 }

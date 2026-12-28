@@ -96,7 +96,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     let mut p = Preview { title: format!("{} {}", s.package.name, s.package.version), banner: s.look.banner.as_ref().map(|b| root.join(b)), ..Default::default() };
     let mut words = BTreeMap::new();
     if let Some(l) = s.languages.iter().find(|l| l.code == code) {
-        words = language::texts(s, l, root).unwrap_or_else(|e| { p.problems.push(e); language::own(code) });
+        words = language::texts(s, l, root, read).unwrap_or_else(|e| { p.problems.push(e); language::own(code) });
     }
     let tr = |t: &str| words.get(t).cloned().unwrap_or_else(|| t.into());
     let button = |t: &str| tr(t).replace('_', "");

@@ -84,21 +84,57 @@ pub fn formats(s: &str) -> Vec<String> {
     out
 }
 
-pub fn texts(s: &Settings, l: &crate::settings::Language, root: &Path) -> Result<BTreeMap<String, String>, String> {
+/// Every language that Alpaca knows: its code and its name.
+pub fn all() -> Vec<(&'static str, String)> { NAMES.iter().map(|n| (n.0, title(n.0))).collect() }
+/// The name of a language, to be shown.
+pub fn title(code: &str) -> String {
+    let n = names(code).unwrap_or(code).split('|').next().unwrap();
+    let mut c = n.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+}
+/// The file with the translation of a page: welcome.de.md for welcome.md
+pub fn page(file: &str, code: &str) -> String {
+    let at = file.rfind(['/', '\\']).map_or(0, |i| i + 1);
+    match file[at..].rfind('.').filter(|i| *i > 0) { Some(i) => format!("{}.{code}{}", &file[..at + i], &file[at + i..]), None => format!("{file}.{code}") }
+}
+/// The package's own texts that the installer shows, each of them once.
+pub fn of_package(s: &Settings) -> Vec<&str> {
+    let mut l: Vec<&str> = Vec::new();
+    for p in &s.pages {
+        l.extend(p.title.as_deref());
+        l.extend(p.intro.as_deref());
+        for f in &p.fields { l.push(&f.label); l.extend(f.choices.iter().map(String::as_str)) }
+    }
+    for c in &s.components { l.extend([c.name.as_str(), &c.description]) }
+    let mut seen = std::collections::HashSet::new();
+    l.retain(|t| !t.is_empty() && seen.insert(*t));
+    l
+}
+/// Texts that a script shows with say() and stop(), if they are written there as a whole.
+pub fn of_script(code: &str) -> Vec<String> {
+    let mut l = Vec::new();
+    for line in code.lines().filter(|l| !l.trim_start().starts_with("--")) {
+        for call in ["alpaca.say(", "alpaca.stop("] {
+            for t in line.split(call).skip(1) {
+                let t = t.trim_start();
+                let Some(q) = t.chars().next().filter(|c| "\"'".contains(*c)) else { continue };
+                if let Some((t, rest)) = t[1..].split_once(q) && rest.trim_start().starts_with(')') && !t.contains('\\') && !t.is_empty() && !l.iter().any(|x| x == t) { l.push(t.to_string()) }
+            }
+        }
+    }
+    l
+}
+
+/// read: gives the contents of a file, which may be one that isn't saved yet.
+pub fn texts(s: &Settings, l: &crate::settings::Language, root: &Path, read: &dyn Fn(&Path) -> Result<String, String>) -> Result<BTreeMap<String, String>, String> {
     let mut all = own(&l.code);
     let Some(file) = &l.texts else { return Ok(all) };
     let path = root.join(file);
     let whom = |e: String| format!("{}: {e}", path.display());
-    let theirs: BTreeMap<String, String> = toml::from_str(&std::fs::read_to_string(&path).map_err(|e| whom(e.to_string()))?).map_err(|e| whom(e.to_string()))?;
+    let theirs: BTreeMap<String, String> = toml::from_str(read(&path).map_err(whom)?.trim_start_matches('\u{feff}')).map_err(|e| whom(e.to_string()))?;
     // Alpaca's own words can be translated into any language. They are all in the German list.
     let ours = own("de");
-    let mut known: Vec<&str> = Vec::new();
-    for c in &s.components { known.extend([c.name.as_str(), &c.description]) }
-    for p in &s.pages {
-        known.extend(p.title.as_deref());
-        known.extend(p.intro.as_deref());
-        for f in &p.fields { known.push(&f.label); known.extend(f.choices.iter().map(String::as_str)) }
-    }
+    let known = of_package(s);
     for (k, v) in theirs {
         // A script can show texts too, so an unknown one may be right.
         if !known.contains(&k.as_str()) && !ours.contains_key(&k) && s.scripts.file.is_none() {

@@ -391,8 +391,10 @@ to get the window. With arguments it works in the Shell:
 `AlpacaStudio.exe` does the same without a command line. It is new and not finished:
 
 - **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
-- **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga. What
-  has no form yet is changed in "All settings", which is `alpaca.toml` itself. Your comments stay.
+- **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga.
+  "All settings" is `alpaca.toml` itself. Your comments stay.
+- **Languages** lists the texts that aren't translated yet, and the preview shows your translations before you save them.
+- **Script** adds the functions that Alpaca calls, and says at once if Lua can't read what you wrote.
 - **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window. Above the page is
   what it is and when it appears. The arrows below it go up and down through the levels (level 1 is the first page), and left
   and right through everything that can happen on that level, for example that an older copy was found, or that it failed.

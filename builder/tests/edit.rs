@@ -148,3 +148,31 @@ fn a_new_package_from_answers_can_be_built_at_once() {
         assert_eq!(way(Path::new("C:\\a"), Path::new("C:\\a\\b")), "b");
     }
 }
+
+#[test]
+fn whole_tables_and_free_names() {
+    let set = |t: &str, p: &str, v: Val| edit::set(t, p, Some(&v)).unwrap();
+    // A download has three values that belong together, and they come at once.
+    let t = edit::add(FILE, "requires", &[("library", "x.library".into())]).unwrap();
+    let new = set(&t, "requires.0.download", Val::Table(vec![("from".into(), "".into()), ("size".into(), Val::Number(0))]));
+    assert_eq!(differ(&t, &new), (vec![], vec!["download = { from = \"\", size = 0 }".to_string()]));
+    let new = set(&new, "requires.0.download.from", "https://a.b/c.lha".into());
+    assert!(new.contains("download = { from = \"https://a.b/c.lha\", size = 0 }"), "{new}");
+    assert_eq!(edit::set(&new, "requires.0.download", None).unwrap(), t);
+    // The same for one that is written as a table.
+    let table = "[[requires]]\nlibrary = \"x\"\n[requires.download]\nfrom = \"a\"\n";
+    assert!(set(table, "requires.0.download.from", "b".into()).contains("[requires.download]\nfrom = \"b\""));
+    assert!(!edit::set(table, "requires.0.download", None).unwrap().contains("download"));
+    let d = Doc::new("[[convert]]\nnames = { speed = \"SPEED\", \"a b\" = \"\" }\n[x]\n").unwrap();
+    assert_eq!(d.pairs("convert.0.names"), [("speed".into(), "SPEED".into()), ("a b".into(), String::new())]);
+    // Names with dots, as in translations.
+    assert_eq!(edit::set_key("# Deutsch\n", "One. Two", Some("1")).unwrap(), "# Deutsch\n\"One. Two\" = \"1\"\n");
+    let words = "# mine\n\"One. Two\" = \"Eins. Zwei\"  # stays\n";
+    let new = edit::set_key(words, "One. Two", Some("1. 2")).unwrap();
+    assert!(new.starts_with("# mine\n\"One. Two\" = \"1. 2\"") && new.contains("# stays"), "{new}");
+    let new = edit::set_key(&new, "Three.\n\"4\"", Some("Drei\nvier")).unwrap();
+    assert_eq!(Doc::new(&new).unwrap().pairs(""), [("One. Two".into(), "1. 2".into()), ("Three.\n\"4\"".to_string(), "Drei\nvier".to_string())]);
+    assert!(!edit::set_key(&new, "One. Two", None).unwrap().contains("One"));
+    assert_eq!([alpaca::language::page("a.b/welcome.md", "de"), alpaca::language::page("a.b/ReadMe", "de"), alpaca::language::title("pt-br")], ["a.b/welcome.de.md", "a.b/ReadMe.de", "Portuguese-brazil"]);
+    assert_eq!(alpaca::language::of_script("alpaca.say(\"One.\")\n-- alpaca.say(\"No\")\nif x then alpaca.stop('T\"wo') end\nalpaca.say(\"a\" .. b)"), ["One.", "T\"wo"]);
+}

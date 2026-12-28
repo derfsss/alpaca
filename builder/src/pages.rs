@@ -61,7 +61,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     let mut look = Look::default();
     if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.join(b))?) }
     for l in &s.languages {
-        look.languages.push(Language { names: language::names(&l.code)?.into(), texts: language::texts(s, l, root)?, pages: Vec::new() });
+        look.languages.push(Language { names: language::names(&l.code)?.into(), texts: language::texts(s, l, root, &|p| std::fs::read_to_string(p).map_err(|e| e.to_string()))?, pages: Vec::new() });
     }
     for (number, p) in s.pages.iter().enumerate() {
         let mut text = number as u32;

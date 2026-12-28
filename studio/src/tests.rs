@@ -151,7 +151,7 @@ fn the_text_of_a_page_shows_in_the_preview() {
     // Another page of the installer brings its settings with it.
     click(&mut h, "Installer page: Settings");
     assert_eq!((h.state().step, h.state().page), (1, 1));
-    click(&mut h, "Add");
+    click(&mut h, "Add question");
     assert_eq!(h.state().project.as_ref().unwrap().doc.as_ref().unwrap().count("page.1.field"), 2);
     // The changes are only given up after a question.
     click(&mut h, "New");
@@ -168,10 +168,14 @@ fn the_text_of_a_page_shows_in_the_preview() {
 fn everything_that_is_added_can_be_moved_removed_and_undone() {
     let d = folder("add");
     let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1900.0));
+    h.run_steps(3);
     let steps = [
-        ("Files", vec!["Add", "Move component up", "Remove files", "Move component down", "Remove component"]), ("Pictures and icons", vec!["Add", "Remove icon"]),
-        ("Requirements", vec!["Add library", "Remove requirement", "Add file", "Remove requirement", "Add memory", "Remove requirement", "Add", "Remove name"]),
-        ("Updating", vec!["Add", "Remove file or drawer"]), ("Licences", vec!["Add", "Remove licence"]), ("Pages", vec!["Page Settings", "Add", "Move question up", "Remove question", "Page Finished", "Move page up", "Move page down"]),
+        ("Files", vec!["Add component", "Move component up", "Remove files", "Move component down", "Remove component"]), ("Pictures and icons", vec!["Add icon", "Remove icon"]),
+        ("Requirements", vec!["Add library", "Remove requirement", "Add file", "Remove requirement", "Add memory", "Remove requirement", "Add name", "Remove name"]),
+        ("Updating", vec!["Add file or drawer", "Remove file or drawer", "Add settings file", "Remove settings file"]), ("Licences", vec!["Add licence", "Remove licence"]),
+        ("System", vec!["Add assign", "Remove assign", "Add startup line", "Remove startup line", "Add variable", "Remove variable", "Add text file", "Remove text file", "Add drawer", "Remove drawer", "Add command", "Remove command"]),
+        ("Workbench", vec!["Add menu entry", "Add menu entry", "Move menu entry up", "Remove menu entry", "Remove menu entry", "Add AmiDock entry", "Remove AmiDock entry", "Add program for addresses", "Remove program for addresses"]), ("Pages", vec!["Page Settings", "Add question", "Move question up", "Remove question", "Page Finished", "Move page up", "Move page down"]),
     ];
     for (section, buttons) in steps {
         click(&mut h, section);
@@ -181,7 +185,7 @@ fn everything_that_is_added_can_be_moved_removed_and_undone() {
             let p = h.state().project.as_ref().unwrap();
             assert!(p.doc.is_some(), "{b}: {:?}", p.error);
             // The new component has no files yet, so there is nothing to remove there.
-            assert_eq!(was == toml(&h), b.starts_with("Page ") || b == "Remove files", "{section} {b}: {}", toml(&h));
+            assert_eq!(was == toml(&h), b.starts_with("Page ") || b == "Remove files" || b == "Move menu entry up", "{section} {b}: {}", toml(&h));
             assert!(toml(&h).starts_with("# My own remark.") && toml(&h).contains("# stays"), "{b}");
         }
     }
@@ -284,11 +288,71 @@ fn installers_of_a_folder_are_unpacked() {
     }
 }
 
+/// So that every field of every form is drawn.
+fn one_of_everything(name: &str) -> PathBuf {
+    let d = folder(name);
+    let more = r##"
+[part_of]
+id = "org.example.game"
+name = "Game"
+file = "Game"
+[[component]]
+id = "extra"
+name = "Extras with a name that is rather long for a list"
+files = [{ from = "files/ReadMe", to = "{drawer}/extra" }]
+[[convert]]
+file = "{drawer}/settings"
+names = { speed = "SPEED", old = "" }
+[[requires]]
+library = "x.library"
+later = true
+download = { from = "https://example.org/x.lha", sha256 = "0000000000000000000000000000000000000000000000000000000000000000", size = 5, file = "Libs/x.library" }
+[[assign]]
+name = "MYPROG"
+component = "extra"
+[[startup]]
+line = "Run >NIL: \"{drawer}/Prog\""
+[[variable]]
+name = "prog/town"
+value = "{town}"
+[[write]]
+file = "{drawer}/settings"
+text = """
+TOWN={town}
+MORE=1
+"""
+[[drawer]]
+path = "{drawer}/levels"
+[[run]]
+command = "Echo done"
+[[menu]]
+name = "Prog"
+program = "{drawer}/Prog"
+[[dock]]
+name = "Prog"
+program = "{drawer}/Prog.docky"
+[[url]]
+name = "Prog"
+program = "{drawer}/Prog"
+protocols = ["http", "https"]
+[[language]]
+code = "de"
+texts = "de.toml"
+[scripts]
+file = "install.lua"
+"##;
+    std::fs::write(d.join("alpaca.toml"), format!("{TOML}{more}")).unwrap();
+    std::fs::write(d.join("de.toml"), "\"Settings\" = \"Einstellungen\"\n").unwrap();
+    std::fs::write(d.join("welcome.de.md"), "# Willkommen\n").unwrap();
+    std::fs::write(d.join("install.lua"), "function plan()\n  alpaca.say(\"It is ready.\")\nend\n").unwrap();
+    d.join("alpaca.toml")
+}
+
 /// Every section of a package can be shown, at three sizes of the window, and showing it changes nothing. react.rs checks that everything has room.
 fn sections(n: usize) {
     // ALPACA_PACKAGES: settings files with ; between them.
     let more = std::env::var("ALPACA_PACKAGES").unwrap_or_default();
-    let f = if n == 0 { folder("show").join("alpaca.toml") } else if let Some(f) = more.split(';').filter(|f| !f.is_empty()).nth(n - 1) { f.into() } else { return };
+    let f = if n == 0 { one_of_everything("show") } else if let Some(f) = more.split(';').filter(|f| !f.is_empty()).nth(n - 1) { f.into() } else { return };
     let mut h = window(Some(f.clone()));
     wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
     assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", f.display());
@@ -298,6 +362,14 @@ fn sections(n: usize) {
         for (s, name, _) in SECTIONS {
             h.state_mut().section = s;
             h.run_steps(4);
+            // What is below, too.
+            if n == 0 && small.is_empty() && [Section::System, Section::Workbench, Section::Languages, Section::Program, Section::Needs].contains(&s) {
+                h.set_size(vec2(1400.0, 1900.0));
+                h.run_steps(4);
+                picture(&mut h, &format!("long-{name}"));
+                h.set_size(size);
+                h.run_steps(4);
+            }
             if small.is_empty() || n == 0 { picture(&mut h, &format!("{n}-{name}{small}")) }
         }
     }
@@ -409,7 +481,7 @@ fn a_known_licence_asks_for_what_it_needs() {
     assert!(!toml(&h).contains("known") && toml(&h).contains("licence.txt"));
     // Somebody else's code
     click(&mut h, "Licences");
-    click(&mut h, "Add");
+    click(&mut h, "Add licence");
     write(&mut h, "What it is for:", "zlib");
     choose(&mut h, "Licence", "zlib License");
     write(&mut h, "Copyright:", "1995-2026 Jean-loup Gailly and Mark Adler");
@@ -625,4 +697,131 @@ fn every_case_can_be_shown() {
             }
         }
     }
+}
+
+/// A language from nothing: its texts, a page, and both in the preview before anything is saved.
+#[test]
+fn a_translation_is_made() {
+    let d = folder("words");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1500.0));
+    h.run_steps(3);
+    click(&mut h, "Languages");
+    choose(&mut h, "Add a language", "Deutsch");
+    assert!(toml(&h).contains("[[language]]\ncode = \"de\"\ntexts = \"de.toml\""), "{}", toml(&h));
+    // "Settings" is one of Alpaca's own words too, so it has a translation.
+    h.get_by_label("1 of 2 texts aren't translated. The installer shows them in English.");
+    click(&mut h, "Text Your town");
+    write(&mut h, "Deutsch:", "Ihr Ort");
+    click(&mut h, "Text Settings");
+    write(&mut h, "Deutsch:", "Einstellungen");
+    h.get_by_label("All 2 texts are translated.");
+    click(&mut h, "Begin with the English text");
+    let p = h.state_mut().project.as_mut().unwrap();
+    assert_eq!(p.texts[&d.join("de.toml")].text(), "# Deutsch\n\"Your town\" = \"Ihr Ort\"\nSettings = \"Einstellungen\"\n");
+    p.set_text("welcome.de.md", "# Willkommen\n".into());
+    p.code = "de".into();
+    p.draw();
+    assert_eq!((p.preview.problems.len(), p.preview.steps[1].title.as_str()), (0, "Einstellungen"), "{:?}", p.preview.problems);
+    assert!(format!("{:?}", p.preview.steps[0]).contains("Willkommen") && !d.join("de.toml").exists());
+    choose(&mut h, "Whose texts", "Alpaca's own words");
+    h.get_by_label_contains("texts are translated.");
+    picture(&mut h, "words");
+    h.state_mut().project.as_mut().unwrap().save(false).unwrap();
+    let s = alpaca::settings::read(&d.join("alpaca.toml")).unwrap();
+    assert_eq!(alpaca::language::texts(&s, &s.languages[0], &d, &|p| std::fs::read_to_string(p).map_err(|e| e.to_string())).unwrap()["Your town"], "Ihr Ort");
+    let p = h.state_mut().project.as_mut().unwrap();
+    while p.can_undo() { p.undo() }
+    assert_eq!(p.toml.text(), TOML);
+}
+
+#[test]
+fn a_script_is_added_and_checked() {
+    let d = folder("lua");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Script");
+    click(&mut h, "Add a script");
+    assert!(toml(&h).contains("[scripts]\nfile = \"install.lua\""));
+    choose(&mut h, "Add a function", "start(): first, before the user sees a page");
+    let text = |h: &H| h.state().project.as_ref().unwrap().texts[&d.join("install.lua")].text().to_string();
+    assert!(text(&h).contains("function plan()\nend\n\n-- Before") && text(&h).contains("function start()"), "{}", text(&h));
+    h.get_by_label_contains("Lua can read it.");
+    h.state_mut().project.as_mut().unwrap().set_text("install.lua", "function plan()\n  if\nend\n".into());
+    h.run_steps(3);
+    h.get_by_label_contains("Lua can't read it: line 3");
+    picture(&mut h, "script");
+}
+
+/// Tables whose values belong together come and go in one step.
+#[test]
+fn a_download_and_another_programs_drawer() {
+    let d = folder("load");
+    std::fs::write(d.join("x.lha"), b"abc").unwrap();
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1500.0));
+    h.run_steps(3);
+    click(&mut h, "Requirements");
+    click(&mut h, "Add library");
+    write(&mut h, "Library:", "x.library");
+    let was = toml(&h);
+    h.get_by_label("The installer can download it").click();
+    h.run_steps(4);
+    assert!(toml(&h).contains("download = { from = \"https://\", sha256 = \"\", size = 0 }"), "{}", toml(&h));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Read size and checksum...");
+    h.state_mut().picked(Want::Sum("requires.0.download".into()), vec![d.join("x.lha")]);
+    wait(&mut h, "the checksum", |s| s.busy.is_none());
+    h.state_mut().project.as_mut().unwrap().set("requires.0.download.from", Some("https://example.org/x.lha".into()));
+    h.run_steps(3);
+    assert!(toml(&h).contains("sha256 = \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\", size = 3 }"), "{}", toml(&h));
+    assert_eq!(h.state().project.as_ref().unwrap().error, None);
+    h.get_by_label("The installer can download it").click();
+    h.run_steps(4);
+    assert_eq!(toml(&h), was);
+    click(&mut h, "Program");
+    h.get_by_label("It goes into another program's drawer").click();
+    h.run_steps(4);
+    assert!(toml(&h).contains("[part_of]\nid = \"\"\nname = \"\"\nfile = \"\""), "{}", toml(&h));
+    write(&mut h, "That program:", "Game");
+    h.get_by_label("It goes into another program's drawer").click();
+    h.run_steps(4);
+    assert_eq!(toml(&h), was);
+}
+
+/// Answers, a component, and new names for settings.
+#[test]
+fn changes_to_the_system_are_written() {
+    let mut h = window(Some(one_of_everything("changes")));
+    h.set_size(vec2(1400.0, 1900.0));
+    h.run_steps(3);
+    click(&mut h, "System");
+    write(&mut h, "Line:", "x");
+    h.get_all_by_role_and_label(egui::accesskit::Role::ComboBox, "When").next().unwrap().click();
+    h.run_steps(4);
+    click(&mut h, "Always");
+    assert!(!toml(&h).contains("name = \"MYPROG\"\ncomponent"), "{}", toml(&h));
+    click(&mut h, "Updating");
+    h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Names:").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+    h.get_by_role_and_label(egui::accesskit::Role::MultilineTextInput, "Names:").type_text("\na -> b");
+    h.run_steps(4);
+    assert!(toml(&h).contains("names = { speed = \"SPEED\", old = \"\", a = \"b\" }"), "{}", toml(&h));
+    assert_eq!(h.state().project.as_ref().unwrap().error, None);
+}
+
+/// Every setting that the settings file can have is in a form. A new one needs a form too.
+#[test]
+fn every_setting_has_a_form() {
+    let forms = [include_str!("forms.rs"), include_str!("system.rs"), include_str!("words.rs")].concat();
+    let source = include_str!("../../builder/src/settings.rs");
+    let mut names = Vec::new();
+    let (mut renamed, mut inside) = (None, false);
+    for l in source.split("\n/// Seconds since").next().unwrap().lines().map(str::trim_end) {
+        if l.starts_with("pub struct ") { inside = l.ends_with('{') && !l.contains("Settings ") } else if l == "}" { inside = false }
+        if let Some(n) = l.split("rename = \"").nth(1) { renamed = Some(n.split('"').next().unwrap().to_string()) }
+        if let Some(n) = l.strip_prefix("    pub ").and_then(|l| l.split_once(':')) { let n = renamed.take().unwrap_or(n.0.into()); if inside { names.push(n) } }
+    }
+    assert!(names.len() > 70 && names.contains(&"for".to_string()), "{names:?}");
+    let missing: Vec<_> = names.iter().filter(|n| ![format!(".{n}\""), format!("\"{n}\""), format!(".{n}.")].iter().any(|t| forms.contains(t))).collect();
+    assert!(missing.is_empty(), "{missing:?}");
 }
