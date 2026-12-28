@@ -11,7 +11,7 @@ pub fn program_folder() -> Option<PathBuf> {
 }
 /// Alpaca's own templates are put there the first time. If nothing can be written beside the program, the folder is where Studio
 /// keeps what it remembers.
-fn folder() -> Result<PathBuf, String> {
+pub fn folder() -> Result<PathBuf, String> {
     let places: Vec<PathBuf> = [program_folder(), own_file().and_then(|f| Some(f.parent()?.into()))].into_iter().flatten().map(|p| p.join("Templates")).collect();
     if let Some(p) = places.iter().find(|p| p.is_dir()) { return Ok(p.clone()) }
     let mut why = "There is no place for the templates".to_string();
@@ -41,6 +41,40 @@ impl Templates {
             Some(_) => Some(None),
             None => ctx.input(|i| i.key_pressed(egui::Key::Escape)).then_some(None),
         }
+    }
+}
+
+/// Asks for the name of a template that is made from the open package.
+pub struct Save { pub name: String, pub folder: PathBuf, first: bool }
+impl Save {
+    pub fn new(name: &str) -> Result<Save, String> {
+        let name: String = name.chars().filter(|c| !":/\\<>\"|?*".contains(*c)).take(60).collect();
+        Ok(Save { name: name.trim().into(), folder: folder()?, first: true })
+    }
+    /// Gives whether to save it and whether that replaces one, or None in it when the window is closed.
+    pub fn show(&mut self, ctx: &egui::Context) -> Option<Option<bool>> {
+        let there = self.folder.join(&self.name).is_dir();
+        let alone = self.folder.join(format!("{}.toml", self.name)).is_file();
+        let why = alpaca::new::template_name(&self.name).err().filter(|_| !self.name.is_empty()).or(alone.then(|| "There is a .toml file with this name in the folder. Choose another name.".into()));
+        let buttons = [if there { "_Replace it" } else { "_Save" }, "_Cancel"];
+        let done = react::panel(ctx, "Save as template", egui::vec2(560.0f32.min(ctx.content_rect().width() - 20.0), 250.0), &buttons, |ui| {
+            react::title(ui, "New template");
+            crate::forms::row(ui, "Name", "How it is called in the list of templates", |ui, l| {
+                let w = ui.available_width();
+                let r = crate::forms::field(ui, &mut self.name, "My template", w, l);
+                if std::mem::take(&mut self.first) { r.request_focus() }
+            });
+            match &why {
+                Some(w) => crate::forms::wrong(ui, w),
+                None if there => crate::forms::wrong(ui, "There is a template with this name already. All of its files are replaced, and Undo can't bring them back."),
+                None => {}
+            }
+            crate::forms::weak(ui, "The whole folder of the package is copied, with your changes, but without finished installers. Files outside that folder aren't copied: the template uses them where they are.");
+            crate::forms::weak(ui, format!("It goes into {}", self.folder.display()));
+        });
+        let can = why.is_none() && !self.name.is_empty();
+        let enter = !there && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        match done { Some(0) => can.then_some(Some(there)), Some(_) => Some(None), None if enter && can => Some(Some(false)), None => ctx.input(|i| i.key_pressed(egui::Key::Escape)).then_some(None) }
     }
 }
 

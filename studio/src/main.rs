@@ -55,6 +55,7 @@ pub enum Done {
     Found(u64, Vec<(String, Matches)>),
     Checked(Result<Vec<Finding>, String>),
     Built(Result<Vec<String>, String>),
+    Kept(Result<PathBuf, String>),
     Opened(Result<(Box<Package>, PathBuf), String>),
     Progress(u64, u64),
     Summed(String, Result<(String, i64), String>),
@@ -87,6 +88,7 @@ pub struct Studio {
     pub about: Option<usize>,
     /// The window that lists the templates.
     pub templates: Option<templates::Templates>,
+    pub saving: Option<templates::Save>,
     pub history: Vec<PathBuf>,
     pub outside: Vec<PathBuf>,
     pub checked: Option<Result<Vec<Finding>, String>>,
@@ -112,7 +114,7 @@ impl Studio {
         react::style(ctx);
         let (send, receive) = channel();
         Studio {
-            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, templates: None, history: templates::history(&own_text()), ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
+            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, templates: None, saving: None, history: templates::history(&own_text()), ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
             progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), was: project::Place { section: Section::Program, viewing: false, tree: false, page: 0, step: 0, case: (0, 0), at: HashMap::new() }, focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
@@ -246,6 +248,7 @@ impl Studio {
                 Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
                 Done::Summed(_, Err(e)) => self.said = Some((true, e)),
                 Done::Opened(Ok((p, f))) => { self.said = None; self.package = Some(unpacking::Unpacking::new(p)); self.note(&f) }
+                Done::Kept(r) => self.said = Some(match r { Ok(f) => (false, format!("The template is in {}", f.parent().unwrap_or(&f).display())), Err(e) => (true, e) }),
                 Done::Opened(Err(e)) => self.said = Some((true, e)),
                 Done::Progress(a, b) => self.progress = (a, b),
                 Done::Unpacked(p, r) => {
@@ -292,6 +295,12 @@ impl Studio {
         }
         if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml")) { self.leave(After::Open(f)) } else { self.picked(Want::Unpack, vec![f]) }
     }
+    fn save_template(&mut self) {
+        let Some(p) = &self.project else { return };
+        if let Some(e) = &p.error { self.said = Some((true, format!("Correct this first, or the template can't be used: {e}"))); return }
+        let name = p.doc.as_ref().and_then(|d| d.text("package.name")).unwrap_or_default();
+        match templates::Save::new(&name) { Ok(s) => self.saving = Some(s), Err(e) => self.said = Some((true, e)) }
+    }
     fn open_templates(&mut self) { match templates::Templates::open() { Ok(t) => self.templates = Some(t), Err(e) => self.said = Some((true, e)) } }
     pub fn save(&mut self) {
         let Some(p) = &mut self.project else { return };
@@ -329,6 +338,15 @@ impl Studio {
         else if self.about.is_none() && let Some(t) = &mut self.templates && let Some(chosen) = t.show(ui.ctx()) {
             self.templates = None;
             if let Some(f) = chosen { self.leave(After::Template(f)) }
+        }
+        else if self.about.is_none() && self.templates.is_none() && let Some(t) = &mut self.saving && let Some(chosen) = t.show(ui.ctx()) {
+            let (name, folder) = (t.name.clone(), t.folder.clone());
+            self.saving = None;
+            if let (Some(replace), Some(p)) = (chosen, &self.project) {
+                let (toml, files) = (p.toml.path.clone(), p.files());
+                self.busy = Some("Copying the package");
+                self.job(move |_| Done::Kept(alpaca::new::keep(&toml, files, &folder, &name, replace)));
+            }
         }
     }
 
@@ -441,13 +459,13 @@ impl Studio {
         let sections: Vec<(&str, &str, bool)> = SECTIONS.iter().map(|s| (s.1, "", open)).collect();
         let last: Vec<String> = self.history.iter().enumerate().map(|(i, f)| templates::line(i, f)).collect();
         let chosen = react::menus(ui, &[
-            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Open template...", "", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("History", "", free && !last.is_empty()), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
+            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Open template...", "", free), ("Save", "Ctrl S", changed), ("Save as template...", "", open && free), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("History", "", free && !last.is_empty()), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
             ("Edit", vec![("Undo", "Ctrl Z", undo), ("Redo", "Ctrl Y", redo)]),
             ("Settings", sections),
             ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
         ], ("History", &last));
         // Behind a question nothing listens.
-        let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none() && self.templates.is_none();
+        let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none() && self.templates.is_none() && self.saving.is_none();
         let key = |ui: &Ui, m, k| quiet && ui.input_mut(|i| i.consume_key(m, k));
         use egui::{Key as K, Modifiers as M};
         // Before a text field sees them: it would only know about itself. With Shift first, because Ctrl Z would take that too.
@@ -459,6 +477,7 @@ impl Studio {
             Some("Open...") => self.pick(Want::Open),
             Some("Open template...") => self.open_templates(),
             Some("Save") => self.save(),
+            Some("Save as template...") => self.save_template(),
             Some("Unpack an installer...") => self.pick(Want::Unpack),
             Some("About...") => self.about = Some(0),
             Some("Quit") => self.leave(After::Close),

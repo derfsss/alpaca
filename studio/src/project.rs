@@ -71,6 +71,8 @@ impl Project {
             None => std::fs::read(p).map(|b| String::from_utf8(b).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect())).map_err(|e| e.to_string()),
         }
     }
+    /// All files that were read here, as they are now, whether saved or not.
+    pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> { std::iter::once(&self.toml).chain(self.texts.values().filter(|t| !self.forgotten(t))).map(|t| (t.path.clone(), t.bytes())).collect() }
     /// A new text that no setting names any more, for example of a language that was taken out again. It isn't saved.
     fn forgotten(&self, t: &TextFile) -> bool {
         let Some(d) = self.doc.as_ref().filter(|_| !t.on_disk() && t.path != self.toml.path) else { return false };

@@ -648,7 +648,7 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 
 - **Templates and history** (the user's wish, 2026-12-28): `Templates` is in the program's own folder, as `PROGDIR:Templates` will be on
   the Amiga, or in Studio's settings folder if nothing can be written there. A template is copied and never opened itself, so it
-  can't be spoiled by mistake. "Open" starts in the program's folder.
+  can't be spoiled by mistake. "Save as template" copies the whole package folder, so files outside it get their complete paths. "Open" starts in the program's folder.
 - **Versions** (the user's wish, 2026-12-28): major.minor, where minor is the number of commits, from `builder/version.rs` and
   `runtime/Makefile`. Uncommitted changes count as the next commit. 1.5 was the last version with a number of its own; the first with
   a new one is 1.94, which is higher, so shared copies in `SYS:Alpaca` are still replaced by newer ones (tried on QEMU both ways: 1.94 replaces 1.5, and

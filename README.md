@@ -394,7 +394,7 @@ to get the window. With arguments it works in the Shell:
 - **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
 - **Open template** lists the templates in the folder `Templates` beside the program, and starts a new package as a copy of one.
   Alpaca's own are put there the first time. Put your own beside them: a folder with an `alpaca.toml` in it, or a `.toml` file alone.
-  With `@NAME@` in its texts, a template has the new program's name there.
+  **Save as template** puts a copy of the open package there. With `@NAME@` in its texts, a template has the new program's name there.
 - **History** has the last five files that were opened, saved or unpacked.
 - **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga.
   "All settings" is `alpaca.toml` itself. Your comments stay.

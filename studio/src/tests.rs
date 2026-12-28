@@ -1493,3 +1493,61 @@ fn the_history_has_the_last_files() {
     wait(&mut h, "it to open again", |s| s.package.is_some());
     assert_eq!(templates::line(0, Path::new(&"x".repeat(100))).chars().count(), 67);
 }
+
+/// The open package becomes a template, with what isn't saved yet, and a new installer can be made from it.
+#[test]
+fn a_package_is_saved_as_a_template() {
+    let _ = std::fs::remove_dir_all(own_file().unwrap().parent().unwrap());
+    let d = folder("keep");
+    std::fs::create_dir_all(d.join(".git")).unwrap();
+    std::fs::create_dir_all(d.join("../keep-more")).unwrap();
+    for (f, x) in [(".git/x", "x"), ("Install_MyProgram", "x"), ("My-Program-0.9-Install.lha", "x"), ("files/Install_MyProgram", "stays"), ("../keep-more/y", "y")] { std::fs::write(d.join(f), x).unwrap() }
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Files");
+    h.state_mut().picked(Want::Files(0), vec![std::path::absolute(d.join("../keep-more/y")).unwrap()]);
+    let p = h.state_mut().project.as_mut().unwrap();
+    assert!(p.toml.text().contains("\"../keep-more/y\""), "{}", p.toml.text());
+    p.text("welcome.md").unwrap();
+    p.set_text("welcome.md", "# Not saved\n".into());
+    h.run_steps(3);
+    let save = |h: &mut H| { click(h, "Project menu"); click(h, "Project: Save as template...") };
+    save(&mut h);
+    assert_eq!(h.state().saving.as_ref().unwrap().name, "My Program");
+    picture(&mut h, "template-save");
+    for bad in ["a:b", "nul", "x.", "a?", ""] {
+        if bad.is_empty() { h.state_mut().saving.as_mut().unwrap().name.clear(); h.run_steps(2) } else { fill(&mut h, "Name:", bad) }
+        click(&mut h, "Save");
+        assert!(h.state().saving.is_some() && h.state().busy.is_none(), "{bad}");
+    }
+    let done = |h: &mut H, name: &str, button: &str| { fill(h, "Name:", name); click(h, button); wait(h, "the template", |s| s.busy.is_none() && s.saving.is_none()); h.state().said.clone().unwrap() };
+    let t = templates::program_folder().unwrap().join("Templates");
+    let said = done(&mut h, "My own", "Save");
+    assert!(!said.0, "{said:?}");
+    let all = |d: &Path| { let mut l = alpaca::files::find(d, "**", &|| false).unwrap().into_iter().map(|f| f.1.join("/")).collect::<Vec<_>>(); l.sort(); l };
+    assert_eq!(all(&t.join("My own")), ["alpaca.toml", "files/Install_MyProgram", "files/ReadMe", "files/data/a.txt", "finish.md", "welcome.md"].iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert_eq!(std::fs::read_to_string(t.join("My own/welcome.md")).unwrap(), "# Not saved\n");
+    let more = std::path::absolute(d.join("../keep-more/y")).unwrap().to_string_lossy().replace('\\', "/");
+    assert!(std::fs::read_to_string(t.join("My own/alpaca.toml")).unwrap().contains(&format!("\"{more}\"")));
+    // The package itself stays as it is, and unsaved.
+    let p = h.state_mut().project.as_mut().unwrap();
+    assert!(p.changed() && p.toml.path == d.join("alpaca.toml") && std::fs::read_to_string(d.join("alpaca.toml")).unwrap() == TOML);
+    // The same name only replaces it if that is wanted.
+    p.set_text("welcome.md", "# Again\n".into());
+    assert!(alpaca::new::keep(&p.toml.path, p.files(), &t, "My own", false).unwrap_err().contains("already"));
+    save(&mut h);
+    fill(&mut h, "Name:", "My own");
+    assert!(h.query_by_label("Save as template").is_none() || h.query_by_label("Replace it").is_some());
+    let said = done(&mut h, "My own", "Replace it");
+    assert!(!said.0 && std::fs::read_to_string(t.join("My own/welcome.md")).unwrap() == "# Again\n", "{said:?}");
+    assert!(!t.join(".new").exists() && !t.join(".old").exists());
+    // It is in the list, and a new installer from it can be built.
+    let l = templates::Templates::open().unwrap().list;
+    assert!(l.len() == 11 && l.iter().any(|t| t.name == "My own" && t.wrong.is_none()));
+    let f = alpaca::new::make(&d.join("made"), &Answers { name: "Two".into(), version: "1.0".into(), id: "com.github.me.two".into(), own: Some(t.join("My own/alpaca.toml")), ..Default::default() }).unwrap();
+    alpaca::write(&f, alpaca::RUNTIME, None).unwrap();
+    // With a mistake in the settings there is no template.
+    h.state_mut().project.as_mut().unwrap().set("package.version", Some("x".into()));
+    h.run_steps(2);
+    save(&mut h);
+    assert!(h.state().saving.is_none() && h.state().said.as_ref().unwrap().0);
+}

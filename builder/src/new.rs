@@ -123,21 +123,84 @@ pub fn found(folder: &Path) -> Result<Vec<Found>, String> {
 }
 /// The files of such a template, its settings first.
 fn files_of(toml: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
-    const MOST: u64 = 256 << 20;
-    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     let mut l = vec![("alpaca.toml".to_string(), read(toml)?)];
-    if toml.file_name().is_none_or(|n| n != "alpaca.toml") { return Ok(l) }
-    let root = toml.parent().unwrap();
+    if toml.file_name().is_some_and(|n| n == "alpaca.toml") { l.extend(below(toml.parent().unwrap(), &|p| p == toml)?) }
+    Ok(l)
+}
+fn read(p: &Path) -> Result<Vec<u8>, String> { std::fs::read(p).map_err(|e| format!("{}: {e}", p.display())) }
+/// Everything in this folder, without what is left out.
+fn below(root: &Path, without: &dyn Fn(&Path) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
+    const MOST: u64 = 256 << 20;
+    let mut l = Vec::new();
     let mut all = 0;
-    for e in walkdir::WalkDir::new(root).sort_by_file_name() {
+    for e in walkdir::WalkDir::new(root).sort_by_file_name().into_iter().filter_entry(|e| !without(e.path())) {
         let e = e.map_err(|e| e.to_string())?;
-        if !e.file_type().is_file() || e.path() == toml { continue }
+        if !e.file_type().is_file() { continue }
         all += e.metadata().map_err(|e| e.to_string())?.len();
         if all > MOST { return Err(format!("{} is too large for a template: more than {} MB", root.display(), MOST >> 20)) }
         let to = e.path().strip_prefix(root).unwrap().components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         l.push((to, read(e.path())?));
     }
     Ok(l)
+}
+/// Why a template can't have this name.
+pub fn template_name(name: &str) -> Result<(), String> {
+    check_part(name)?;
+    let odd = name.trim() != name || name.starts_with('.') || name.ends_with('.') || name.chars().any(|c| "<>\"|?*".contains(c) || c.is_control());
+    // Windows has no files with these names.
+    let first = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let device = ["CON", "PRN", "AUX", "NUL"].contains(&first.as_str()) || first.len() == 4 && (first.starts_with("COM") || first.starts_with("LPT")) && first.ends_with(|c: char| c.is_ascii_digit());
+    if odd || device || name.chars().count() > 60 { return Err(format!("\"{name}\" can't be the name of a folder")) }
+    Ok(())
+}
+/// Copies the package of this settings file into the folder of templates. edited: files as they are in the window, in place of those
+/// on the disk. Finished installers stay out, and so do files outside the package's folder: the copy names their complete places.
+/// Another template with this name is only replaced if that is wanted, and stays if something goes wrong.
+pub fn keep(toml: &Path, edited: Vec<(std::path::PathBuf, Vec<u8>)>, folder: &Path, name: &str, replace: bool) -> Result<std::path::PathBuf, String> {
+    template_name(name)?;
+    let root = toml.parent().ok_or("the package has no folder")?;
+    let settings = edited.iter().find(|e| e.0 == toml).map_or_else(|| read(toml), |e| Ok(e.1.clone()))?;
+    let text = String::from_utf8(settings).map_err(|_| "alpaca.toml isn't UTF-8")?;
+    let s = crate::settings::parse(&text)?;
+    // What alpaca build writes, also for an earlier version.
+    let installer = crate::format::installer_name(&s);
+    let made = |p: &Path| p.parent() == Some(root) && p.is_file() && p.file_name().is_some_and(|n| n == installer.as_str() || n.to_string_lossy().ends_with("-Install.lha"));
+    let hidden = |p: &Path| p != root && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".git"));
+    let mut files = below(root, &|p| p == toml || p == folder || hidden(p) || made(p))?;
+    for (p, data) in edited {
+        if p == toml { continue }
+        let Ok(to) = p.strip_prefix(root) else { continue };
+        let to = to.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        match files.iter_mut().find(|f| f.0 == to) { Some(f) => f.1 = data, None => files.push((to, data)) }
+    }
+    files.retain(|f| f.0 != "alpaca.toml");
+    files.insert(0, ("alpaca.toml".into(), whole_ways(&text, root).into_bytes()));
+    let (to, part, old) = (folder.join(name), folder.join(".new"), folder.join(".old"));
+    let whom = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    if (to.exists() || folder.join(format!("{name}.toml")).exists()) && !replace { return Err(format!("there is a template \"{name}\" already")) }
+    for p in [&part, &old] { if p.exists() { std::fs::remove_dir_all(p).map_err(|e| whom(p, e))? } }
+    let r = write(&part, files).and_then(|_| {
+        if to.exists() { std::fs::rename(&to, &old).map_err(|e| whom(&to, e))? }
+        std::fs::rename(&part, &to).map_err(|e| { let _ = std::fs::rename(&old, &to); whom(&to, e) })
+    });
+    for p in [&part, &old] { let _ = std::fs::remove_dir_all(p); }
+    r.map(|_| to.join("alpaca.toml"))
+}
+/// "../x" in the settings becomes the complete way, so that it is still right in another folder.
+fn whole_ways(t: &str, root: &Path) -> String {
+    let mut out = String::new();
+    let mut rest = t;
+    while let Some((i, q)) = [("\"../", '"'), ("'../", '\'')].iter().filter_map(|(s, q)| rest.find(s).map(|i| (i, *q))).min() {
+        out.push_str(&rest[..=i]);
+        rest = &rest[i + 1..];
+        let end = rest.find([q, '\n']).unwrap_or(rest.len());
+        let (mut p, mut l) = (root.to_path_buf(), rest[..end].split('/').peekable());
+        while l.next_if_eq(&"..").is_some() { p.pop(); }
+        out.push_str(p.to_string_lossy().replace('\\', "/").trim_end_matches('/'));
+        for x in l { out.push('/'); out.push_str(x) }
+        rest = &rest[end..];
+    }
+    out + rest
 }
 
 /// What a window asks for a new package.
