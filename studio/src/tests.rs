@@ -318,6 +318,31 @@ fn every_section_of_the_first_package() { sections(1) }
 fn every_section_of_the_second_package() { sections(2) }
 #[test]
 fn every_section_of_the_third_package() { sections(3) }
+/// While a question is open, only its own buttons listen to the keys.
+#[test]
+fn keys_only_reach_the_question() {
+    let d = folder("keys");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.state_mut().section = Section::Build;
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    h.run_steps(3);
+    click(&mut h, "New");
+    assert!(h.state().ask.is_some());
+    // L is "Look for missing files" behind it, and that saves first.
+    h.key_press(egui::Key::L);
+    h.run_steps(3);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::S);
+    h.run_steps(3);
+    assert!(h.state().ask.is_some() && h.state().busy.is_none() && h.state().checked.is_none() && h.state().project.as_ref().unwrap().changed());
+    h.key_press(egui::Key::C);
+    h.run_steps(3);
+    assert!(h.state().ask.is_none() && h.state().busy.is_none() && h.state().project.as_ref().unwrap().changed());
+    // Without a question the key works.
+    h.key_press(egui::Key::L);
+    wait(&mut h, "the check", |s| s.checked.is_some());
+    assert!(std::fs::read_to_string(d.join("alpaca.toml")).unwrap().contains("Other"));
+}
+
 #[test]
 fn the_other_views() {
     let mut h = window(None);

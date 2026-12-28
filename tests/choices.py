@@ -92,7 +92,7 @@ try:
 
     fresh(); before = listing(HERE) | listing(LIBS); run('SetEnv ALPACA_TEST "fail 9"')
     go(f'{AT}/v1 {TO} COMPONENTS all BACKUPS {HERE}/Kept', 20); run('UnSetEnv ALPACA_TEST')
-    f = listing(HERE) | listing(LIBS); check('a failure leaves nothing behind', f == before and 'old' in text(f'{LIBS}/shared'), f)
+    f = listing(HERE) | listing(LIBS); check('a failure leaves nothing behind', f == before and 'old' in text(f'{LIBS}/shared'), (before, f))
 
     fresh(); run(f'MakeDir {HERE}/SDK {HERE}/SDK/include'); run(f'Echo "theirs" TO {HERE}/SDK/include/a.h')
     go(f'{AT}/v1 {TO} COMPONENTS all', 20); check('it stops at a file of somebody else', 'theirs' in text(f'{HERE}/SDK/include/a.h'))

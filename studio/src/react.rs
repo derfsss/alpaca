@@ -155,6 +155,7 @@ pub fn borders(p: &Painter, r: Rect, title: &str, active: bool, scale: f32, righ
     }
     let end = r.right() - (12.0 + 20.0 * right.len() as f32) * scale;
     p.with_clip_rect(Rect::from_min_max(top.min, pos2(end, top.bottom())).intersect(p.clip_rect())).text(pos2(r.left() + indent * scale, top.center().y), Align2::LEFT_CENTER, title, FontId::proportional(SIZE * scale), ink);
+    if right.is_empty() { return (inside, places) }
     let c = r.max - vec2(7.0, 6.0) * scale;
     p.add(Shape::convex_polygon(vec![c, c - vec2(11.0, 0.0) * scale, c - vec2(0.0, 11.0) * scale], pale, line));
     (inside, places)
@@ -229,6 +230,8 @@ pub fn requester(ctx: &egui::Context, title: &str, text: &str, buttons: &[&str])
 /// The letter after _ is underlined. It presses the button with Alt, or alone if no field is active, as on the Amiga.
 fn key(ui: &Ui, label: &str) -> bool {
     let Some(k) = label.split_once('_').and_then(|x| x.1.chars().next()).and_then(|c| Key::from_name(&c.to_uppercase().to_string())) else { return false };
+    // Behind a question nothing listens.
+    if ui.memory(|m| m.top_modal_layer()).is_some_and(|l| l != ui.layer_id()) { return false }
     let free = ui.memory(|m| m.focused().is_none());
     ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, k) || free && i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, k))
 }
