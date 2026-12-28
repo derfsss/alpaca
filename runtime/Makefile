@@ -1,7 +1,7 @@
 # Alpaca's runtime and its test programs. Runs inside walkero/amigagccondocker:os4-gcc15-3.7.0.
 CC      := ppc-amigaos-gcc
-VERSION ?= 1.4
-DATE    ?= 27.12.2026
+VERSION ?= 1.5
+DATE    ?= 28.12.2026
 B       := ../build/runtime
 XZ      := ../third_party/xz-embedded
 LUA     := ../third_party/lua
@@ -14,7 +14,7 @@ LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 # Lua is the same for every runtime, so it is compiled once.
 LIBLUA  := $(B)/liblua.a
 
-all: $(B)/alpaca-fetch $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib
+all: $(B)/alpaca-fetch $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib $(B)/waiter1
 $(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
@@ -28,11 +28,11 @@ $(B)/alpaca-runtime-test: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 # A newer one, to test that it replaces the shared copy, and one that doesn't save to the disk, which the power cut test must notice.
 $(B)/alpaca-runtime-test2: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.5"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.6"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/alpaca-runtime-noflush: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.5"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.6"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/lua/%.o: $(LUA)/%.c Makefile
 	@mkdir -p $(B)/lua
@@ -71,3 +71,5 @@ $(B)/restartlib1: tests/restartlib.c Makefile
 	for v in 1 2 "3 -DMORE"; do $(CC) $(CFLAGS) -fno-stack-protector -nostartfiles -DV=$$v $< -o $(B)/restartlib$${v%% *} && ppc-amigaos-strip $(B)/restartlib$${v%% *} || exit 1; done
 $(B)/uselib: tests/uselib.c Makefile
 	$(CC) $(CFLAGS) $< -o $@ -lauto
+$(B)/waiter1: tests/waiter.c Makefile
+	for v in 1 2 3; do $(CC) -mcrt=newlib -O2 -Wall -DV='"'$$v'.0"' $< -o $(B)/waiter$$v -lauto && ppc-amigaos-strip $(B)/waiter$$v || exit 1; done

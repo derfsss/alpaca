@@ -101,6 +101,15 @@ web addresses, choices, log and downloads, none wrong. Not repeated, as nothing 
 crashes at every step, power cuts, the window with downloads, the X5000.
 The graphics drivers' package was updated there, and the CPS-2 games were installed over a drawer without Alpaca.
 
+**Version 1.5** (28 December 2026): unpacking, and updating an installation that was made without Alpaca or whose drawer was moved. On QEMU with SFS:
+all scripts, the window test, menu and dock entries, web addresses, choices, log, downloads also in the window, languages, `earlier.py`, and
+7,410 cases with a failure or crash, now also while taking over an old drawer and while following a moved one, none wrong. All 24 power cuts came right,
+and the two with a runtime that saves nothing went wrong, as they have to. The new pages and questions in the window were looked at in pictures;
+no script tests them. Not repeated: the X5000, and installers over 2 GB.
+
+**Open:** a long `intro` on a form page isn't wrapped and makes the window wider. An unpacked or taken over icon doesn't get new tooltypes: icons
+that are there stay the user's.
+
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
 Amiga isn't set up for, disks that can't keep protection bits or comments (FAT), and
 the stack each way of starting gives.
@@ -363,6 +372,28 @@ The version of a file is that after `$VER:`. Without one, it is that in the text
 `replace = "always"` in the program's drawer replaces files of an installation without Alpaca. A file that is the same already is recorded as ours too (since 1.3).
 Without that, the usual case, the same version again, would give an empty record: nothing to check, and nothing to uninstall.
 Icons stay the user's, unless the line for the icon says `always` too.
+
+### Finding an earlier installation
+
+Decided by the user on 28 December 2026: what is found is a guess that is right most times and never certain, so the window selects **Update** but shows the
+drawer, and the Shell stops and asks for `TO`. What we found on AmigaOS 4.1 Final Edition Update 3:
+
+- `APPDIR:` has one drawer for each name: that of the program loaded last. The command `Version` loads a program too, so Alpaca only
+  locks `APPDIR:<name>` and reads the version from the file itself.
+- When the drawer was renamed or deleted, the lock fails. Nothing old has to be recognised.
+- A drawer that belongs to the record of another package isn't taken.
+
+A record whose drawer is gone can move: by up to eight of its files, more than half of them with the same contents. The made drawers
+in the record get their new names, and entries and assigns are planned again. Uninstalling doesn't follow a moved drawer, it only says where it is.
+
+A program is running if a process has its name (or runs it as a command) and its home drawer. AmigaOS doesn't lock a loaded program.
+
+### Unpacking
+
+It happens before the lock, the recovery and the script, so it writes nothing to `SYS:Alpaca` and works where installing is refused. Names come from the
+package, never from the user's choices. After an error, only what was unpacked is deleted.
+
+Unpacking on other computers comes with the program for making installers (the user, 28 December 2026).
 
 ### The log
 

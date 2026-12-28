@@ -4,7 +4,7 @@
 #include "util.h"
 typedef struct { const char *name; uint8_t sha[32]; int written; } Had;    /* written: by Alpaca, with settings in it. Changing it is normal */
 typedef struct {
-    char *text;
+    char *text, *moved;          /* moved: the names that record_move() changed */
     const char *name, *version, *drawer;
     Had *files;                  /* names inside the drawer */
     const char **drawers;        /* full paths of the drawers Alpaca made, outer ones first */
@@ -26,6 +26,7 @@ int record_read(const char *id, Record *r);                    /* 1 found, 0 non
 const char *record_bad(int had, const char *id);               /* the text for -1 and -2 */
 int record_part(const Record *r, const char *id);              /* 1 chosen, 0 not, -1 this version did not have it */
 const Had *record_find(const Record *r, const char *name);
+int record_move(Record *r, const char *to);                    /* the user has moved its drawer there. 0: no memory */
 void record_free(Record *r);
 void record_start(Text *t, const char *name, const char *version, const char *drawer);
 void record_list(void);

@@ -4,6 +4,7 @@
 #include "actions.h"
 #include "choices.h"
 #include "download.h"
+#include "extract.h"
 #include "journal.h"
 #include "form.h"
 #include "language.h"
@@ -70,8 +71,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -107,6 +108,8 @@ static const char *work(Package *p, LONG *a)
     if (a[INSTALLED]) { record_list(); return NULL; }
     if (a[VERIFY]) return verify((const char *)a[VERIFY]);
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
+    if (a[FILES] && !a[EXTRACT]) return "FILES says which files EXTRACT unpacks. LIST shows them all.";
+    if (a[EXTRACT] && (a[TO] || a[UNINSTALL])) return "EXTRACT only unpacks the files. It can't be used together with TO or UNINSTALL.";
     if (a[REPAIR] && (a[TO] || a[DRAWERS] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
     if (!a[UNINSTALL]) {                                         /* nothing at all happens before the package is known to be good */
         if (!quiet) printf("%s %s\n", p->name, p->version);
@@ -121,6 +124,15 @@ static const char *work(Package *p, LONG *a)
             return NULL;
         }
         if ((err = package_check(p))) return err;
+        if (a[EXTRACT]) {                                        /* on any Amiga, also one that it can't be installed on */
+            uint8_t *some = a[FILES] ? calloc(p->nfiles + 1, 1) : NULL;
+            if (a[FILES] && !some) return NO_MEMORY;
+            if (some && extract_match(p, (const char *)a[FILES], some) < 0) err = "FILES is not a valid pattern.";
+            if (!err) err = extract(p, (const char *)a[EXTRACT], some);
+            free(some);
+            if (!err) tell("The files are in %s", (const char *)a[EXTRACT]);
+            return err;
+        }
         if (a[CHECK]) { say("The installer is complete and undamaged."); return NULL; }
     }
     if (!lock_home()) return fail("Another installation is running, or this drawer can't be used", HOME);
@@ -165,6 +177,16 @@ static const char *work(Package *p, LONG *a)
         text_free(&missing);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
     }
+    Text busy = {0};
+    if (!err && !a[RUNNING] && job_running(&job, &busy)) {
+        if (a[DRYRUN]) tell("These programs are running, and have to be ended first: %s", busy.s);
+        else {
+            static char t[600];
+            snprintf(t, sizeof t, tr("Nothing was changed. End these programs first, or add RUNNING to go on anyway: %.300s"), busy.s);
+            err = t;
+        }
+    }
+    text_free(&busy);
     if (!err && a[DRYRUN]) {
         job_show(&job);
         if (job.restart) tell(job.restart == RESTART_COLD ? "Afterwards the Amiga needs a cold restart." : "Afterwards the Amiga has to be restarted.");

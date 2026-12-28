@@ -1,5 +1,6 @@
 #include "install.h"
 #include "download.h"
+#include "earlier.h"
 #include "restart.h"
 #include "entries.h"
 #include "choices.h"
@@ -79,7 +80,8 @@ static const char *complete(const char *path, const File *f)
 
 static uint64_t written, to_write;                               /* bytes, for the progress bar */
 
-static const char *write_file(Stream *s, const File *f, uint64_t at, const char *path)
+void write_start(uint64_t bytes) { written = 0; to_write = bytes; }
+const char *write_file(Stream *s, const File *f, uint64_t at, const char *path)
 {
     const char *err = NULL;
     BPTR fh = IDOS->Open(path, MODE_NEWFILE);
@@ -160,7 +162,7 @@ static const char *write_shared(const uint8_t *b, uint32_t n)
     return step("shared runtime written") ? TESTED : NULL;
 }
 
-static const char *check_space(const char *drawer, uint64_t need)
+const char *check_space(const char *drawer, uint64_t need)
 {
     char v[256];
     struct InfoData *id = IDOS->AllocDosObject(DOS_INFODATA, NULL);
@@ -217,10 +219,11 @@ static void put_in_drawer(Job *o, Kind kind, const char *path, const char *day)
     if (x) IDOS->FreeDosObject(DOS_EXAMINEDATA, x);
     IDOS->SetIoErr(0);
 }
+enum { OURS, THEIRS, KEEP_IT };                                  /* KEEP_IT: a copy stays even if the package doesn't ask for it */
 static void put_away(Job *o, Kind kind, const char *path, int is_others)
 {
     const int keep = o->p && (o->p->flags & ASK_BACKUPS) && look(path, NULL) == IS_FILE && !script_says(o->p, DO_BACKUP, path) ? o->p->keep : BESIDE;    /* a drawer always stays beside */
-    if (!is_others || !wants_backup(o->p, path) || keep == NOT_KEPT) { journal_add(&o->j, kind, path); return; }
+    if (!is_others || (is_others != KEEP_IT && !wants_backup(o->p, path)) || keep == NOT_KEPT) { journal_add(&o->j, kind, path); return; }
     struct ClockData c = today();
     char suffix[24];
     snprintf(suffix, sizeof suffix, ".bak-%04u%02u%02u", c.year, c.month, c.mday);
@@ -275,7 +278,8 @@ static const char *write_text(Job *o, const Edit *e)
     return e->swap < 0 ? NULL : journal_swap(&o->j.list[e->swap], e->ready, o->j.list[e->swap].protection);
 }
 
-/* The block in S:User-Startup. lines NULL takes it out. */
+static int has_old_startup(const Package *p) { for (uint32_t i = 0; p && i < p->nactions; i++) if (p->actions[i].kind == DO_OLD_STARTUP) return 1; return 0; }
+/* The block in S:User-Startup. lines NULL takes it out. Those of an older installer go when its drawer is taken over. */
 static const char *plan_startup(Job *o, const char *name, const char *lines)
 {
     static char path[PATHLEN];
@@ -283,8 +287,19 @@ static const char *plan_startup(Job *o, const char *name, const char *lines)
     if (!full_path("S:User-Startup", path, sizeof path)) return fail("This file can't be used", "S:User-Startup");
     char *old = read_text(path, &problem);
     if (problem) { IDOS->SetIoErr(0); return fail("This file can't be read as a text", path); }
-    Text t = {0};
-    block_edit(&t, old ? old : "", name, lines);
+    Text t = {0}, less = {0};
+    text_add(&less, "%s", old ? old : "");
+    for (uint32_t i = 0; o->takes && !less.bad && i < o->p->nactions; i++) {
+        const Action *a = &o->p->actions[i];
+        if (a->kind != DO_OLD_STARTUP) continue;
+        Text n = {0};
+        block_edit(&n, less.s, a->a, NULL);
+        if (!n.bad && strcmp(n.s, less.s)) tell("The startup lines of an older installer are taken out: %s", a->a);
+        text_free(&less);
+        less = n;
+    }
+    if (less.bad) t.bad = 1; else block_edit(&t, less.s, name, lines);
+    text_free(&less);
     if (!t.bad && (old || lines) && strcmp(t.s, old ? old : "")) plan_text(o, path, &t, 0);
     if (t.bad) o->j.bad = 1;
     text_free(&t);
@@ -476,9 +491,36 @@ static const char *plan_actions(Job *o, int had)
         text_add(&o->record, "startup %s\n", o->p->id);           /* names aren't unique, ids are */
         err = plan_startup(o, o->p->id, lines.s);
     }
+    else if (!err && !had && o->takes && has_old_startup(o->p)) err = plan_startup(o, o->p->id, NULL);
     if (lines.bad) err = NO_MEMORY;
     text_free(&lines);
     return err;
+}
+
+/* What an older installation had and this one doesn't. A copy stays, because perhaps the user needs something of it. */
+static const char *plan_old_files(Job *o)
+{
+    static char path[PATHLEN];
+    for (uint32_t i = 0; i < o->p->nactions; i++) {
+        const char *name = o->p->actions[i].a;
+        if (o->p->actions[i].kind != DO_OLD_FILE) continue;
+        if (!place(path, o->drawer, name)) return LONG_NAME;
+        if (!look(path, NULL) || record_find(&o->old, name)) { IDOS->SetIoErr(0); continue; }     /* what is in the record goes anyway */
+        tell("From an older version, and no longer needed: %s", path);
+        put_away(o, MOVE_AWAY, path, KEEP_IT);
+        o->removed++;
+    }
+    return NULL;
+}
+
+int job_running(const Job *o, Text *names)
+{
+    Paths all = {calloc(o->j.n + 1, sizeof *all.paths), 0};
+    for (uint32_t i = 0; all.paths && i < o->j.n; i++)
+        if ((o->j.list[i].kind == MOVE_AWAY || o->j.list[i].kind == EDIT_FILE) && o->j.list[i].path) all.paths[all.n++] = o->j.list[i].path;
+    int n = all.n ? running(&all, names) : 0;
+    free(all.paths);
+    return n;
 }
 
 /* A shared file is replaced only by a newer version, if the package or its script doesn't say otherwise. Returns 1 if ours
@@ -1043,16 +1085,37 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         known = 1;
     }
     if (!to && known) to = home;
+    int moved = had && !*p->place && !look(o->old.drawer, NULL);
+    IDOS->SetIoErr(0);
+    if (moved && !to && moved_find(&o->old, home)) return fail("Its drawer isn't where it was. To update it in its new place, add TO and this drawer", home);
+    if (!to && !had) {
+        static Found found[MOST_FOUND];
+        if (earlier_find(p, found)) return fail("An installation was found that may be an earlier version. To update it, add TO and this drawer", found[0].drawer);
+    }
     if (!to && !had) return "Say where to install, for example: TO Work:MyDrawer";
     if (to && !full_path(to, o->drawer, sizeof o->drawer)) return fail("This drawer can't be used", to);
     for (const char *c = o->drawer; *c; c++)                     /* plans and records are lines of text */
         if ((unsigned char)*c < 32) return "The name of this drawer has a character that can't be used.";
     IDOS->SetIoErr(0);
     if (had) {
+        char v[256];
+        if (to && moved && !same_name(o->drawer, o->old.drawer) && (moved_in(&o->old, o->drawer) || (volume_of(o->old.drawer, v, sizeof v) && look(v, NULL)))) {
+            tell("Its drawer isn't there any more: %s", o->old.drawer);
+            if (!record_move(&o->old, o->drawer)) return NO_MEMORY;
+        }
+        IDOS->SetIoErr(0);
         if (to && !same_name(o->drawer, o->old.drawer))
             return fail("It is already installed somewhere else. Uninstall that first", o->old.drawer);
         strlcpy(o->drawer, o->old.drawer, sizeof o->drawer);
         if (version_compare(o->old.version, p->version) > 0 && !(how & OLDER_TOO)) return IS_OLDER;
+    }
+    if (!had && (o->takes = earlier_in(p, o->drawer, o->earlier))) {
+        if (earlier_is_newer(p, o->earlier) && !(how & OLDER_TOO)) return IS_OLDER;
+        before_only = 1;
+        if (*o->earlier) tell("Version %s is in this drawer, and is updated.", o->earlier);
+        else tell("An earlier version is in this drawer, and is updated.");
+        before_only = 0;
+        if (!(p->flags & ASK_BACKUPS)) tell("A copy of each file that is replaced stays beside it, with .bak and the date in its name.");
     }
     if (*p->home_id && !had) {                                   /* it is of no use anywhere else */
         const char *is = known && !same_name(o->drawer, home) ? home : NULL;
@@ -1114,13 +1177,14 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             uint32_t bits = f->protection;
             look(path, &bits);
             o->mend_bits[i] = !own && (bits & 0xff) != f->protection;
-            if (!was && !ours && !own && (shared || f->replace != REPLACE_ALWAYS)) continue;
+            if (!was && !ours && !own && (shared || (f->replace != REPLACE_ALWAYS && !(o->takes && !f->placed && !is_icon(f->name))))) continue;
         }
         else if (shared) {
             hex(sha, there);
             if (plan_shared_file(o, f, path, sha)) { plan_replace(o, i, path, !put || strncmp(put, there, 64)); o->replaced++; }
             else if (!ours) continue;
         }
+        else if (!was && !own && o->takes && !f->placed && !is_icon(f->name)) { plan_replace(o, i, path, KEEP_IT); o->replaced++; }
         else if (!was && !own && f->replace == REPLACE_ALWAYS) { plan_replace(o, i, path, 1); o->replaced++; }
         else if (!was && !own && f->replace == REPLACE_NEVER) { kept(path); continue; }
         else if (!was && is_icon(f->name)) continue;              /* it stays the user's */
@@ -1144,6 +1208,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
+    if ((had || o->takes) && (err = plan_old_files(o))) return err;
     if ((err = plan_entries(o))) return err;
     if ((err = plan_others(o))) return err;
     for (uint32_t i = 0; i < o->old.nshared; i++) {              /* what an earlier installation downloaded */
@@ -1315,6 +1380,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     home_of.id = id; home_of.names = (Text){0};
     record_each(add_part);
     o->has_parts = home_of.names.len != 0;
+    if (!look(o->drawer, NULL) && moved_find(r, path)) tell("Its drawer isn't where it was. It seems to be here now, and stays: %s", path);
     if (o->has_parts) snprintf(path, sizeof path, translate("Uninstall this first, because it is in the same drawer: %.1500s"), home_of.names.s);
     int bad = home_of.names.bad;
     text_free(&home_of.names);

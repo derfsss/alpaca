@@ -58,6 +58,8 @@ Everything else is optional:
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
+| Updating an installation that was made without Alpaca | `[earlier]` with `program` | [below](#an-installation-without-alpaca) |
+| A text for people who install by hand | `manual = "manual.txt"` in `[package]` | [at the end of "Using it"](#using-it) |
 | A pack that goes into the drawer of another program | `[part_of]` with `id`, `name` and `file` | [below](#a-program-and-its-packs) |
 | An empty drawer | `[[drawer]]` with `path` | [below](#a-program-and-its-packs) |
 | Files that may replace others, and backups of those | `replace` for files, `backups` in `[package]` | [below](#files-that-are-there-already) |
@@ -132,9 +134,34 @@ is replaced and anything else stays. A file can say otherwise:
 { from = "default.prefs", to = "ENVARC:x", replace = "never" }  # only if there is none
 ```
 
-Give the last one to all files of the program if it was distributed without Alpaca before. The user then chooses the old drawer.
+If the program was distributed without Alpaca before, use `[earlier]` (next section), which does this for the whole drawer.
+With `replace = "always"` for each file, the user has to find the old drawer.
 From then on these files belong to the installation, also those that are the same already, so updating, checking and uninstalling work as usual.
 Everything else in the drawer stays, icons too. With `backups = true` (below), a copy of each file that is really replaced is kept beside the new one.
+
+### An installation without Alpaca
+
+If your program was distributed in another way before, tell the installer how to recognise it:
+
+```toml
+[earlier]
+program = "MyGame"                    # its name in the old drawer
+files = ["data/levels.dat"]           # these have to be there too. Other programs can have the same name
+remove = ["Install-MyGame", "Tools"]  # files and drawers that nobody needs any more
+startup = ["MyGame"]                  # blocks that the old installer made in S:User-Startup (";BEGIN MyGame")
+```
+
+- AmigaOS remembers in `APPDIR:` where a program of this name was started last. The installer looks there, and then in `Work:`, `SYS:` and
+  `SYS:Utilities`. It is only a guess, so all of `files` have to be there, and the window shows the drawer it found. **Update** is already
+  selected, and the user can choose another drawer instead.
+- In the Shell the installer doesn't trust a guess: it stops and names the drawer, and the user adds `TO`.
+- In such a drawer your files replace the old ones. A copy of each file that was different stays beside it as `<name>.bak-<date>`, also of
+  what is in `remove`. Everything else in the drawer stays, icons too. A drawer without these files is still refused.
+- If the program there has a newer `$VER:` than yours, the user is asked first. In the Shell this needs `OLDER`.
+- The old startup lines go when the drawer is taken over, not when the program is installed beside it.
+- Startup lines without `;BEGIN` and `;END` can't be recognised, so they stay.
+
+An installation by Alpaca whose drawer was moved or renamed is found in the same way, without any setting, and by the contents of its files. The update then goes on in the new place.
 
 Three settings in `[package]` are for system software such as drivers:
 
@@ -289,12 +316,22 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame DRYRUN                  show what would change
     Install_MyGame LIST                    show the files
     Install_MyGame CHECK                   check the installer itself
+    Install_MyGame EXTRACT Work:Files      only unpack the files, into a new or empty drawer
+    Install_MyGame EXTRACT RAM: FILES x.library       only this one, or a pattern such as "#?.library"
+    Install_MyGame RUNNING                 update it although the program is running
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
+- **Unpack...** in the window, or `EXTRACT`, gets the files out without installing anything. That also works on an Amiga that the
+  program can't be installed on. The program is in its own drawer, files for `LIBS:` are in `System/LIBS`, and those of a component with its own drawer in
+  `Components/<id>`. A single file goes straight into the drawer. Bits, dates and comments are kept, and nothing is ever replaced.
+  The Uninstall icon is left out, because it only works after an installation.
+- `Manual installation.txt` is then there too. It says where each file belongs and what else the installer would do. Write your own with
+  `manual = "manual.txt"` in `[package]`, because only you know why each file is needed. It isn't shown or installed anywhere else.
+- If a program that is replaced or removed is running, the installer says so first.
 - If the Amiga has to be restarted before everything works, the last page offers it. Alpaca finds that out by itself for
   files in `SYS:Kickstart`, for replaced monitors, DOSDrivers and `SYS:WBStartup` programs, and for libraries whose old version
   is still in use. For anything else say it in the settings, for example `{ from = "x", to = "L:", restart = "warm" }`.

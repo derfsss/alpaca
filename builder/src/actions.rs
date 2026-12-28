@@ -21,6 +21,10 @@ pub enum Kind {
     Fetch = 15,
     Optional = 16,
     Url = 17,
+    Earlier = 18,
+    OldFile = 19,
+    OldStartup = 20,
+    Manual = 21,
 }
 
 #[derive(Debug)]
@@ -221,6 +225,12 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
             seen.push(up);
         }
     }
+    if let Some(e) = &s.earlier {
+        let mut add = |kind, name: &str| -> Result<(), String> { out.push(Action { kind, component: 0xffff, a: amiga_text(name)?, b: Vec::new() }); Ok(()) };
+        for n in [&e.program].into_iter().chain(&e.files) { add(Kind::Earlier, n)?; }
+        for n in &e.remove { add(Kind::OldFile, n)?; }
+        for n in &e.startup { add(Kind::OldStartup, n)?; }
+    }
     for x in &s.run {
         out.push(Action { kind: Kind::Run, component: part(&x.component)?, a: Vec::new(), b: template(&x.command, &fields)? });
     }
@@ -228,6 +238,29 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         out.push(Action { kind: Kind::Restart, component: 0xffff, a: Vec::new(), b: b.into() });
     }
     Ok(out)
+}
+
+/// What needs the files of the package: the version of the program that [earlier] looks for, and what can't be removed.
+pub fn earlier(actions: &mut [Action], files: &[crate::files::Entry]) -> Result<(), String> {
+    let mut first = true;
+    for a in actions {
+        let same = |f: &&crate::files::Entry| f.name.eq_ignore_ascii_case(&a.a);
+        if a.kind == Kind::Earlier && std::mem::take(&mut first) { a.b = files.iter().find(same).map(|f| version(&f.data, &f.name)).unwrap_or_default(); }
+        let inside = |f: &&crate::files::Entry| f.name.len() > a.a.len() && f.name[a.a.len()] == b'/' && f.name[..a.a.len()].eq_ignore_ascii_case(&a.a);
+        if a.kind == Kind::OldFile && files.iter().any(|f| same(&f) || inside(&f)) { return Err(format!("[earlier] remove \"{}\": it is in this package", String::from_utf8_lossy(&a.a))) }
+    }
+    Ok(())
+}
+
+/// The text for installing by hand, for AmigaOS's own programs.
+pub fn manual(s: &Settings, root: &std::path::Path) -> Result<Option<Action>, String> {
+    let Some(file) = &s.package.manual else { return Ok(None) };
+    let wrong = |e: String| format!("package.manual {file}: {e}");
+    let text = std::fs::read_to_string(root.join(file)).map_err(|e| wrong(e.to_string()))?.replace("\r\n", "\n").replace('\t', "    ");
+    if text.trim().is_empty() { return Err(wrong("it is empty".into())) }
+    let b = text.trim_start_matches('\u{feff}').split('\n').map(amiga_text).collect::<Result<Vec<_>, _>>().map_err(wrong)?.join(&b'\n');
+    if b.len() > 60_000 { return Err(wrong("it can't be longer than 60 KB".into())) }
+    Ok(Some(Action { kind: Kind::Manual, component: 0xffff, a: Vec::new(), b }))
 }
 
 /// "53.12" from "$VER: some.library 53.12 (1.2.2026)", or without "$VER:" from the text that a library has for exec, which

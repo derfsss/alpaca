@@ -34,6 +34,8 @@ typedef struct {
     Live *live;
     uint32_t nlive;
     Copy *copies;
+    int takes;                   /* the drawer has an installation that was made without Alpaca, and becomes ours */
+    char earlier[16];            /* the version of its program, or "" */
     char keep_in[PATHLEN];       /* the new drawer for the files that are replaced, if the user wants one */
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;
@@ -47,6 +49,12 @@ typedef struct {
     char drawer[PATHLEN], record_file[256];
 } Job;
 extern const char IS_OLDER[];
+/* Also for unpacking. write_file() reads the file again and compares it, and sets its bits, date and comment. */
+void write_start(uint64_t bytes);                                /* how much there will be, for the progress bar */
+const char *write_file(Stream *s, const File *f, uint64_t at, const char *path);
+const char *check_space(const char *drawer, uint64_t need);
+/* The programs that are replaced or removed and are running now. Returns how many. */
+int job_running(const Job *o, Text *names);
 int place(char *path, const char *drawer, const char *name);     /* the full path of a file of the package. 0: too long */
 void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */

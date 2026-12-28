@@ -61,7 +61,7 @@ Only in `plan()`:
 | `alpaca.assign(name [, path])` | An assign, by default to the drawer. It is also made at every start of the Amiga |
 | `alpaca.startup(line)` | A line in `S:User-Startup` |
 | `alpaca.variable(name, value)` | A variable in `ENV:` and `ENVARC:` |
-| `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings` |
+| `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings`. A file that is there with other contents, and isn't from Alpaca or was changed, is kept |
 | `alpaca.convert(file, text)` | New contents for a settings file that is there, also if the user changed it. See below |
 | `alpaca.replace(file)` | A file of the package, named as in the package, is written whatever version is there. Also `ENVARC:name` after `variable("name", ...)` |
 | `alpaca.edit(path, text)` | New contents for a text file that belongs to others. See below |

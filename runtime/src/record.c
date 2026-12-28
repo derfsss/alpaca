@@ -84,9 +84,29 @@ const Had *record_find(const Record *r, const char *name)
     return NULL;
 }
 
+int record_move(Record *r, const char *to)
+{
+    size_t old = strlen(r->drawer), room = strlen(to) + 1;
+    for (uint32_t i = 0; i < r->ndrawers; i++) room += strlen(r->drawers[i]) + strlen(to) + 2;
+    char *s = malloc(room), part[PATHLEN];
+    if (!s) return 0;
+    const char *was = r->drawer;
+    r->moved = s;
+    r->drawer = strcpy(s, to);
+    s += strlen(s) + 1;
+    for (uint32_t i = 0; i < r->ndrawers; i++) {                 /* those around it stay as they are */
+        const char *d = r->drawers[i];
+        if (strlen(d) < old || (d[old] && d[old] != '/') || strlcpy(part, d, old + 1 < sizeof part ? old + 1 : sizeof part) < old || !same_name(part, was)) continue;
+        sprintf(s, "%s%s", to, d + old);
+        r->drawers[i] = s;
+        s += strlen(s) + 1;
+    }
+    return 1;
+}
+
 void record_free(Record *r)
 {
-    free(r->text); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values); free(r->settings); free(r->entries); free(r->owns);
+    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values); free(r->settings); free(r->entries); free(r->owns);
     memset(r, 0, sizeof *r);
 }
 

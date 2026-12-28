@@ -8,6 +8,7 @@ use std::path::Path;
 pub struct Settings {
     pub package: Package,
     pub part_of: Option<PartOf>,
+    pub earlier: Option<Earlier>,
     #[serde(default, rename = "drawer")]
     pub drawers: Vec<Drawer>,
     #[serde(default)]
@@ -72,6 +73,8 @@ pub struct Package {
     pub date: Option<toml::value::Datetime>,
     /// An icon in the drawer that uninstalls. Without this setting, there is one if there is any [[icon]].
     pub uninstall_icon: Option<bool>,
+    /// A text about installing by hand. Only who unpacks the installer gets it. No page shows it, and it is never installed.
+    pub manual: Option<String>,
     /// After every installation that changes something, and after uninstalling.
     #[serde(default)]
     pub restart: Restart,
@@ -132,6 +135,23 @@ pub struct PartOf {
     pub name: String,
     /// A file in its drawer. Shows that it is there if it was installed without Alpaca.
     pub file: String,
+}
+
+/// How to find an installation that was made without Alpaca. All names are inside the program's drawer.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Earlier {
+    /// The program, by the name it had then. AmigaOS remembers where one of this name was started last.
+    pub program: String,
+    /// Files that have to be there too, because two programs can have the same name.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// Files and drawers that are no longer needed. A copy stays.
+    #[serde(default)]
+    pub remove: Vec<String>,
+    /// The names of blocks in S:User-Startup that an older installer made (";BEGIN name").
+    #[serde(default)]
+    pub startup: Vec<String>,
 }
 
 /// A drawer that is made even if nothing is in it.
@@ -459,6 +479,14 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if !crate::actions::PLACES.contains(&format!("{volume}:").as_str()) { return Err(wrong()) }
         if !rest.is_empty() { for part in rest.split('/') { check_part(part)?; } }
         if s.part_of.is_some() { return Err("package.place can't be used together with [part_of]".into()) }
+    }
+    if let Some(e) = &s.earlier {
+        if p.place.is_some() || s.part_of.is_some() { return Err("[earlier] can't be used together with package.place or [part_of], because their drawer is known".into()) }
+        for name in [&e.program].into_iter().chain(&e.files).chain(&e.remove) {
+            for part in name.split('/') { check_part(part).map_err(|_| format!("[earlier] \"{name}\": it has to be a name inside the program's drawer"))?; }
+        }
+        if e.program.rsplit('/').next().unwrap().len() > 100 { return Err("[earlier] program has a name that is too long".into()) }
+        if let Some(n) = e.startup.iter().find(|n| n.trim().is_empty() || n.trim() != n.as_str() || n.len() > 100 || n.as_str() == p.id) { return Err(format!("[earlier] startup \"{n}\": use the name that stands after ;BEGIN")) }
     }
     if matches!(&p.backups, Backups::Word(w) if w != "ask") { return Err("package.backups can be true, false or \"ask\"".into()) }
     if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }

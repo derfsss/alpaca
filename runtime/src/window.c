@@ -3,6 +3,8 @@
 #include "form.h"
 #include "choices.h"
 #include "download.h"
+#include "earlier.h"
+#include "extract.h"
 #include "language.h"
 #include "notices.h"
 #include "script.h"
@@ -45,8 +47,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, FETCH, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
-enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FORM };          /* the pages of the page gadget */
+enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, FETCH, UNPACK, WHICH, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
+enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FILES, SHOW_FORM };          /* the pages of the page gadget */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
 typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
@@ -58,6 +60,11 @@ static Object *legal_space;
 static Object *window, *pages, *paper, *scroller, *parts, *drawer, *space_text, *gauge, *working, *back, *next, *cancel, *about, *check, *steps_space, *get_them;     /* get_them: only if the package has something to download */
 static int can_fetch;
 static Object *keep, *keep_in, *keep_choose, *drawer_choose, **owns, **own_choose;     /* on the drawer page; owns has one for each component, or NULL */
+static Object *unpack, *file_list, *which, *which_text;          /* which: update what was found, or install it somewhere else */
+static struct List file_nodes;
+static Found found[MOST_FOUND];
+static int nfound;
+static char usual[PATHLEN];                                      /* the drawer that is suggested otherwise */
 static struct List part_nodes;
 static Step *steps;
 static int nsteps, now, wanted, working_now, aborted;
@@ -200,6 +207,7 @@ static void show_space(void);
 static void choose_drawer(void);
 static void choose_other(Object *gadget);
 static void show_keep(void);
+static void show_which(void);
 static int answer(void);
 static uint32 idcmp(struct Hook *h, Object *o, struct IntuiMessage *m)
 {
@@ -223,10 +231,11 @@ static void events(void)
         case WMHI_CLOSEWINDOW: wanted = CANCEL; break;
         case WMHI_GADGETUP:
             switch (r & WMHI_GADGETMASK) {
-            case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: case FETCH: wanted = r & WMHI_GADGETMASK; break;
+            case BACK: case NEXT: case CANCEL: case ABOUT: case CHECK_IT: case FETCH: case UNPACK: wanted = r & WMHI_GADGETMASK; break;
             case DRAWER: show_space(); break;
             case CHOOSE: choose_drawer(); break;
             case KEEP: show_keep(); break;
+            case WHICH: show_which(); show_space(); break;
             case CHOOSE_KEEP: choose_other(keep_in); break;
             default: if ((r & WMHI_GADGETMASK) >= CHOOSE_OWN) choose_other(owns[(r & WMHI_GADGETMASK) - CHOOSE_OWN]);
             }
@@ -274,6 +283,7 @@ static void buttons(const char *next_text, int can_back, int can_next, int can_c
     last_buttons.next = next_text; last_buttons.can_back = can_back; last_buttons.can_next = can_next; last_buttons.can_cancel = can_cancel;
     if (back) SET(back, GA_Disabled, !can_back);
     SET(about, GA_Disabled, !can_back && !can_next);             /* while it works */
+    if (unpack) SET(unpack, GA_Disabled, shown_page == SHOW_FILES || (!can_back && !can_next));
     if (check) SET(check, GA_Disabled, shown_page == SHOW_TEXT);
     if (get_them) SET(get_them, GA_Disabled, !can_fetch);
     SET(next, GA_Text, tr(next_text), GA_Disabled, !can_next);
@@ -388,9 +398,24 @@ static void show_keep(void)
     SET_IN(keep_choose, GA_Disabled, how != IN_DRAWER);
     if (win && shown_page == SHOW_DRAWER) ILayout->RefreshPageGadget((struct Gadget *)keep_in, pages, win, NULL);    /* string.gadget doesn't draw this itself */
 }
+/* The drawer of the installation that was found, or any other. */
+static void show_which(void)
+{
+    uint32 n = 0;
+    static uint32 last;
+    if (!nfound) return;
+    IIntuition->GetAttr(CHOOSER_Selected, which, &n);
+    const int other = n >= (uint32)nfound;
+    if (!other || last < (uint32)nfound) SET_IN(drawer, STRINGA_TextVal, other ? usual : found[n].drawer);
+    last = n;
+    SET_IN(drawer, GA_Disabled, !other);
+    SET_IN(drawer_choose, GA_Disabled, !other);
+    if (win && shown_page == SHOW_DRAWER) { ILayout->RefreshPageGadget((struct Gadget *)drawer, pages, win, NULL); ILayout->RefreshPageGadget((struct Gadget *)drawer_choose, pages, win, NULL); }
+}
 /* The page, from what is chosen now. */
 static void fill_drawers(int fixed)
 {
+    show_which();
     if (drawer && fixed) { SET_IN(drawer, GA_Disabled, TRUE); SET_IN(drawer_choose, GA_Disabled, TRUE); }
     for (uint32_t i = 0; i < pkg->ncomponents; i++) {
         if (!owns[i]) continue;
@@ -452,7 +477,7 @@ static const char *plan(int update, int first)
         }
         if (err != IS_OLDER) return err;
         char t[300];
-        snprintf(t, sizeof t, tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), job.old.version, pkg->version);
+        snprintf(t, sizeof t, tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), job.takes ? job.earlier : job.old.version, job.takes ? earlier_ours(pkg) : pkg->version);
         if (!ask(t, "Install the older version|Cancel")) return IS_OLDER;
         older = 1;
     }
@@ -469,13 +494,14 @@ static const char *shown_drawer(void)
 
 static const char *ready_text(const char *err, int update)
 {
+    update |= job.old.version || job.takes;
     char t[PATHLEN + 100];
     text_free(&page_text);
     if (err) {
         view_add(&page_text, 'h', tr("This can't be installed"));
         view_add(&page_text, 'p', tr(err));
     } else {
-        snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : job.mended ? "Ready to repair %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
+        snprintf(t, sizeof t, tr(!update ? "Ready to install %s %s" : !job.old.version || strcmp(job.old.version, pkg->version) ? "Ready to update to %s %s" : job.mended ? "Ready to repair %s %s" : "Ready to change %s %s"), pkg->name, pkg->version);
         view_add(&page_text, 'h', t);
         snprintf(t, sizeof t, tr("Drawer: %s"), shown_drawer());
         view_add(&page_text, 'p', t);
@@ -639,6 +665,22 @@ static Object *make_drawer_page(const char *start)
     owns = calloc(pkg->ncomponents + 1, sizeof *owns);
     own_choose = calloc(pkg->ncomponents + 1, sizeof *own_choose);
     if (!all || !owns || !own_choose) return NULL;
+    if (nfound) {
+        static char lines[MOST_FOUND + 1][400];
+        static const char *choices[MOST_FOUND + 2];
+        int i = 0;
+        for (; i < nfound; i++) {
+            if (*found[i].version) snprintf(lines[i], sizeof lines[i], tr("Update version %s in %.300s"), found[i].version, found[i].drawer);
+            else snprintf(lines[i], sizeof lines[i], tr("Update the one in %.300s"), found[i].drawer);
+            choices[i] = lines[i];
+        }
+        choices[i] = tr("Install it in another drawer");
+        which_text = label();
+        which = IIntuition->NewObject(IChooser->CHOOSER_GetClass(), NULL, GA_ID, WHICH, GA_RelVerify, TRUE, GA_TabCycle, TRUE, CHOOSER_PopUp, TRUE, CHOOSER_LabelArray, choices, CHOOSER_Selected, 0, TAG_DONE);
+        if (!which_text || !which) return NULL;
+        IIntuition->SetAttrs(which_text, GA_Text, tr("This seems to be installed already. Please check if it is the right one:"), TAG_DONE);
+        ROW(which_text, 0); ROW(which, 0);
+    }
     if (!*pkg->place) {                                          /* otherwise there is nothing to choose */
         if (*pkg->home_id) snprintf(ask_for, sizeof ask_for, tr("The drawer that %.100s is in:"), pkg->home_name);
         row = drawer_row(*pkg->home_id ? ask_for : tr("Install it in this drawer:"), start, DRAWER, CHOOSE, &drawer, &drawer_choose);
@@ -779,6 +821,7 @@ static int open_window(void)
     static char start[PATHLEN];
     if (first_drawer) strlcpy(start, first_drawer, sizeof start);
     else snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
+    strlcpy(usual, start, sizeof usual);
     Object *text_page = make_text_page();
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &part_nodes, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
@@ -792,11 +835,18 @@ static int open_window(void)
         LAYOUT_AddChild, gauge = IIntuition->NewObject(IFuelGauge->FUELGAUGE_GetClass(), NULL, FUELGAUGE_Min, 0, FUELGAUGE_Max, 100, FUELGAUGE_Percent, TRUE,
             FUELGAUGE_Justification, FGJ_CENTER, TAG_DONE), CHILD_WeightedHeight, 0,
         LAYOUT_AddChild, legal_space, TAG_DONE);
-    struct TagItem *tags = calloc(pkg->npages + 6, sizeof *tags);
+    struct ColumnInfo file_columns[] = {{80, tr("File"), CIF_WEIGHTED}, {20, tr("Size"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
+    Object *file_text = label();
+    if (file_text) IIntuition->SetAttrs(file_text, GA_Text, tr("Select files, more than one with Shift, or none to unpack them all."), TAG_DONE);
+    file_list = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, file_columns,
+        LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &file_nodes, LISTBROWSER_ShowSelected, TRUE, LISTBROWSER_MultiSelect, TRUE, TAG_DONE);
+    Object *files_page = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+        LAYOUT_AddChild, file_text, CHILD_WeightedHeight, 0, LAYOUT_AddChild, file_list, TAG_DONE);
+    struct TagItem *tags = calloc(pkg->npages + 7, sizeof *tags);
     if (!tags) return 0;
     int n = 0;
-    Object *const first[] = {text_page, parts, drawer_page, work_page};
-    for (int i = 0; i < 4; i++) tags[n++] = (struct TagItem){PAGE_Add, (uint32)first[i]};
+    Object *const first[] = {text_page, parts, drawer_page, work_page, files_page};
+    for (int i = 0; i < 5; i++) tags[n++] = (struct TagItem){PAGE_Add, (uint32)first[i]};
     for (uint32_t i = 0; i < pkg->npages; i++) {
         if (pkg->pages[i].kind != PAGE_FORM) continue;
         Object *o = form_page(&pkg->pages[i]);
@@ -810,6 +860,7 @@ static int open_window(void)
     Object *middle = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ,
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
             LAYOUT_AddChild, steps_space = space(&steps_hook, left, 100),
+            LAYOUT_AddChild, unpack = button(UNPACK, "_Unpack..."), CHILD_WeightedHeight, 0,
             LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), CHILD_WeightedHeight, 0, TAG_DONE), CHILD_WeightedWidth, 0,
         LAYOUT_AddChild, pages, TAG_DONE);
     for (uint32_t i = 0; i < pkg->nactions && !get_them; i++) if (pkg->actions[i].kind == DO_FETCH) get_them = button(FETCH, "_Download");
@@ -819,7 +870,7 @@ static int open_window(void)
         LAYOUT_AddChild, cancel = button(CANCEL, "_Cancel"), TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
         LAYOUT_AddChild, middle, LAYOUT_AddChild, bottom, CHILD_WeightedHeight, 0, TAG_DONE);
-    if (!paper || !scroller || !parts || !drawer_page || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !about || !all) return 0;
+    if (!paper || !scroller || !parts || !drawer_page || !space_text || !working || !gauge || !pages || !steps_space || !back || !next || !cancel || !about || !unpack || !file_list || !files_page || !all) return 0;
     if (banner.argb) {
         Object *b = space(&banner_hook, 200, banner.h + 4);
         if (b) all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
@@ -861,6 +912,87 @@ static void show_licences(Package *p)
     text_free(&text);
 }
 
+/* ---- unpacking, instead of installing ---- */
+
+static int by_name(const void *a, const void *b)
+{
+    static char x[PATHLEN], y[PATHLEN];
+    extract_name(pkg, &pkg->files[*(const uint32_t *)a], x, sizeof x); extract_name(pkg, &pkg->files[*(const uint32_t *)b], y, sizeof y);
+    return strcasecmp(x, y);
+}
+static void make_files(void)
+{
+    static char name[PATHLEN];
+    uint32_t *order = calloc(pkg->nfiles + 1, sizeof *order);
+    if (!order || IExec->GetHead(&file_nodes)) { free(order); return; }     /* it stays the same */
+    uint32_t n_files = 0;
+    for (uint32_t i = 0; i < pkg->nfiles; i++) if (extract_has(&pkg->files[i])) order[n_files++] = i;
+    qsort(order, n_files, sizeof *order, by_name);
+    SET_IN(file_list, LISTBROWSER_Labels, ~0);
+    for (uint32_t i = 0; i < n_files; i++) {
+        extract_name(pkg, &pkg->files[order[i]], name, sizeof name);
+        struct Node *n = IListBrowser->AllocListBrowserNode(2, LBNA_UserData, order[i], LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_Text, name,
+            LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_Text, size_text(pkg->files[order[i]].size), TAG_DONE);
+        if (n) IExec->AddTail(&file_nodes, n);
+    }
+    SET_IN(file_list, LISTBROWSER_Labels, &file_nodes);
+    free(order);
+}
+/* The drawer for them: a new one in what the user chooses, or for a single file that itself. */
+static int unpack_to(char *out, size_t size, int single)
+{
+    char name[130];
+    int ok = 0;
+    struct FileRequester *f = IAsl->AllocAslRequestTags(ASL_FileRequest, ASLFR_Window, win, ASLFR_SleepWindow, TRUE, ASLFR_DrawersOnly, TRUE,
+        ASLFR_TitleText, tr("Where should the files go?"), ASLFR_InitialDrawer, "RAM:", TAG_DONE);
+    if (f && IAsl->AslRequestTags(f, TAG_DONE)) for (int i = 1; i < 1000 && !ok; i++) {
+        strlcpy(out, f->fr_Drawer, size);
+        if (i == 1) snprintf(name, sizeof name, "%.90s files", pkg->drawer); else snprintf(name, sizeof name, "%.90s files %d", pkg->drawer, i);
+        if (!*out || (!single && !IDOS->AddPart(out, name, size))) break;
+        ok = single || !look(out, NULL);
+    }
+    if (f) IAsl->FreeAslRequest(f);
+    IDOS->SetIoErr(0);
+    return ok;
+}
+static void unpack_files(void)
+{
+    static char to[PATHLEN], t[PATHLEN + 100];
+    const char *next_text = last_buttons.next;
+    const int page = shown_page, can_back = last_buttons.can_back, can_next = last_buttons.can_next, can_cancel = last_buttons.can_cancel, fetch = can_fetch, top = view.top;
+    uint8_t *chosen = calloc(pkg->nfiles + 1, 1);
+    can_fetch = 0;
+    make_files();
+    show(SHOW_FILES);
+    buttons("Unpack _now", 1, 1, 0);
+    while (chosen && answer() == NEXT) {
+        uint32_t n = 0;
+        for (struct Node *x = IExec->GetHead(&file_nodes); x; x = IExec->GetSucc(x)) {
+            uint32 on = 0, i = 0;
+            IListBrowser->GetListBrowserNodeAttrs(x, LBNA_Selected, &on, LBNA_UserData, &i, TAG_DONE);
+            chosen[i] = on != 0;
+            n += on != 0;
+        }
+        if (!unpack_to(to, sizeof to, n == 1)) continue;
+        show(SHOW_WORK);
+        buttons("Unpack _now", 0, 0, 1);
+        aborted = 0;
+        const char *err = extract(pkg, to, n ? chosen : NULL);
+        if (!err) { snprintf(t, sizeof t, tr("The files are in %s"), to); window_message(t); }
+        else if (!aborted) window_message(err);
+        aborted = 0;
+        show(SHOW_FILES);
+        buttons("Unpack _now", 1, 1, 0);
+        if (!err) break;
+    }
+    free(chosen);
+    notes_clear();
+    show(page);
+    if (showing_text) scroll_to(top);
+    can_fetch = fetch;
+    buttons(next_text, can_back, can_next, can_cancel);
+}
+
 /* Waits for Back, Next or Cancel. */
 static int broken;                                               /* by Ctrl-C */
 static int answer(void)
@@ -870,8 +1002,23 @@ static int answer(void)
     for (wanted = 0;;) {
         events();
         if (wanted == ABOUT && pkg) { show_licences(pkg); wanted = 0; }
+        if (wanted == UNPACK) { if (pkg && shown_page != SHOW_FILES) unpack_files(); wanted = 0; }
         if (wanted) return wanted;
         if (IExec->Wait(sig | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) { broken = 1; return CANCEL; }
+    }
+}
+
+/* A program that runs has its old files open, and writes its settings when it ends. */
+static int nothing_runs(void)
+{
+    for (;;) {
+        Text names = {0};
+        char t[700];
+        const int n = job_running(&job, &names);
+        snprintf(t, sizeof t, tr("These programs are running, and should be ended first:\n%.500s"), names.s ? names.s : "");
+        text_free(&names);
+        const int what = n ? ask(t, "They are ended|Go on anyway|Cancel") : 2;
+        if (what != 1) return what == 2;
     }
 }
 
@@ -936,6 +1083,7 @@ static int walk(int update)
             if (s->kind == S_PARTS) read_parts();
             if (s->kind == S_DRAWER) read_drawers();
             if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
+            if (s->kind == S_READY && !nothing_runs()) break;
             now++;
             break;
         case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
@@ -974,6 +1122,13 @@ int window_install(Package *p, const char *to)
     if (p->banner) banner = (Picture){package_resource(p, p->banner - 1), (int)p->resources[p->banner - 1].w, (int)p->resources[p->banner - 1].h};
     selected = calloc(p->ncomponents + 1, 1);
     IExec->NewList(&part_nodes);
+    IExec->NewList(&file_nodes);
+    const int known = record_read(p->id, &old);                  /* only a look. It is read again when nobody else can change it */
+    IDOS->SetIoErr(0);
+    if (known == 1 && !*p->place && !look(old.drawer, NULL) && moved_find(&old, found[0].drawer)) { strlcpy(found[0].version, old.version, sizeof found[0].version); nfound = 1; }
+    else if (!known && !to) nfound = earlier_find(p, found);
+    record_free(&old);
+    IDOS->SetIoErr(0);
     if (!selected || !open_window()) window_message("The window could not be opened.");
     else {
         say = note; progress = busy_progress; poll_user = busy_poll;
@@ -981,6 +1136,7 @@ int window_install(Package *p, const char *to)
         working_now = 0;
         aborted = 0;
         const char *err = package_check(p);
+        const int whole = !err;
         if (!err && !(locked = lock_home())) err = fail("Another installation is running, or this drawer can't be used", HOME);
         if (!err) err = recover();
         int had = err ? 0 : record_read(p->id, &old);
@@ -991,11 +1147,12 @@ int window_install(Package *p, const char *to)
             default_selection(p, had ? &old : NULL, selected);
             form_start(p, had ? &old : NULL);
             choices_start(p, had ? &old : NULL);
-            if (had && drawer) SET_IN(drawer, STRINGA_TextVal, old.drawer);
+            if (had && drawer && !nfound) SET_IN(drawer, STRINGA_TextVal, old.drawer);
             err = script_open(p, selected, had ? &old : NULL);
-            if (!err && !make_steps(had)) err = NO_MEMORY;
+            if (!err && !make_steps(had && !nfound)) err = NO_MEMORY;
         }
-        if (aborted) rc = RETURN_WARN; else if (err) window_message(err); else rc = walk(had);
+        if (aborted) rc = RETURN_WARN; else if (whole && err) { if (ask(err, "Unpack the files|Close")) unpack_files(); }
+        else if (err) window_message(err); else rc = walk(had && !nfound);
     }
     say = tell_nobody; progress = progress_nobody; poll_user = poll_nobody;
     download_end();
@@ -1003,6 +1160,7 @@ int window_install(Package *p, const char *to)
     if (window) IIntuition->DisposeObject(window);
     win = NULL;
     IListBrowser->FreeListBrowserList(&part_nodes);
+    IListBrowser->FreeListBrowserList(&file_nodes);
     view_fonts_close();
     if (screen) IIntuition->UnlockPubScreen(NULL, screen);
     screen = NULL;
@@ -1156,6 +1314,7 @@ int window_uninstall(const char *id)
             snprintf(t, sizeof t, tr("Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
             int go = job.nsettings ? ask_settings(of, t, sizeof t, &err) : ask(t, "Uninstall|Cancel");
             if (!go) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
+            if (!err && !nothing_runs()) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
             if (!err) err = job_run(&job);
         }
         free(of);

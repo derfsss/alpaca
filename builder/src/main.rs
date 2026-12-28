@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("alpaca 1.4"); return Ok(()) }
+        ["--version"] => { println!("alpaca 1.5"); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),

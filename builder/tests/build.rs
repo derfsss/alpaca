@@ -351,7 +351,7 @@ fn translations_are_complete() {
         if f.extension().is_some_and(|e| e == "c") && f.file_name().unwrap() != "notices.c" { source += &std::fs::read_to_string(f).unwrap() }
     }
     let mut said = std::collections::BTreeSet::new();
-    let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall ", "VER: Alpaca runtime "];
+    let skip = ["", "%s", "yes", "no", "A test made this step fail.", "p-\\n", "p?\\n", "drawer", "file", "shared", " (", ")", "there is no such field", "%s %s", "alpaca-uninstall ", "VER: Alpaca runtime ", "Manual installation.txt"];
     let starts = ["tr(", "fail(", "tell(", "translate(", "say(", "button(", "ask(", "window_message(", "return ", "err = ", "progress(", "next_text = ", "NO_MEMORY[] = ", "STOPPED[] = ", "[] = ", "|| ask("];
     let lines = source.replace("\\\n", "");
     let bytes = lines.as_bytes();
@@ -528,6 +528,23 @@ fn the_users_own_files() {
     }
     for p in ["{drawer}", "{drawer}/", "saves", "SYS:Prefs", "{drawer}/a//b", "{drawer}/LIBS:x", "ENVARC:", "/x"] { assert!(make(&d, &with(p)).is_err(), "{p}") }
     error(&d, &with("ENVARC:sys/x.prefs"), "belongs to AmigaOS");
+}
+
+#[test]
+fn earlier_installations_and_the_manual() {
+    let d = folder("earlier", &[("p", b"$VER: p 2.5 (1.1.2026)\0"), ("m.txt", b"Copy p \xc3\xa4nywhere.\r\n"), ("bad.txt", "\u{4e00}".as_bytes()), ("empty.txt", b" \n")]);
+    let with = |head: &str, more: &str| format!("{head}\n{}\n[earlier]\n{more}", one("{ from = \"p\", to = \"{drawer}/bin\" }"));
+    let out = make(&d, &with("manual = \"m.txt\"", "program = \"BIN/P\"\nfiles = [\"a/b\"]\nremove = [\"old\"]\nstartup = [\"My Game\"]")).unwrap();
+    for (kind, a, b) in [(18, &b"BIN/P"[..], &b"2.5"[..]), (18, b"a/b", b""), (19, b"old", b""), (20, b"My Game", b""), (21, b"", b"Copy p \xe4nywhere.\n")] {
+        let want = [&[kind, 0xff, 0xff, 0, a.len() as u8], a, &[0, 0, b.len() as u8], b, &[0]].concat();
+        assert!(out.windows(want.len()).any(|w| w == want), "{kind}");
+    }
+    error(&d, &with("", "program = \"LIBS:p\""), "inside the program's drawer");
+    error(&d, &with("", "program = \"p\"\nremove = [\"bin\"]"), "it is in this package");
+    error(&d, &with("", "program = \"p\"\nremove = [\"Bin/p\"]"), "it is in this package");
+    error(&d, &with("", "program = \"p\"\nstartup = [\"\"]"), "after ;BEGIN");
+    error(&d, &with("place = \"SYS:Documentation\"", "program = \"p\""), "their drawer is known");
+    for (f, e) in [("bad.txt", "can't show"), ("empty.txt", "it is empty"), ("none.txt", "none.txt")] { error(&d, &with(&format!("manual = \"{f}\""), "program = \"p\""), e) }
 }
 
 #[test]
