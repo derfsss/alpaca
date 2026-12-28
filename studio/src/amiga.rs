@@ -2,6 +2,7 @@
 //! A user's Amiga can have other fonts and colours, so this is only nearly right.
 use alpaca::preview::{Body, Line, Preview, Row, Span};
 use alpaca::settings::FieldKind;
+use crate::react::{self, Gadget, Look};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, pos2, vec2};
 use std::path::Path;
 
@@ -10,8 +11,6 @@ const INK: Color32 = grey(0x20);
 const FAINT: Color32 = grey(0x8a);
 const ACCENT: Color32 = Color32::from_rgb(0x2a, 0x5a, 0x9a);
 const LINKED: Color32 = Color32::from_rgb(0x1a, 0x4f, 0xc0);
-const BLUE: Color32 = Color32::from_rgb(0x63, 0x8f, 0xd2);
-const BACK: Color32 = Color32::from_rgb(0xf1, 0xee, 0xe9);
 /// The window without its banner, and the letters: text, heading, title. A line is as high as the font and 3 more.
 const W: f32 = 692.0;
 const H: f32 = 551.0;
@@ -26,13 +25,6 @@ impl Pen {
     fn r(&self, x: f32, y: f32, w: f32, h: f32) -> Rect { Rect::from_min_size(self.p(x, y), vec2(w, h) * self.scale) }
     fn fill(&self, r: Rect, c: Color32) { self.painter.rect_filled(r, 0.0, c); }
     fn frame(&self, r: Rect, c: Color32) { self.painter.rect_stroke(r, 0.0, Stroke::new(1.0, c), StrokeKind::Inside); }
-    fn shade(&self, r: Rect, top: Color32, bottom: Color32) {
-        let mut m = egui::Mesh::default();
-        for (p, c) in [(r.left_top(), top), (r.right_top(), top), (r.right_bottom(), bottom), (r.left_bottom(), bottom)] { m.colored_vertex(p, c) }
-        m.add_triangle(0, 1, 2);
-        m.add_triangle(0, 2, 3);
-        self.painter.add(m);
-    }
     fn width(&self, t: &str, font: usize) -> f32 { self.painter.layout_no_wrap(t.into(), FontId::proportional(FONTS[font].0 * self.scale), INK).size().x / self.scale }
     /// y is the top of the line. Bold is drawn as AmigaOS does it: twice, one pixel apart.
     fn text(&self, x: f32, y: f32, t: &str, font: usize, c: Color32, bold: bool, italic: bool) -> f32 {
@@ -52,8 +44,7 @@ impl Pen {
         p.text(r.center(), Align2::CENTER_CENTER, t, FontId::proportional(FONTS[0].0 * self.scale), c);
     }
     fn button(&self, r: Rect, t: &str, on: bool) {
-        self.shade(r, grey(0xd8), grey(0xb0));
-        self.frame(r, grey(0x50));
+        react::face(&self.painter, r, Look::Up, true);
         self.middle(r, t, if on { INK } else { grey(0x98) });
     }
 
@@ -121,25 +112,22 @@ impl Pen {
     /// A field for a text. Returns the y below it.
     fn field(&self, x: f32, y: f32, w: f32, t: &str) -> f32 {
         let r = self.r(x, y, w, 20.0);
-        self.fill(r, grey(0xcf));
-        self.frame(r, grey(0x50));
+        react::well(&self.painter, r, react::WELL);
         Pen { painter: self.painter.with_clip_rect(r.intersect(self.painter.clip_rect())), at: self.at, scale: self.scale }.text(x + 4.0, y + 2.0, t, 0, INK, false, false);
         y + 23.0
     }
     fn chooser(&self, x: f32, y: f32, w: f32, t: &str) -> f32 {
         let r = self.r(x, y, w, 21.0);
-        self.shade(r, grey(0xd8), grey(0xb0));
-        self.frame(r, grey(0x50));
-        self.painter.circle_stroke(self.p(x + 11.0, y + 10.5), 4.0 * self.scale, Stroke::new(1.5, INK));
+        react::face(&self.painter, r, Look::Up, true);
+        react::cycle(&self.painter, self.p(x + 10.5, y + 10.5), self.scale, INK);
         self.painter.vline(self.p(x + 21.0, y).x, r.y_range(), Stroke::new(1.0, grey(0x90)));
         self.text(x + 26.0, y + 2.5, t, 0, INK, false, false);
         y + 24.0
     }
     fn check(&self, x: f32, y: f32, on: bool, fixed: bool) {
         let r = self.r(x, y, 20.0, 20.0);
-        self.shade(r, grey(if fixed { 0xe8 } else { 0xd8 }), grey(if fixed { 0xd8 } else { 0xb0 }));
-        self.frame(r, grey(if fixed { 0xa0 } else { 0x50 }));
-        if on { self.painter.line(vec![self.p(x + 5.0, y + 11.0), self.p(x + 9.0, y + 15.0), self.p(x + 15.0, y + 4.0)], Stroke::new(2.0 * self.scale, if fixed { FAINT } else { INK })); }
+        react::face(&self.painter, r, if fixed { Look::Off } else { Look::Up }, true);
+        if on { react::tick(&self.painter, r, self.scale * 0.9, if fixed { FAINT } else { INK }) }
     }
 }
 
@@ -151,15 +139,8 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
     let scale = (room.x / W).min(room.y / (H + extra)).clamp(0.3, 1.0);
     let (all, _) = ui.allocate_exact_size(vec2(W, H + extra) * scale, Sense::hover());
     let pen = Pen { painter: ui.painter_at(all), at: all.min, scale };
-    pen.fill(all, BLUE);
-    pen.shade(pen.r(0.0, 0.0, W, 30.0), Color32::from_rgb(0x9c, 0xbd, 0xee), Color32::from_rgb(0x50, 0x7c, 0xc2));
-    pen.painter.add(egui::Shape::closed_line(vec![pen.p(W - 18.0, H + extra - 6.0), pen.p(W - 7.0, H + extra - 6.0), pen.p(W - 7.0, H + extra - 17.0)], Stroke::new(1.0, INK)));
-    pen.frame(all, Color32::from_rgb(0x20, 0x30, 0x55));
-    pen.frame(pen.r(12.0, 10.0, 9.0, 9.0), INK);
-    pen.frame(pen.r(W - 40.0, 8.0, 13.0, 13.0), INK);
-    pen.frame(pen.r(W - 20.0, 8.0, 13.0, 13.0), INK);
-    pen.text(36.0, 6.5, &p.title, 0, INK, false, false);
-    pen.fill(pen.r(5.0, 30.0, W - 10.0, H + extra - 53.0), BACK);
+    let (inside, _) = react::borders(&pen.painter, all, &p.title, true, scale, &[Gadget::Zoom, Gadget::Depth]);
+    react::paper(&pen.painter, inside, scale);
     if let Some(Ok(t)) = &banner {
         let s = t.resolution_vec2();
         let r = pen.r(6.0, 32.0, W - 12.0, s.y);
@@ -179,8 +160,7 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
     };
     for (i, t) in [(2, &p.buttons[2]), (1, &p.buttons[3])] { pen.button(pen.r(6.0, low - 24.0 * i as f32 + 2.0, 129.0, 22.0), t, true) }
     let left = pen.r(6.0, top, 129.0, low - top - 48.0);
-    pen.fill(left, Color32::WHITE);
-    pen.frame(left, grey(0x50));
+    react::well(&pen.painter, left, Color32::WHITE);
     for (i, s) in p.steps.iter().enumerate() {
         let y = top + 15.0 + 24.0 * i as f32;
         let clip = Pen { painter: pen.painter.with_clip_rect(left.shrink(1.0).intersect(pen.painter.clip_rect())), at: pen.at, scale };
@@ -201,29 +181,14 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
     match &s.body {
         Body::Text(l) => {
             let page = pen.r(x, top, right - 17.0 - x, low - top);
-            pen.fill(page, Color32::WHITE);
-            pen.frame(page, grey(0x50));
+            react::well(&pen.painter, page, Color32::WHITE);
             let inner = Pen { painter: pen.painter.with_clip_rect(page.shrink(1.0).intersect(pen.painter.clip_rect())), at: pen.at, scale };
             let high = inner.lines(l, x + 2.0, right - 17.0, top + MARGIN - *scroll, textures) + *scroll - top;
             let seen = low - top;
             let r = ui.interact(page, ui.scope_id().with("installer text"), Sense::hover());
             if r.contains_pointer() { *scroll -= ui.input(|i| i.smooth_scroll_delta().y) / scale }
             *scroll = scroll.clamp(0.0, (high - seen).max(0.0));
-            let bar = pen.r(right - 16.0, top, 16.0, seen - 34.0);
-            pen.fill(bar, grey(0xe4));
-            pen.frame(bar, grey(0x50));
-            let part = (seen / high.max(seen)).min(1.0);
-            let knob = Rect::from_min_size(bar.min + vec2(0.0, bar.height() * *scroll / high.max(seen)), vec2(bar.width(), bar.height() * part));
-            pen.shade(knob, grey(0xd0), grey(0xb8));
-            pen.frame(knob, grey(0x50));
-            let d = ui.interact(bar, ui.scope_id().with("installer bar"), Sense::drag());
-            if d.dragged() { *scroll = (*scroll + d.drag_delta().y / bar.height() * high).clamp(0.0, (high - seen).max(0.0)) }
-            for (i, up) in [(2.0, true), (1.0, false)] {
-                pen.button(pen.r(right - 16.0, low - 17.0 * i, 16.0, 16.0), "", true);
-                let (cx, cy) = (right - 8.0, low - 17.0 * i + 8.0);
-                let d = if up { 3.5 } else { -3.5 };
-                pen.painter.add(egui::Shape::closed_line(vec![pen.p(cx - 4.0, cy + d), pen.p(cx + 4.0, cy + d), pen.p(cx, cy - d)], Stroke::new(1.0, INK)));
-            }
+            react::scroller(ui, pen.r(right - 16.0, top, 16.0, low - top), "installer", scroll, high * scale, seen * scale);
         }
         Body::Form(intro, questions) => {
             let mut y = top + 2.0;
@@ -267,14 +232,12 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
         Body::Work(t, l) => {
             pen.text(x + 1.0, top + 2.0, t, 0, INK, false, false);
             let bar = pen.r(x + 1.0, top + 24.0, right - x - 2.0, 20.0);
-            pen.fill(bar, Color32::WHITE);
-            pen.shade(pen.r(x + 1.0, top + 24.0, (right - x - 2.0) * 0.4, 20.0), Color32::from_rgb(0x9c, 0xbd, 0xee), BLUE);
-            pen.frame(bar, grey(0x50));
+            react::well(&pen.painter, bar, react::WELL);
+            pen.fill(pen.r(x + 2.0, top + 25.0, (right - x - 4.0) * 0.4, 18.0), react::FILL);
             pen.middle(bar, "40%", INK);
             if !l.is_empty() {
                 let page = pen.r(x + 1.0, top + 48.0, right - x - 2.0, low - top - 48.0);
-                pen.fill(page, Color32::WHITE);
-                pen.frame(page, grey(0x50));
+                react::well(&pen.painter, page, Color32::WHITE);
                 Pen { painter: pen.painter.with_clip_rect(page.shrink(1.0).intersect(pen.painter.clip_rect())), at: pen.at, scale }.lines(l, x + 1.0, right, top + 48.0 + MARGIN, textures);
             }
         }

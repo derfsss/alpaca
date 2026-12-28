@@ -4,6 +4,7 @@
 mod amiga;
 mod forms;
 mod project;
+mod react;
 mod unpacking;
 
 use alpaca::check::Finding;
@@ -17,15 +18,14 @@ use std::sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{
 use std::time::{Duration, Instant};
 
 const NAME: &str = concat!("Alpaca Studio ", env!("CARGO_PKG_VERSION"));
-const GOOD: Color32 = Color32::from_rgb(46, 150, 67);
-fn bad(ui: &Ui) -> Color32 { if ui.visuals().dark_mode { Color32::from_rgb(255, 120, 110) } else { Color32::from_rgb(190, 30, 30) } }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Section { Program, Files, Pages, Look, Needs, Earlier, Build, Text }
-const SECTIONS: [(Section, &str, &str); 8] = [
+pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, Build, Text }
+const SECTIONS: [(Section, &str, &str); 9] = [
     (Section::Program, "Program", "Its name, its version and where it goes"),
     (Section::Files, "Files", "What is installed, and the choices the user has"),
     (Section::Pages, "Pages", "Welcome, licence, questions and the last page"),
+    (Section::Licences, "Licences", "Those of other people's code"),
     (Section::Look, "Pictures and icons", "The banner and the icons"),
     (Section::Needs, "Requirements", "What the user's Amiga needs"),
     (Section::Earlier, "Updating", "Old installations, and what belongs to the user"),
@@ -38,7 +38,7 @@ const SECTIONS: [(Section, &str, &str); 8] = [
 pub enum Want { Open, Unpack, UnpackTo, NewFolder, NewFiles, NewLicence, Set(String), Folder(usize), Files(usize), Trace }
 /// What to do when the changes are saved or given up.
 #[derive(Clone, Debug, PartialEq)]
-pub enum After { Close, Start, Open(PathBuf) }
+pub enum After { Close, New, Open(PathBuf) }
 
 pub enum Done {
     Picked(Want, Vec<PathBuf>),
@@ -56,6 +56,8 @@ pub struct Studio {
     pub section: Section,
     pub step: usize,
     scroll: f32,
+    /// The chosen line of each list.
+    pub at: HashMap<String, usize>,
     /// The page whose settings are shown.
     pub page: usize,
     pub new: Option<(Answers, Option<PathBuf>, bool)>,
@@ -81,18 +83,10 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(ctx: &egui::Context) -> Studio {
-        use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-        ctx.add_font(FontInsert::new("DejaVu Sans", egui::FontData::from_static(include_bytes!("../fonts/DejaVuSans.ttf")), vec![InsertFontFamily { family: egui::FontFamily::Proportional, priority: FontPriority::Highest }]));
-        ctx.all_styles_mut(|s| {
-            s.visuals.widgets.noninteractive.fg_stroke.color = Color32::from_gray(if s.visuals.dark_mode { 205 } else { 40 });
-            s.spacing.item_spacing = vec2(8.0, 6.0);
-            s.spacing.button_padding = vec2(8.0, 3.0);
-            s.spacing.interact_size.y = 24.0;
-            for (t, size) in [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 19.0), (egui::TextStyle::Monospace, 13.0)] { if let Some(f) = s.text_styles.get_mut(&t) { f.size = size } }
-        });
+        react::style(ctx);
         let (send, receive) = channel();
         Studio {
-            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
+            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, at: HashMap::new(), page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
             progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
@@ -227,7 +221,7 @@ impl Studio {
 
     pub fn open(&mut self, file: &Path) {
         match Project::open(file) {
-            Ok(p) => { self.project = Some(p); self.new = None; self.package = None; self.said = None; self.checked = None; self.built = None; self.step = 0; self.page = 0; self.scroll = 0.0; self.section = Section::Program; self.pictures.clear(); self.asked.clear(); self.forget_search() }
+            Ok(p) => { self.project = Some(p); self.new = None; self.package = None; self.said = None; self.checked = None; self.built = None; self.step = 0; self.page = 0; self.scroll = 0.0; self.section = Section::Program; self.at.clear(); self.pictures.clear(); self.asked.clear(); self.forget_search() }
             Err(e) => self.said = Some((true, e)),
         }
     }
@@ -236,7 +230,7 @@ impl Studio {
         if self.project.as_ref().is_some_and(Project::changed) { self.ask = Some(to); return }
         match to {
             After::Close => { self.closing = true; self.ctx.send_viewport_cmd(egui::ViewportCommand::Close) }
-            After::Start => { self.project = None; self.said = None }
+            After::New => { self.project = None; self.said = None; self.new = Some((Answers { version: "1.0".into(), lha: true, ..Default::default() }, None, false)) }
             After::Open(f) => self.open(&f),
         }
     }
@@ -247,125 +241,128 @@ impl Studio {
     }
     fn questions(&mut self, ui: &mut Ui) {
         if let Some(to) = self.ask.clone() {
-            egui::Modal::new(egui::Id::unique("unsaved")).show(ui.ctx(), |ui| {
-                ui.set_max_width(420.0);
-                ui.heading("Save the changes?");
-                ui.label("There are changes that aren't saved yet.");
-                ui.horizontal(|ui| {
-                    if ui.button("Save").clicked() { self.ask = None; self.save(); if !self.project.as_ref().is_some_and(Project::changed) { self.leave(to.clone()) } }
-                    if ui.button("Don't save").clicked() { self.ask = None; self.project = None; self.leave(to) }
-                    if ui.button("Cancel").clicked() { self.ask = None }
-                });
-            });
+            match react::requester(ui.ctx(), "Alpaca Studio", "Save the changes?\n\nThere are changes that aren't saved yet.", &["_Save", "_Don't save", "_Cancel"]) {
+                Some(0) => { self.ask = None; self.save(); if !self.project.as_ref().is_some_and(Project::changed) { self.leave(to) } }
+                Some(1) => { self.ask = None; self.project = None; self.leave(to) }
+                Some(_) => self.ask = None,
+                None => {}
+            }
         } else if !self.outside.is_empty() {
-            egui::Modal::new(egui::Id::unique("outside")).show(ui.ctx(), |ui| {
-                ui.set_max_width(520.0);
-                ui.heading("Changed by another program too");
-                ui.label("You have changed these files here, and another program has changed them as well:");
-                for f in &self.outside { ui.label(f.display().to_string()); }
-                ui.horizontal(|ui| {
-                    let Some(p) = &mut self.project else { return };
-                    let r = if ui.button("Read them again").on_hover_text("Undo gets your changes back").clicked() { p.take_theirs() } else if ui.button("Save mine over them").clicked() { p.save(true) } else { return };
-                    self.outside.clear();
-                    if let Err(e) = r { self.said = Some((true, e)) }
-                });
-            });
+            let l: Vec<String> = self.outside.iter().map(|f| f.display().to_string()).collect();
+            let text = format!("You have changed these files here, and another program has changed them as well:\n\n{}\n\nIf you read them again, Undo gets your changes back.", l.join("\n"));
+            let Some(n) = react::requester(ui.ctx(), "Alpaca Studio", &text, &["_Read them again", "_Save mine over them"]) else { return };
+            self.outside.clear();
+            let Some(p) = &mut self.project else { return };
+            if let Err(e) = if n == 0 { p.take_theirs() } else { p.save(true) } { self.said = Some((true, e)) }
         }
     }
 
     /* ---- the window ---- */
 
+    /// The part in the middle of the window that has this size.
+    fn centre(ui: &Ui, w: f32, h: f32) -> egui::Rect { let r = ui.max_rect(); egui::Rect::from_center_size(r.center(), vec2(w.min(r.width()), h.min(r.height()))) }
     fn start(&mut self, ui: &mut Ui) {
-        ui.add_space(30.0);
-        ui.vertical_centered(|ui| {
-            ui.heading(RichText::new("Alpaca Studio").size(30.0));
-            ui.label("Makes installers for AmigaOS 4");
-            ui.add_space(24.0);
-            let big = |ui: &mut Ui, t: &str, about: &str| { let r = ui.add_sized([340.0, 40.0], egui::Button::new(RichText::new(t).size(16.0))); ui.label(RichText::new(about).weak()); ui.add_space(12.0); r.clicked() };
-            if big(ui, "New installer...", "A few questions, and it can be built") { self.new = Some((Answers { version: "1.0".into(), lha: true, ..Default::default() }, None, false)); self.said = None }
-            if big(ui, "Open a package...", "Its alpaca.toml") { self.pick(Want::Open) }
-            if big(ui, "Unpack an installer...", "Gets the files out of a finished installer") { self.pick(Want::Unpack) }
+        react::at(ui, Self::centre(ui, 440.0, 240.0), "start", |ui| {
+            ui.vertical_centered(|ui| { ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
+            ui.add_space(10.0);
+            for (t, about, want) in [("_New installer...", "A few questions, and it can be built", 0), ("_Open a package...", "Its alpaca.toml", 1), ("_Unpack an installer...", "Gets the files out of a finished installer", 2)] {
+                react::title(ui, about);
+                if react::press(ui, vec2(ui.available_width(), react::HIGH), t, "", self.busy.is_none()).clicked() { match want { 0 => self.leave(After::New), 1 => self.pick(Want::Open), _ => self.pick(Want::Unpack) } }
+            }
+            ui.add_space(8.0);
             ui.label(RichText::new("You can also drop an alpaca.toml or an installer on this window.").weak());
         });
     }
     fn guide(&mut self, ui: &mut Ui) {
         let Some((a, folder, own_id)) = &mut self.new else { return };
         let mut pick = None;
-        let mut end = false;
-        let mut make = false;
-        ui.add_space(12.0);
-        ui.heading("New installer");
-        ui.label("You can change all of this later.");
-        ui.add_space(8.0);
-        let chosen = |p: &Option<PathBuf>, none: &str| p.as_ref().map_or(none.to_string(), |p| p.display().to_string());
-        forms::row(ui, "Program files", "The folder with everything that is installed. The files stay where they are.", |ui, _| { if ui.button("Choose folder...").clicked() { pick = Some(Want::NewFiles) } ui.label(chosen(&a.files, "none yet: an example file is used")); });
-        forms::row(ui, "Name", "As the user sees it", |ui, l| { ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(300.0)).labelled_by(l); });
-        forms::row(ui, "Version", "major.minor, for example 1.0", |ui, l| { ui.add(egui::TextEdit::singleline(&mut a.version).desired_width(100.0)).labelled_by(l); });
-        if !*own_id { a.id = format!("org.example.{}", a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
-        forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. Use an address of yours backwards, for example io.github.yourname.yourprogram", |ui, l| { if ui.add(egui::TextEdit::singleline(&mut a.id).desired_width(300.0)).labelled_by(l).changed() { *own_id = true } });
-        forms::example_id(ui, &a.id);
-        forms::row(ui, "Licence", "The user has to agree to it", |ui, _| { if ui.button("Choose file...").clicked() { pick = Some(Want::NewLicence) } ui.label(chosen(&a.licence, "none yet: a text to fill in")); });
-        forms::row(ui, "Also an .lha", "An archive that holds the installer and its icon, for example for OS4Depot", |ui, l| { ui.checkbox(&mut a.lha, "").labelled_by(l); });
-        forms::row(ui, "Save it in", "A new folder for the settings and the texts of the pages", |ui, _| { if ui.button("Choose folder... ").clicked() { pick = Some(Want::NewFolder) } ui.label(chosen(folder, "choose a folder")); });
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            make = ui.add_enabled(folder.is_some() && !a.name.trim().is_empty(), egui::Button::new("Make it")).clicked();
-            end = ui.button("Cancel").clicked();
+        let chosen = |p: &Option<PathBuf>| p.as_ref().map_or(String::new(), |p| p.display().to_string());
+        let r = Self::centre(ui, 640.0, 300.0);
+        let done = react::at(ui, r, "guide", |ui| {
+            // The path can't be typed: the button beside it asks for the folder.
+            let mut folder_row = |ui: &mut Ui, name: &str, help: &str, now: &Option<PathBuf>, hint: &str, want: Want| forms::row(ui, name, help, |ui, l| {
+                let mut t = chosen(now);
+                let w = ui.available_width() - 30.0;
+                ui.add_enabled_ui(true, |ui| react::edit(ui, egui::TextEdit::singleline(&mut t).interactive(false).hint_text(RichText::new(hint).color(react::OFF)).desired_width(w)).labelled_by(l));
+                if react::press(ui, vec2(26.0, react::HIGH), "drawer", &format!("Choose {name}"), true).clicked() { pick = Some(want) }
+            });
+            react::title(ui, "New installer");
+            folder_row(ui, "Program files", "The folder with everything that is installed. The files stay where they are.", &a.files, "none yet: an example file is used", Want::NewFiles);
+            forms::row(ui, "Name", "As the user sees it", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.name, "My Program", w, l); });
+            forms::row(ui, "Version", "major.minor, for example 1.0", |ui, l| { forms::field(ui, &mut a.version, "1.0", 110.0, l); });
+            if !*own_id { a.id = format!("org.example.{}", a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
+            forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. Use an address of yours backwards, for example io.github.yourname.yourprogram", |ui, l| { let w = ui.available_width(); if forms::field(ui, &mut a.id, "", w, l).changed() { *own_id = true } });
+            forms::example_id(ui, &a.id);
+            folder_row(ui, "Licence", "The user has to agree to it", &a.licence, "none yet: a text to fill in", Want::NewLicence);
+            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.lha, "Also make an .lha with it, for example for OS4Depot", ""); });
+            react::title(ui, "Package");
+            folder_row(ui, "Save it in", "A new folder for the settings and the texts of the pages", folder, "a new or empty folder", Want::NewFolder);
+            ui.label(RichText::new("You can change all of this later.").weak());
+            react::groove(ui.painter(), r.left(), r.right(), r.bottom() - react::HIGH - 7.0);
+            react::at(ui, egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - react::HIGH), r.max), "end", |ui| react::spread(ui, &["_Make it", "_Cancel"]))
         });
-        if make && let Some(f) = folder.clone() {
-            match alpaca::new::make(&f, a) { Ok(t) => { self.open(&t); return } Err(e) => self.said = Some((true, e)) }
+        if done == Some(0) {
+            let why = if a.name.trim().is_empty() { Some("The program needs a name") } else if folder.is_none() { Some("Choose a folder to save it in") } else { None };
+            if let Some(w) = why { self.said = Some((true, w.into())) } else if let Some(f) = folder.clone() {
+                match alpaca::new::make(&f, a) { Ok(t) => { self.open(&t); return } Err(e) => self.said = Some((true, e)) }
+            }
         }
-        if end { self.new = None; self.said = None }
+        if done == Some(1) { self.new = None; self.said = None }
         if let Some(w) = pick { self.pick(w) }
     }
-    fn top(&mut self, ui: &mut Ui) {
+    fn toolbar(&mut self, ui: &mut Ui) {
+        use react::Glyph as G;
+        let free = self.busy.is_none();
+        let p = self.project.as_ref().filter(|_| self.package.is_none());
+        let (open, changed, undo, redo) = (p.is_some(), p.is_some_and(Project::changed), p.is_some_and(Project::can_undo), p.is_some_and(Project::can_redo));
         ui.horizontal(|ui| {
-            let Some(p) = &mut self.project else { return };
-            let (changed, undo, redo) = (p.changed(), p.can_undo(), p.can_redo());
-            if ui.button("Start page").clicked() { self.leave(After::Start); return }
-            if ui.add_enabled(changed, egui::Button::new("Save")).on_hover_text("Ctrl S").clicked() { self.save(); return }
-            if ui.add_enabled(undo, egui::Button::new("Undo")).clicked() { p.undo() }
-            if ui.add_enabled(redo, egui::Button::new("Redo")).clicked() { p.redo() }
-            ui.add(egui::Label::new(RichText::new(format!("{}{}", p.toml.path.display(), if changed { "   (not saved)" } else { "" })).weak()).truncate());
+            ui.spacing_mut().item_spacing.x = -1.0;
+            if react::tool(ui, G::New, "New", "Make a new package", free) { self.package = None; self.leave(After::New) }
+            if react::tool(ui, G::Open, "Open", "Open the alpaca.toml of a package", free) { self.pick(Want::Open) }
+            if react::tool(ui, G::Save, "Save", "Ctrl S", changed) { self.save() }
+            ui.add_space(10.0);
+            if react::tool(ui, G::Undo, "Undo", "Take back the last change, in any of the files", undo) && let Some(p) = &mut self.project { p.undo() }
+            if react::tool(ui, G::Redo, "Redo", "", redo) && let Some(p) = &mut self.project { p.redo() }
+            ui.add_space(10.0);
+            if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.section = Section::Build; self.check(None) }
+            if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.section = Section::Build; self.build() }
+            ui.add_space(10.0);
+            if react::tool(ui, G::Unpack, "Unpack", "Get the files out of a finished installer", free) { self.pick(Want::Unpack) }
         });
     }
     fn status(&mut self, ui: &mut Ui) {
-        let red = bad(ui);
         ui.horizontal(|ui| {
+            ui.add_space(4.0);
             if let Some(b) = self.busy {
-                ui.spinner();
-                ui.label(b);
+                ui.label(format!("{b}..."));
                 if b == "Unpacking" {
-                    ui.add(egui::ProgressBar::new(self.progress.0 as f32 / self.progress.1.max(1) as f32).desired_width(200.0).show_percentage());
-                    if ui.button("Stop").clicked() { self.stop.store(true, Relaxed) }
+                    react::gauge(ui, self.progress.0 as f32 / self.progress.1.max(1) as f32, 240.0);
+                    if react::button(ui, "_Stop", true).clicked() { self.stop.store(true, Relaxed) }
                 }
-            } else if let Some((wrong, t)) = self.said.clone() {
-                if ui.small_button("OK").clicked() { self.said = None }
-                ui.add(egui::Label::new(RichText::new(t).color(if wrong { red } else { ui.visuals().text_color() })).wrap());
-            } else if let Some(p) = &self.project {
-                let none = p.missing();
-                match p.error.as_ref().or(p.preview.problems.first()).or(none.as_ref()) {
-                    Some(e) => ui.add(egui::Label::new(RichText::new(e).color(red)).wrap()),
-                    None => ui.label(RichText::new("The settings are complete.").color(GOOD)),
-                };
-            } else { ui.label(NAME); }
+                ui.ctx().request_repaint_after(Duration::from_millis(100));
+                return;
+            }
+            let none = self.project.as_ref().and_then(Project::missing);
+            let (wrong, t) = if let Some((w, t)) = &self.said { (*w, t.clone()) } else if let Some(p) = self.project.as_ref().filter(|_| self.package.is_none()) {
+                match p.error.as_ref().or(p.preview.problems.first()).or(none.as_ref()) { Some(e) => (true, e.clone()), None => (false, if p.changed() { "Not saved yet" } else { "The settings are complete" }.into()) }
+            } else { (false, NAME.into()) };
+            let l = ui.add(egui::Label::new(RichText::new(t.replace('\n', " ")).color(if wrong { react::WRONG } else { react::TEXT })).truncate().sense(egui::Sense::click()));
+            if l.on_hover_text(t).clicked() { self.said = None }
         });
     }
     fn preview(&mut self, ui: &mut Ui) {
         let Some(p) = &mut self.project else { return };
+        react::title(ui, "Preview");
         ui.horizontal(|ui| {
-            ui.strong("Preview");
             ui.label(RichText::new("Nearly as on an Amiga with its usual fonts").weak());
             let codes: Vec<String> = p.settings.iter().flat_map(|s| s.languages.iter().map(|l| l.code.clone())).collect();
             if !codes.is_empty() {
-                let was = p.code.clone();
                 let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::names(c).ok().and_then(|n| n.split('|').next()).unwrap_or(c).to_string() };
-                let choice = egui::ComboBox::from_id_salt("language").selected_text(name(&p.code)).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut p.code, String::new(), "English");
-                    for c in &codes { ui.selectable_value(&mut p.code, c.clone(), name(c)); }
-                });
-                choice.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Language of the preview"));
-                if p.code != was { p.draw() }
+                let all: Vec<String> = std::iter::once(String::new()).chain(codes).collect();
+                let names: Vec<String> = all.iter().map(|c| name(c)).collect();
+                let w = 140.0;
+                ui.add_space((ui.available_width() - w).max(0.0));
+                if let Some(i) = react::chooser(ui, "Language of the preview", &name(&p.code), &names.iter().map(String::as_str).collect::<Vec<_>>(), w) { p.code = all[i].clone(); p.draw() }
             }
         });
         let (ctx, pictures) = (self.ctx.clone(), &mut self.pictures);
@@ -382,7 +379,7 @@ impl Studio {
 fn l_found(root: &Path, l: Vec<String>, stop: &dyn Fn() -> bool) -> Vec<(String, Matches)> {
     l.into_iter().map(|p| { let r = alpaca::files::find(root, &p, stop).map(|l| l.into_iter().map(|(f, names)| (names.join("/"), f.metadata().map_or(0, |m| m.len()))).collect()); (p, r) }).collect()
 }
-pub fn size(n: u64) -> String { if n < 10240 { format!("{n} bytes") } else if n < 10240 << 10 { format!("{} KB", n >> 10) } else { format!("{} MB", n >> 20) } }
+pub fn size(n: u64) -> String { if n == 1 { "1 byte".into() } else if n < 10240 { format!("{n} bytes") } else if n < 10240 << 10 { format!("{} KB", n >> 10) } else { format!("{} MB", n >> 20) } }
 
 type Pictures = HashMap<PathBuf, (Option<std::time::SystemTime>, Result<TextureHandle, String>)>;
 fn picture(ctx: &egui::Context, all: &mut Pictures, f: &Path) -> Result<TextureHandle, String> {
@@ -416,33 +413,44 @@ impl eframe::App for Studio {
         for f in ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) {
             if self.busy.is_none() { self.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         }
-        egui::Panel::bottom("status").show(ui, |ui| self.status(ui));
-        if self.package.is_some() { egui::CentralPanel::default().show(ui, |ui| self.unpacking(ui)); self.questions(ui); return }
-        if self.project.is_none() {
-            egui::CentralPanel::default().show(ui, |ui| if self.new.is_some() { self.guide(ui) } else { self.start(ui) });
-            self.questions(ui);
-            return;
-        }
-        egui::Panel::top("top").show(ui, |ui| self.top(ui));
-        egui::Panel::left("sections").resizable(false).exact_size(170.0).show(ui, |ui| {
-            ui.add_space(6.0);
-            for (s, name, about) in SECTIONS {
-                let r = ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(self.section == s, name).right_text("")).on_hover_text(about);
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.section == s, name));
-                if r.clicked() { self.section = s; if s == Section::Pages { self.show_page(self.page) } }
+        let title = match (&self.project, &self.package) { (_, Some(_)) => "Alpaca Studio [ Unpack ]".into(), (Some(p), _) => format!("Alpaca Studio [ {}{} ]", p.toml.path.display(), if p.changed() { " *" } else { "" }), _ => "Alpaca Studio".to_string() };
+        let (r, close) = react::window(ui, &title);
+        if close { self.leave(After::Close) }
+        let r = r.shrink(4.0);
+        let part = |x0: f32, y0: f32, x1: f32, y1: f32| egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
+        let (top, low) = (r.top() + 60.0, r.bottom() - 25.0);
+        react::at(ui, part(r.left(), r.top(), r.right(), top), "toolbar", |ui| self.toolbar(ui));
+        react::at(ui, part(r.left(), low + 3.0, r.right() - 2.0, r.bottom()), "status", |ui| self.status(ui));
+        let middle = part(r.left(), top, r.right(), low);
+        if self.package.is_some() { react::at(ui, middle, "unpack", |ui| self.unpacking(ui)) }
+        else if self.new.is_some() { react::at(ui, middle, "new", |ui| self.guide(ui)) }
+        else if self.project.is_none() { react::at(ui, middle, "none", |ui| self.start(ui)) }
+        else {
+            let left = middle.left() + 158.0;
+            react::at(ui, part(middle.left(), middle.top(), left, middle.bottom()), "sections", |ui| {
+                react::title(ui, "Settings");
+                let now = SECTIONS.iter().position(|s| s.0 == self.section);
+                let h = ui.available_height();
+                if let Some(i) = react::list(ui, "sections", h, &[("", 1.0)], SECTIONS.len(), &|i| react::Row { cells: vec![SECTIONS[i].1.into()], ..Default::default() }, now) {
+                    self.section = SECTIONS[i].0;
+                    if self.section == Section::Pages { self.show_page(self.page) }
+                }
+            });
+            let mut right = middle.right();
+            // The settings need their width. In a very narrow window there is no preview.
+            let wide = (middle.right() - left - 450.0).min(692.0);
+            if self.section != Section::Text && wide > 250.0 {
+                right -= wide;
+                react::at(ui, part(right + 4.0, middle.top(), middle.right(), middle.bottom()), "preview", |ui| self.preview(ui));
             }
-        });
-        if self.project.is_some() && self.section != Section::Text {
-            let wide = (ui.available_width() * 0.52).min(712.0);
-            egui::Panel::right("preview").default_size(wide).min_size(300.0).show(ui, |ui| self.preview(ui));
+            react::at(ui, part(left + 5.0, middle.top(), right - 3.0, middle.bottom()), "settings", |ui| self.settings(ui));
         }
-        egui::CentralPanel::default().show(ui, |ui| self.settings(ui));
         self.questions(ui);
     }
 }
 
 fn main() -> eframe::Result {
-    let view = egui::ViewportBuilder::default().with_inner_size([1400.0, 800.0]).with_min_inner_size([900.0, 500.0]).with_drag_and_drop(true);
+    let view = egui::ViewportBuilder::default().with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
     let given = std::env::args_os().nth(1).map(PathBuf::from);
     eframe::run_native(NAME, eframe::NativeOptions { viewport: view, ..Default::default() }, Box::new(move |cc| {
         let mut s = Studio::new(&cc.egui_ctx);

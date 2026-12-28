@@ -579,7 +579,7 @@ their own.
 
 ## The program with a window (started 28 December 2026)
 
-"Alpaca Studio" is a working name; the user chooses the final one. The user's decisions: Windows first, a native AmigaOS 4
+The user approved the name "Alpaca Studio" and wants it to look like a ReAction program (2026-12-28): `studio/src/react.rs` draws the window's frame, gadgets, lists and requesters itself, with sizes and colours measured from pictures of AmigaOS 4 and no graphics taken from it. The user's decisions: Windows first, a native AmigaOS 4
 version later (and Linux or macOS if wanted); a list of sections, the settings, and the installer's page beside them; forms for
 the common settings first; a program of its own beside `alpaca.exe`. It also unpacks installers, for people without an Amiga.
 

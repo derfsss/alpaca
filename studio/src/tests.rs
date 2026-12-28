@@ -56,7 +56,7 @@ fn wait(h: &mut H, what: &str, ready: impl Fn(&Studio) -> bool) {
     while !ready(h.state()) { assert!(start.elapsed() < Duration::from_secs(20), "waited too long for {what}: {:?} {:?} {:?} {:?} {}", h.state().said, h.state().busy, h.state().section, h.state().built, h.state().package.is_some()); std::thread::sleep(Duration::from_millis(10)); h.step() }
     h.run_steps(3);
 }
-fn click(h: &mut H, name: &str) { h.get_by_label(name).click(); h.run_steps(4) }
+fn click(h: &mut H, name: &str) { h.get_all_by_role_and_label(egui::accesskit::Role::Button, name).last().unwrap().click(); h.run_steps(4) }
 fn toml(h: &H) -> String { h.state().project.as_ref().unwrap().toml.text().into() }
 /// Pictures go here if it is set.
 fn picture(h: &mut H, name: &str) {
@@ -67,10 +67,10 @@ fn picture(h: &mut H, name: &str) {
 fn a_name_is_changed_saved_and_undone() {
     let d = folder("name");
     let mut h = window(Some(d.join("alpaca.toml")));
-    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name").focus();
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name:").focus();
     h.run_steps(2);
     h.key_press(egui::Key::End);
-    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name").type_text(" 2");
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name:").type_text(" 2");
     h.run_steps(4);
     assert_eq!(toml(&h), TOML.replacen("\"My Program\"", "\"My Program 2\"", 1));
     assert!(h.state().project.as_ref().unwrap().preview.title.contains("My Program 2"));
@@ -88,7 +88,9 @@ fn the_files_are_counted_and_the_installer_is_made() {
     let mut h = window(Some(d.join("alpaca.toml")));
     wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
     click(&mut h, "Files");
-    h.get_by_label_contains("2 files");
+    let p = h.state().project.as_ref().unwrap();
+    assert_eq!(p.found["files/**"].as_ref().unwrap().len(), 2);
+    h.get_by_label("data/a.txt");
     click(&mut h, "Check and build");
     click(&mut h, "Make the installer");
     wait(&mut h, "the installer", |s| s.built.is_some());
@@ -130,7 +132,7 @@ fn the_files_are_counted_and_the_installer_is_made() {
     wait(&mut h, "the installer", |s| s.package.is_some());
     h.state_mut().leave(After::Close);
     h.run_steps(3);
-    h.get_by_label("Save the changes?");
+    h.get_by_label_contains("Save the changes?");
 }
 
 #[test]
@@ -149,16 +151,16 @@ fn the_text_of_a_page_shows_in_the_preview() {
     // Another page of the installer brings its settings with it.
     click(&mut h, "Installer page: Settings");
     assert_eq!((h.state().step, h.state().page), (1, 1));
-    click(&mut h, "Add a question");
+    click(&mut h, "Add");
     assert_eq!(h.state().project.as_ref().unwrap().doc.as_ref().unwrap().count("page.1.field"), 2);
     // The changes are only given up after a question.
-    click(&mut h, "Start page");
-    h.get_by_label("Save the changes?");
+    click(&mut h, "New");
+    h.get_by_label_contains("Save the changes?");
     click(&mut h, "Cancel");
     assert!(h.state().project.is_some());
-    click(&mut h, "Start page");
+    click(&mut h, "New");
     click(&mut h, "Don't save");
-    assert!(h.state().project.is_none());
+    assert!(h.state().project.is_none() && h.state().new.is_some());
     assert_eq!(std::fs::read_to_string(d.join("alpaca.toml")).unwrap(), TOML);
 }
 
@@ -167,27 +169,31 @@ fn everything_that_is_added_can_be_moved_removed_and_undone() {
     let d = folder("add");
     let mut h = window(Some(d.join("alpaca.toml")));
     let steps = [
-        ("Files", vec!["Add a component", "Move this component up"]), ("Pictures and icons", vec!["Add an icon", "Remove this icon"]),
-        ("Requirements", vec!["Add a library", "Remove this requirement", "Add a file", "Remove this requirement", "Add memory", "Remove this requirement"]),
-        ("Updating", vec!["Add one", "Remove this one", "Look for an installation made without Alpaca"]), ("Pages", vec!["Add a licence", "Remove this licence", "Page Settings", "Add a question", "Page Finished"]),
+        ("Files", vec!["Add", "Move component up", "Remove files", "Move component down", "Remove component"]), ("Pictures and icons", vec!["Add", "Remove icon"]),
+        ("Requirements", vec!["Add library", "Remove requirement", "Add file", "Remove requirement", "Add memory", "Remove requirement", "Add", "Remove name"]),
+        ("Updating", vec!["Add", "Remove file or drawer"]), ("Licences", vec!["Add", "Remove licence"]), ("Pages", vec!["Page Settings", "Add", "Move question up", "Remove question", "Page Finished", "Move page up", "Move page down"]),
     ];
     for (section, buttons) in steps {
         click(&mut h, section);
         for b in buttons {
             let was = toml(&h);
-            // The last of several: the one that was added.
-            h.get_all_by_label(b).last().unwrap().click();
-            h.run_steps(4);
+            click(&mut h, b);
             let p = h.state().project.as_ref().unwrap();
             assert!(p.doc.is_some(), "{b}: {:?}", p.error);
-            assert_eq!(was == toml(&h), b.starts_with("Page "), "{b}: {}", toml(&h));
-            assert!(toml(&h).starts_with("# My own remark.") && toml(&h).contains("# stays"));
+            // The new component has no files yet, so there is nothing to remove there.
+            assert_eq!(was == toml(&h), b.starts_with("Page ") || b == "Remove files", "{section} {b}: {}", toml(&h));
+            assert!(toml(&h).starts_with("# My own remark.") && toml(&h).contains("# stays"), "{b}");
         }
     }
+    click(&mut h, "Updating");
+    h.get_by_label("Look for an installation made without Alpaca").click();
+    h.run_steps(4);
+    assert!(toml(&h).contains("[earlier]"));
+    click(&mut h, "Pages");
     for kind in ["Text", "Licence", "Questions", "Under the progress bar"] {
-        click(&mut h, "Add a page");
-        h.get_all_by_label(kind).last().unwrap().click();
+        h.get_by_label("Add a page").click();
         h.run_steps(4);
+        click(&mut h, kind);
     }
     let p = h.state().project.as_ref().unwrap();
     assert_eq!(p.doc.as_ref().unwrap().count("page"), 7, "{}", p.toml.text());
@@ -252,29 +258,85 @@ fn a_new_installer_is_made_from_the_answers() {
     assert!(p.error.is_none() && p.toml.text().contains("from = \"../files/**\"") && p.toml.text().contains("org.example.files"), "{:?} {}", p.error, p.toml.text());
 }
 
-/// Every section of these packages can be shown, and showing it changes nothing. ALPACA_PACKAGES: settings files with ; between them.
+/// ALPACA_INSTALLERS: a folder with installers that have to be unpacked completely, and beside it broken/ with some that must not.
 #[test]
-fn every_section_can_be_shown_without_changing_anything() {
-    let mut l = vec![folder("show").join("alpaca.toml")];
-    l.extend(std::env::var("ALPACA_PACKAGES").iter().flat_map(|v| v.split(';').map(PathBuf::from)));
-    for (n, f) in l.into_iter().enumerate() {
-        let mut h = window(Some(f.clone()));
-        wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
-        assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", f.display());
+fn installers_of_a_folder_are_unpacked() {
+    let Ok(dir) = std::env::var("ALPACA_INSTALLERS") else { return };
+    let out = folder("unpacks").join("out");
+    let files = |d: &Path| std::fs::read_dir(d).unwrap().map(|f| f.unwrap().path()).filter(|f| f.is_file()).collect::<Vec<_>>();
+    for (good, l) in [(true, files(Path::new(&dir))), (false, files(&Path::new(&dir).join("../broken")))] {
+        assert!(!l.is_empty());
+        for f in l {
+            let mut h = window(None);
+            h.state_mut().picked(Want::Unpack, vec![f.clone()]);
+            wait(&mut h, "it to open", |s| s.busy.is_none());
+            if h.state().package.is_some() {
+                std::fs::create_dir_all(&out).unwrap();
+                h.state_mut().picked(Want::UnpackTo, vec![out.clone()]);
+                wait(&mut h, "the files", |s| s.busy.is_none());
+            }
+            let (wrong, t) = h.state().said.clone().expect("a message");
+            println!("{}: {t}", f.display());
+            assert_eq!(wrong, !good, "{}: {t}", f.display());
+            assert_eq!(out.exists() && std::fs::read_dir(&out).unwrap().next().is_some(), good, "{}", f.display());
+            if good { std::fs::remove_dir_all(&out).unwrap() }
+        }
+    }
+}
+
+/// Every section of a package can be shown, at three sizes of the window, and showing it changes nothing. react.rs checks that everything has room.
+fn sections(n: usize) {
+    // ALPACA_PACKAGES: settings files with ; between them.
+    let more = std::env::var("ALPACA_PACKAGES").unwrap_or_default();
+    let f = if n == 0 { folder("show").join("alpaca.toml") } else if let Some(f) = more.split(';').filter(|f| !f.is_empty()).nth(n - 1) { f.into() } else { return };
+    let mut h = window(Some(f.clone()));
+    wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
+    assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", f.display());
+    for size in [vec2(640.0, 480.0), vec2(1280.0, 800.0), vec2(1400.0, 800.0)] {
+        h.set_size(size);
+        let small = if size.x < 1400.0 { format!("-{}", size.x) } else { String::new() };
         for (s, name, _) in SECTIONS {
             h.state_mut().section = s;
             h.run_steps(4);
-            picture(&mut h, &format!("{n}-{name}"));
+            if small.is_empty() || n == 0 { picture(&mut h, &format!("{n}-{name}{small}")) }
         }
-        h.state_mut().section = Section::Pages;
-        for i in 0..h.state().project.as_ref().unwrap().preview.steps.len() {
-            h.state_mut().step = i;
-            if let Some(p) = h.state().project.as_ref().unwrap().preview.steps[i].page { h.state_mut().page = p }
-            h.run_steps(4);
-            picture(&mut h, &format!("{n}-page{i}"));
-        }
-        assert!(!h.state().project.as_ref().unwrap().changed(), "{}", f.display());
     }
+    h.state_mut().section = Section::Pages;
+    for i in 0..h.state().project.as_ref().unwrap().preview.steps.len() {
+        h.state_mut().step = i;
+        if let Some(p) = h.state().project.as_ref().unwrap().preview.steps[i].page { h.state_mut().page = p }
+        h.run_steps(4);
+        picture(&mut h, &format!("{n}-page{i}"));
+    }
+    assert!(!h.state().project.as_ref().unwrap().changed(), "{}", f.display());
+}
+#[test]
+fn every_section_can_be_shown() { sections(0) }
+#[test]
+fn every_section_of_the_first_package() { sections(1) }
+#[test]
+fn every_section_of_the_second_package() { sections(2) }
+#[test]
+fn every_section_of_the_third_package() { sections(3) }
+#[test]
+fn the_other_views() {
     let mut h = window(None);
     picture(&mut h, "start");
+    let mut h = window(Some(folder("asks").join("alpaca.toml")));
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    click(&mut h, "New");
+    picture(&mut h, "question");
+    click(&mut h, "Cancel");
+    click(&mut h, "Build");
+    wait(&mut h, "the installer", |s| s.built.is_some());
+    picture(&mut h, "built");
+    let f = h.state().project.as_ref().unwrap().root.join("Install_MyProgram");
+    h.state_mut().picked(Want::Unpack, vec![f]);
+    wait(&mut h, "the installer", |s| s.package.is_some());
+    picture(&mut h, "unpack");
+    // The choice of a chooser, open.
+    let mut h = window(Some(folder("chooses").join("alpaca.toml")));
+    h.get_by_label("Restart").click();
+    h.run_steps(3);
+    picture(&mut h, "chooser");
 }

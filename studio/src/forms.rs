@@ -1,152 +1,166 @@
 //! The settings in the middle of the window. Each field reads the settings file and writes into it, so there is no second copy.
 use crate::project::Project;
-use crate::{Section, Studio, Want, bad, size};
+use crate::react::{self, Row};
+use crate::{Section, Studio, Want, size};
 use alpaca::check::{Finding, report};
 use alpaca::edit::Val;
-use eframe::egui::{self, Color32, Id, RichText, Ui, vec2};
+use eframe::egui::{self, Id, RichText, TextEdit, Ui, vec2};
+use std::collections::HashMap;
 
-/// The room for the three buttons of a list, right of a field.
-const SIDE: f32 = 116.0;
+const LABEL: f32 = 128.0;
 
-/// A name on the left, and what belongs to it on the right.
+/// What the forms work on: the package, the file that is to be chosen, and the chosen line of each list.
+pub struct Form<'a> { pub p: &'a mut Project, pub pick: Option<Want>, pub at: &'a mut HashMap<String, usize>, pub page: &'a mut usize }
+
+/// A name at the left, beside its gadget, and what belongs to it at the right.
 pub fn row<R>(ui: &mut Ui, name: &str, help: &str, add: impl FnOnce(&mut Ui, Id) -> R) -> R {
     ui.horizontal(|ui| {
-        let r = ui.allocate_ui_with_layout(vec2(140.0, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(140.0);
-            let l = ui.add(egui::Label::new(name).truncate());
+        let r = ui.allocate_ui_with_layout(vec2(LABEL, react::HIGH), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.set_min_width(LABEL);
+            let l = ui.add(egui::Label::new(if name.is_empty() { String::new() } else { format!("{name}:") }).truncate());
             if help.is_empty() { l.id } else { l.on_hover_text(help).id }
         });
         add(ui, r.inner)
     }).inner
 }
+pub fn field(ui: &mut Ui, t: &mut String, hint: &str, wide: f32, label: Id) -> egui::Response {
+    let hint = RichText::new(hint).color(react::OFF);
+    react::edit(ui, TextEdit::singleline(t).hint_text(hint).desired_width(wide)).labelled_by(label)
+}
 /// A reminder, as long as the identifier is the one that Alpaca made up.
 pub fn example_id(ui: &mut Ui, id: &str) {
-    if id.starts_with("org.example.") { row(ui, "", "", |ui, _| ui.label(RichText::new("Change this to an address of yours before the first release.").color(bad(ui)))); }
+    if id.starts_with("org.example.") { row(ui, "", "", |ui, _| wrong(ui, "Change this to an address of yours before the first release.")); }
 }
 fn weak(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).weak()).wrap()); }
+fn wrong(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).color(react::WRONG)).wrap()); }
 fn get(p: &Project, path: &str) -> String { p.doc.as_ref().and_then(|d| d.text(path)).unwrap_or_default() }
 fn count(p: &Project, path: &str) -> usize { p.doc.as_ref().map_or(0, |d| d.count(path)) }
 fn yes(p: &Project, path: &str) -> Option<bool> { p.doc.as_ref().and_then(|d| d.yes(path)) }
 
-/// needed: an empty one stays in the file, so the reader sees that something is missing there.
-fn field(ui: &mut Ui, p: &mut Project, path: &str, hint: &str, wide: f32, needed: bool, label: Id) {
-    let mut t = get(p, path);
-    let r = ui.add(egui::TextEdit::singleline(&mut t).hint_text(hint).desired_width(wide)).labelled_by(label);
-    if r.changed() { p.set(path, (needed || !t.is_empty()).then(|| t.as_str().into())) }
-}
-fn text(ui: &mut Ui, p: &mut Project, path: &str, name: &str, help: &str, hint: &str, needed: bool) {
-    row(ui, name, help, |ui, l| { let w = ui.available_width() - 6.0; field(ui, p, path, hint, w, needed, l) });
-}
-fn file(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>, path: &str, name: &str, help: &str, needed: bool) {
-    row(ui, name, help, |ui, l| {
-        let w = ui.available_width() - 90.0;
-        field(ui, p, path, "", w, needed, l);
-        let b = ui.button("Choose...");
-        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Choose {name}")));
-        if b.clicked() { *pick = Some(Want::Set(path.into())) }
-    });
-}
-/// usual: what it means if the setting isn't there. Choosing that removes the setting.
-fn check(ui: &mut Ui, p: &mut Project, path: &str, name: &str, help: &str, usual: bool) {
-    let mut on = yes(p, path).unwrap_or(usual);
-    let r = ui.checkbox(&mut on, name);
-    let changed = r.changed();
-    if !help.is_empty() { r.on_hover_text(help); }
-    if changed { p.set(path, (on != usual).then_some(Val::Yes(on))) }
-}
-/// The first choice is what it means without the setting.
-fn choice(ui: &mut Ui, p: &mut Project, path: &str, name: &str, help: &str, choices: &[(&str, &str)]) {
-    row(ui, name, help, |ui, l| pick_one(ui, p, path, choices, 260.0, l));
-}
-fn pick_one(ui: &mut Ui, p: &mut Project, path: &str, choices: &[(&str, &str)], wide: f32, label: Id) {
-    let now = yes(p, path).map(|b| b.to_string()).or(p.doc.as_ref().and_then(|d| d.text(path))).unwrap_or(choices[0].0.into());
-    let shown = choices.iter().find(|c| c.0 == now).map_or(now.as_str(), |c| c.1);
-    egui::ComboBox::from_id_salt(path).width(wide).selected_text(shown).show_ui(ui, |ui| for (i, (value, t)) in choices.iter().enumerate() {
-        if ui.selectable_label(*value == now, *t).clicked() { p.set(path, (i > 0).then(|| match *value { "true" => true.into(), "false" => false.into(), v => v.into() })) }
-    }).response.labelled_by(label);
-}
-/// A list of texts, one in each line. While it is being written its empty lines stay.
-fn list(ui: &mut Ui, p: &mut Project, path: &str, name: &str, help: &str, hint: &str) {
-    row(ui, name, help, |ui, l| {
-        let id = ui.scope_id().with(("list", path));
-        let saved = p.doc.as_ref().map(|d| d.list(path)).unwrap_or_default();
-        let full = |t: &str| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect::<Vec<_>>();
-        let mut t = ui.data(|d| d.get_temp::<String>(id)).filter(|t| full(t) == saved).unwrap_or_else(|| saved.join("\n"));
-        let w = ui.available_width() - 6.0;
-        if ui.add(egui::TextEdit::multiline(&mut t).hint_text(hint).desired_rows(2).desired_width(w)).labelled_by(l).changed() {
-            let new = full(&t);
-            p.set(path, (!new.is_empty()).then_some(Val::List(new)));
-            ui.data_mut(|d| d.insert_temp(id, t));
+impl Form<'_> {
+    /// needed: an empty one stays in the file, so the reader sees that something is missing there.
+    fn text(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str, needed: bool) {
+        row(ui, name, help, |ui, l| {
+            let mut t = get(self.p, path);
+            let w = ui.available_width();
+            if field(ui, &mut t, hint, w, l).changed() { self.p.set(path, (needed || !t.is_empty()).then(|| t.as_str().into())) }
+        });
+    }
+    fn file(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, needed: bool) {
+        row(ui, name, help, |ui, l| {
+            let mut t = get(self.p, path);
+            let w = ui.available_width() - 30.0;
+            if field(ui, &mut t, "", w, l).changed() { self.p.set(path, (needed || !t.is_empty()).then(|| t.as_str().into())) }
+            if react::press(ui, vec2(26.0, react::HIGH), "drawer", &format!("Choose {name}"), true).clicked() { self.pick = Some(Want::Set(path.into())) }
+        });
+    }
+    /// usual: what it means if the setting isn't there. Choosing that removes the setting.
+    fn check(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, usual: bool) {
+        row(ui, "", "", |ui, _| {
+            let mut on = yes(self.p, path).unwrap_or(usual);
+            let r = react::check(ui, &mut on, name, "");
+            if r.changed() { self.p.set(path, (on != usual).then_some(Val::Yes(on))) }
+            if !help.is_empty() { r.on_hover_text(help); }
+        });
+    }
+    /// The first choice is what it means without the setting.
+    fn choice(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, choices: &[(&str, &str)]) {
+        row(ui, name, help, |ui, _| { let w = ui.available_width(); self.one(ui, path, name, choices, w) });
+    }
+    fn one(&mut self, ui: &mut Ui, path: &str, name: &str, choices: &[(&str, &str)], wide: f32) {
+        let now = yes(self.p, path).map(|b| b.to_string()).or(self.p.doc.as_ref().and_then(|d| d.text(path))).unwrap_or(choices[0].0.into());
+        let shown = choices.iter().find(|c| c.0 == now).map_or(now.as_str(), |c| c.1);
+        if let Some(i) = react::chooser(ui, name, shown, &choices.iter().map(|c| c.1).collect::<Vec<_>>(), wide) {
+            self.p.set(path, (i > 0).then(|| match choices[i].0 { "true" => true.into(), "false" => false.into(), v => v.into() }))
         }
-    });
+    }
+    /// A list of texts, one in each line. While it is being written its empty lines stay.
+    fn lines(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        row(ui, name, help, |ui, l| {
+            let id = ui.scope_id().with(("list", path));
+            let saved = self.p.doc.as_ref().map(|d| d.list(path)).unwrap_or_default();
+            let full = |t: &str| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect::<Vec<_>>();
+            let mut t = ui.data(|d| d.get_temp::<String>(id)).filter(|t| full(t) == saved).unwrap_or_else(|| saved.join("\n"));
+            let w = ui.available_width();
+            if react::edit(ui, TextEdit::multiline(&mut t).hint_text(RichText::new(hint).color(react::OFF)).desired_rows(2).desired_width(w)).labelled_by(l).changed() {
+                let new = full(&t);
+                self.p.set(path, (!new.is_empty()).then_some(Val::List(new)));
+                ui.data_mut(|d| { d.insert_temp(id, t); });
+            }
+        });
+    }
+    /// A list from the settings with its buttons under it: those that add, then Remove and the arrows.
+    /// Gives the button that adds, if one was pressed, and the chosen line.
+    fn list(&mut self, ui: &mut Ui, of: &str, what: &str, high: f32, columns: &[(&str, f32)], line: &dyn Fn(&Project, &str) -> Row, add: &[&str]) -> (Option<usize>, Option<usize>) {
+        let n = count(self.p, of);
+        let mut at = self.at.get(of).copied().unwrap_or(0).min(n.saturating_sub(1));
+        if let Some(i) = react::list(ui, of, high, columns, n, &|i| line(self.p, &format!("{of}.{i}")), (n > 0).then_some(at)) { at = i }
+        let mut b: Vec<(&str, String, bool)> = add.iter().map(|a| (*a, String::new(), true)).collect();
+        b.extend([("Remove", format!("Remove {what}"), n > 0), ("^", format!("Move {what} up"), at > 0), ("v", format!("Move {what} down"), at + 1 < n)]);
+        let hit = react::buttons(ui, &b);
+        let mut added = None;
+        match hit {
+            Some(i) if i < add.len() => { added = Some(i); at = n }
+            Some(i) => match i - add.len() { 0 => { self.p.remove(&format!("{of}.{at}")); at = at.min((n - 1).saturating_sub(1)) } 1 => { self.p.swap(of, at - 1); at -= 1 } _ => { self.p.swap(of, at); at += 1 } },
+            None => {}
+        }
+        self.at.insert(of.into(), at);
+        ui.add_space(2.0);
+        // After a change the fields are drawn the next time, with the new list.
+        (added, (hit.is_none() && n > 0).then_some(at))
+    }
 }
-/// Buttons for one of a list. Returns true if the list has changed, so that the rest is drawn the next time.
-fn order(ui: &mut Ui, p: &mut Project, of: &str, i: usize, what: &str) -> bool {
-    let n = count(p, of);
-    let button = |ui: &mut Ui, t: &str, on: bool, about: String| {
-        let r = ui.add_enabled(on, egui::Button::new(t).small());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &about));
-        r.on_hover_text(&about).clicked()
-    };
-    if button(ui, "\u{2191}", i > 0, format!("Move {what} up")) { p.swap(of, i - 1); return true }
-    if button(ui, "\u{2193}", i + 1 < n, format!("Move {what} down")) { p.swap(of, i); return true }
-    if button(ui, "\u{2715}", true, format!("Remove {what}")) { p.remove(&format!("{of}.{i}")); return true }
-    false
-}
-fn group(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui)) {
-    ui.push_id(id, |ui| egui::Frame::group(ui.style()).show(ui, |ui| { ui.set_min_width(ui.available_width()); add(ui) }));
-    ui.add_space(4.0);
-}
-fn title(ui: &mut Ui, t: &str, about: &str) { ui.add_space(8.0); ui.heading(t); if !about.is_empty() { weak(ui, about) } ui.add_space(4.0); }
 
 const PLACES: [(&str, &str); 9] = [("{drawer}", "The program's own drawer"), ("LIBS:", "Libraries"), ("SOBJS:", "Shared objects (.so)"), ("C:", "Shell commands"), ("DEVS:", "Devices"), ("FONTS:", "Fonts"), ("LOCALE:", "Catalogs"), ("ENVARC:", "Settings"), ("SYS:", "Other places on the system volume")];
 
 impl Studio {
     pub fn settings(&mut self, ui: &mut Ui) {
         let Some(mut p) = self.project.take() else { return };
-        let mut pick = None;
-        if self.section == Section::Text { everything(ui, &mut p) } else if self.section != Section::Build {
-            egui::ScrollArea::vertical().id_salt(self.section as usize).auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(ui.available_width() - 12.0);
-                if p.doc.is_none() { ui.colored_label(bad(ui), "The settings file has a mistake, so its settings can't be shown. Correct it in \"All settings\"."); return }
+        let mut f = Form { p: &mut p, pick: None, at: &mut self.at, page: &mut self.page };
+        let was = *f.page;
+        if self.section == Section::Text { everything(ui, f.p) } else if self.section != Section::Build {
+            react::scroll(ui, &format!("{:?}", self.section), false, false, |ui| {
+                if f.p.doc.is_none() { wrong(ui, "The settings file has a mistake, so its settings can't be shown. Correct it in \"All settings\"."); return }
                 match self.section {
-                    Section::Program => program(ui, &mut p, &mut pick),
-                    Section::Files => files(ui, &mut p, &mut pick),
-                    Section::Pages => pages(ui, &mut p, &mut pick, &mut self.page),
-                    Section::Look => look(ui, &mut p, &mut pick),
-                    Section::Needs => needs(ui, &mut p),
-                    Section::Earlier => earlier(ui, &mut p),
+                    Section::Program => program(ui, &mut f),
+                    Section::Files => files(ui, &mut f),
+                    Section::Pages => pages(ui, &mut f),
+                    Section::Licences => licences(ui, &mut f),
+                    Section::Look => look(ui, &mut f),
+                    Section::Needs => needs(ui, &mut f),
+                    Section::Earlier => earlier(ui, &mut f),
                     Section::Build | Section::Text => {}
                 }
-                ui.add_space(30.0);
+                ui.add_space(8.0);
             });
         }
-        let page = self.page;
+        let pick = f.pick;
         self.project = Some(p);
         if self.section == Section::Build { self.finish(ui) }
-        if self.section == Section::Pages && ui.ctx().input(|i| i.pointer.any_click()) { self.show_page(page) }
+        if self.section == Section::Pages && was != self.page { self.show_page(self.page) }
         if let Some(w) = pick { self.pick(w) }
     }
 
     fn finish(&mut self, ui: &mut Ui) {
         let free = self.busy.is_none();
-        title(ui, "Check and build", "Both save the changes first.");
-        ui.horizontal(|ui| {
-            if ui.add_enabled(free, egui::Button::new("Look for missing files")).clicked() { self.check(None) }
-            if ui.add_enabled(free, egui::Button::new("Compare with a test run...")).on_hover_text("The file that AlpacaTrace wrote on a test Amiga. It shows what the program really opened").clicked() { self.pick(Want::Trace) }
-        });
-        ui.add_space(6.0);
-        if ui.add_enabled(free, egui::Button::new(RichText::new("Make the installer").size(16.0)).min_size(vec2(220.0, 36.0))).clicked() { self.build() }
-        ui.add_space(10.0);
-        let red = bad(ui);
-        egui::ScrollArea::vertical().id_salt("results").auto_shrink(false).show(ui, |ui| {
+        react::title(ui, "Check and build");
+        weak(ui, "Each of these saves the changes first.");
+        match react::buttons(ui, &[("_Look for missing files", String::new(), free), ("_Compare a test run...", String::new(), free), ("_Make the installer", String::new(), free)]) {
+            Some(0) => self.check(None),
+            Some(1) => self.pick(Want::Trace),
+            Some(2) => self.build(),
+            _ => {}
+        }
+        react::title(ui, "Result");
+        react::scroll(ui, "results", false, false, |ui| {
             match &self.built {
                 Some(Ok(l)) => {
-                    ui.colored_label(crate::GOOD, "The installer is made:");
+                    ui.label("The installer is made:");
                     for t in l { ui.add(egui::Label::new(t).wrap()); }
-                    if ui.button("Open its folder").clicked() && let Some(p) = &self.project { show_folder(&p.root) }
+                    if react::button(ui, "_Open its folder", true).clicked() && let Some(p) = &self.project { show_folder(&p.root) }
                 }
-                Some(Err(e)) => { ui.add(egui::Label::new(RichText::new(e).color(red)).wrap()); }
+                Some(Err(e)) => wrong(ui, e),
+                None if self.checked.is_none() => weak(ui, "Nothing has been made or checked yet. \"Compare a test run\" reads the file that AlpacaTrace wrote on a test Amiga: it shows what the program really opened."),
                 None => {}
             }
             let mut add: Option<(&str, String)> = None;
@@ -158,19 +172,22 @@ impl Studio {
                         ui.add_space(6.0);
                         ui.add(egui::Label::new(about).wrap());
                         for (name, by, _) in missing.iter().filter(|m| m.2 == certain) {
-                            group(ui, name, |ui| {
-                                ui.horizontal_wrapped(|ui| { ui.strong(*name); weak(ui, format!("for {}", by.join(", "))) });
-                                ui.horizontal(|ui| {
-                                    if ui.button("The user needs it").on_hover_text("Adds it to the requirements. The installer then tells the user if it is missing").clicked() { add = Some(("requires", name.to_string())) }
-                                    if ui.button("It isn't needed").clicked() { add = Some(("ignore", name.to_string())) }
-                                });
+                            ui.push_id(name, |ui| {
+                                react::groove(ui.painter(), ui.max_rect().left(), ui.max_rect().right(), ui.cursor().top());
+                                ui.add_space(4.0);
+                                ui.horizontal_wrapped(|ui| { ui.label(*name); weak(ui, format!("for {}", by.join(", "))) });
+                                match react::buttons(ui, &[("The user needs it", format!("The user needs {name}"), true), ("It isn't needed", format!("{name} isn't needed"), true)]) {
+                                    Some(0) => add = Some(("requires", name.to_string())),
+                                    Some(_) => add = Some(("ignore", name.to_string())),
+                                    None => {}
+                                }
                             });
                         }
                     }
                     let rest: Vec<Finding> = l.iter().filter_map(|f| match f { Finding::Missing { .. } => None, Finding::Note(t) => Some(Finding::Note(t.clone())), Finding::Opened(t) => Some(Finding::Opened(t.clone())), Finding::Sought(t) => Some(Finding::Sought(t.clone())) }).collect();
                     if !rest.is_empty() || missing.is_empty() { ui.add(egui::Label::new(report(&rest).0).wrap()); }
                 }
-                Some(Err(e)) => { ui.add(egui::Label::new(RichText::new(e).color(red)).wrap()); }
+                Some(Err(e)) => wrong(ui, e),
                 None => {}
             }
             if let (Some((what, name)), Some(p)) = (add, &mut self.project) {
@@ -186,106 +203,84 @@ pub fn show_folder(f: &std::path::Path) {
     let _ = std::process::Command::new(program).arg(f).spawn();
 }
 
-fn program(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>) {
-    title(ui, "Program", "");
-    text(ui, p, "package.name", "Name", "As the user sees it", "My Program", true);
-    text(ui, p, "package.version", "Version", "major.minor, or with a third number", "1.0", true);
-    text(ui, p, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
-    text(ui, p, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "io.github.yourname.yourprogram", true);
-    example_id(ui, &get(p, "package.id"));
-    let part_of = p.doc.as_ref().is_some_and(|d| d.has("part_of"));
-    if part_of { weak(ui, format!("It goes into the drawer of {}: [part_of] in \"All settings\".", get(p, "part_of.name"))) }
-    title(ui, "The installer", "");
+fn program(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Program");
+    f.text(ui, "package.name", "Name", "As the user sees it", "My Program", true);
+    f.text(ui, "package.version", "Version", "major.minor, or with a third number", "1.0", true);
+    f.text(ui, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
+    f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "io.github.yourname.yourprogram", true);
+    example_id(ui, &get(f.p, "package.id"));
+    if f.p.doc.as_ref().is_some_and(|d| d.has("part_of")) { weak(ui, format!("It goes into the drawer of {}: [part_of] in \"All settings\".", get(f.p, "part_of.name"))) }
+    react::title(ui, "Installer");
     row(ui, "Make", "The .lha holds the installer and its icon", |ui, _| {
-        let was = p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
+        let was = f.p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
         let (mut one, mut lha) = (was.iter().any(|k| k == "file"), was.iter().any(|k| k == "lha"));
-        let changed = ui.checkbox(&mut one, "The installer alone").changed() | ui.checkbox(&mut lha, "An .lha with it").changed();
-        if changed && (one || lha) { p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
+        let changed = react::check(ui, &mut one, "The installer alone", "").changed() | react::check(ui, &mut lha, "An .lha with it", "").changed();
+        if changed && (one || lha) { f.p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
     });
-    text(ui, p, "output.name", "Its name", "What comes after Install_. Without it, that is the name of the drawer", &get(p, "package.drawer"), false);
+    f.text(ui, "output.name", "Its name", "What comes after Install_. Without it, that is the name of the drawer", &get(f.p, "package.drawer"), false);
     row(ui, "Date of the files", "All files get this date, so the same files always make the same installer. Without it each file keeps its own", |ui, l| {
         let id = ui.scope_id().with("date");
-        let now = get(p, "package.date");
+        let now = get(f.p, "package.date");
         let mut t = ui.data(|d| d.get_temp::<String>(id)).unwrap_or(now.clone());
-        let r = ui.add(egui::TextEdit::singleline(&mut t).hint_text("2026-12-28").desired_width(110.0)).labelled_by(l);
-        if r.changed() { if t.is_empty() { p.set("package.date", None) } else if t.len() >= 10 && Val::Date(t.clone()) != Val::Date(now.clone()) { p.set("package.date", Some(Val::Date(t.clone()))) } }
+        let r = field(ui, &mut t, "2026-12-28", 110.0, l);
+        if r.changed() { if t.is_empty() { f.p.set("package.date", None) } else if t.len() >= 10 && t != now { f.p.set("package.date", Some(Val::Date(t.clone()))) } }
         if r.has_focus() { ui.data_mut(|d| { d.insert_temp(id, t); }) } else { ui.data_mut(|d| d.remove::<String>(id)) }
     });
-    file(ui, p, pick, "package.manual", "Manual installation", "A text for people who unpack the installer and install the files themselves. Without it, Alpaca writes one", false);
-    title(ui, "On the user's Amiga", "");
-    text(ui, p, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false);
-    choice(ui, p, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
-    choice(ui, p, "package.restart", "Restart", "", &[("auto", "Alpaca finds out if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
-    check(ui, p, "package.uninstall", "It can be uninstalled", "Leave this out only for what the Amiga may need to start, such as a graphics driver", true);
+    f.file(ui, "package.manual", "Manual installation", "A text for people who unpack the installer and install the files themselves. Without it, Alpaca writes one", false);
+    react::title(ui, "On the user's Amiga");
+    f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false);
+    f.choice(ui, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
+    f.choice(ui, "package.restart", "Restart", "", &[("auto", "Alpaca finds out if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
+    f.check(ui, "package.uninstall", "It can be uninstalled", "Leave this out only for what the Amiga may need to start, such as a graphics driver", true);
 }
 
-fn files(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>) {
-    title(ui, "Files", "With more than one component, the user can choose what to install.");
-    for c in 0..count(p, "component") {
-        let of = format!("component.{c}");
-        group(ui, &of, |ui| {
-            let mut moved = false;
-            ui.horizontal(|ui| {
-                let w = ui.available_width() - SIDE;
-                ui.allocate_ui_with_layout(vec2(w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.set_min_width(w); ui.add(egui::Label::new(RichText::new(get(p, &format!("{of}.name"))).strong()).truncate()) });
-                moved = order(ui, p, "component", c, "this component");
-            });
-            if moved { return }
-            text(ui, p, &format!("{of}.name"), "Name", "", "", true);
-            text(ui, p, &format!("{of}.description"), "Description", "", "", false);
-            text(ui, p, &format!("{of}.id"), "Identifier", "Keep it in every version: updates use it", "a-z, 0-9 and -", true);
-            ui.horizontal_wrapped(|ui| {
-                check(ui, p, &format!("{of}.required"), "Always installed", "The user can't leave it out", false);
-                if yes(p, &format!("{of}.required")) != Some(true) { check(ui, p, &format!("{of}.selected"), "Chosen at first", "", true) }
-            });
-            text(ui, p, &format!("{of}.drawer"), "Own drawer", "If this component goes to another place than the program, for example Work:SDK. The user can change it. Its files then go to {component}", "none", false);
-            let list = format!("{of}.files");
-            for i in 0..count(p, &list) {
-                ui.separator();
-                let f = format!("{list}.{i}");
-                let mut moved = false;
-                row(ui, "Files", "A file, or a pattern: * means any name, and ** goes into folders too", |ui, l| {
-                    let w = ui.available_width() - SIDE;
-                    field(ui, p, &format!("{f}.from"), "files/**", w, true, l);
-                    moved = order(ui, p, &list, i, "these files");
-                });
-                if moved { break }
-                row(ui, "Go to", "", |ui, l| {
-                    let own = !get(p, &format!("{of}.drawer")).is_empty();
-                    let w = ui.available_width() - SIDE;
-                    field(ui, p, &format!("{f}.to"), "{drawer}", w, false, l);
-                    ui.menu_button("Places", |ui| {
-                        if own && ui.button("{component}   This component's own drawer").clicked() { p.set(&format!("{f}.to"), Some("{component}".into())) }
-                        for (n, about) in PLACES { if ui.button(format!("{n}   {about}")).clicked() { p.set(&format!("{f}.to"), (n != "{drawer}").then(|| n.into())) } }
-                    });
-                });
-                row(ui, "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", |ui, l| {
-                    pick_one(ui, p, &format!("{f}.protect"), &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")], 170.0, l);
-                    pick_one(ui, p, &format!("{f}.replace"), &[("", "Replace: as usual"), ("always", "Replace always"), ("older", "Replace older ones"), ("never", "Never replace")], 170.0, l);
-                });
-                match p.found.get(&get(p, &format!("{f}.from"))) {
-                    None => weak(ui, "Looking for the files..."),
-                    Some(Err(e)) => { let c = bad(ui); ui.add(egui::Label::new(RichText::new(e).color(c)).wrap()); }
-                    Some(Ok(l)) if l.is_empty() => { let c = bad(ui); ui.colored_label(c, "There are no such files."); }
-                    Some(Ok(l)) => {
-                        let bytes = l.iter().map(|f| f.1).sum();
-                        egui::CollapsingHeader::new(format!("{} {}, {}", l.len(), if l.len() == 1 { "file" } else { "files" }, size(bytes))).id_salt(&f).show(ui, |ui| {
-                            for (n, s) in l.iter().take(300) { ui.horizontal(|ui| { ui.add_sized([90.0, 16.0], egui::Label::new(RichText::new(size(*s)).weak())); ui.label(n); }); }
-                            if l.len() > 300 { weak(ui, format!("and {} more", l.len() - 300)) }
-                        });
-                    }
-                }
-            }
-            ui.horizontal(|ui| {
-                if ui.button("Add a folder...").clicked() { *pick = Some(Want::Folder(c)) }
-                if ui.button("Add files...").clicked() { *pick = Some(Want::Files(c)) }
-            });
-        });
+fn files(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Components");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), match (yes(p, &format!("{at}.required")), yes(p, &format!("{at}.selected"))) { (Some(true), _) => "Always", (_, Some(false)) => "If chosen", _ => "Unless left out" }.into()], name: format!("Component {}", get(p, &format!("{at}.name"))), ..Default::default() };
+    let (add, c) = f.list(ui, "component", "component", 78.0, &[("Name", 3.0), ("Installed", 2.0)], &line, &["Add"]);
+    if add.is_some() {
+        let n = count(f.p, "component");
+        let id = (n + 1..).map(|i| format!("part{i}")).find(|id| !(0..n).any(|c| get(f.p, &format!("component.{c}.id")) == *id)).unwrap();
+        f.p.add("component", &[("id", id.as_str().into()), ("name", "New component".into()), ("files", Val::List(Vec::new()))]);
     }
-    if ui.button("Add a component").clicked() {
-        let n = count(p, "component");
-        let id = (n + 1..).map(|i| format!("part{i}")).find(|id| !(0..n).any(|c| get(p, &format!("component.{c}.id")) == *id)).unwrap();
-        p.add("component", &[("id", id.as_str().into()), ("name", "New component".into()), ("files", Val::List(Vec::new()))]);
+    let Some(c) = c else { return };
+    let of = format!("component.{c}");
+    f.text(ui, &format!("{of}.name"), "Name", "", "", true);
+    f.text(ui, &format!("{of}.description"), "Description", "", "", false);
+    f.text(ui, &format!("{of}.id"), "Identifier", "Keep it in every version: updates use it", "a-z, 0-9 and -", true);
+    f.text(ui, &format!("{of}.drawer"), "Own drawer", "If this component goes to another place than the program, for example Work:SDK. The user can change it. Its files then go to {component}", "none", false);
+    f.check(ui, &format!("{of}.required"), "Always installed", "The user can't leave it out", false);
+    if yes(f.p, &format!("{of}.required")) != Some(true) { f.check(ui, &format!("{of}.selected"), "Chosen at first", "", true) }
+
+    react::title(ui, &format!("Files of {}", get(f.p, &format!("{of}.name"))));
+    let line = |p: &Project, at: &str| {
+        let from = get(p, &format!("{at}.from"));
+        let to = get(p, &format!("{at}.to"));
+        let (n, wrong) = match p.found.get(&from) { None => ("...".into(), false), Some(Err(_)) => ("none".into(), true), Some(Ok(l)) if l.is_empty() => ("none".into(), true), Some(Ok(l)) => (format!("{}, {}", l.len(), size(l.iter().map(|f| f.1).sum())), false) };
+        Row { name: format!("Files {from}"), cells: vec![from, if to.is_empty() { "{drawer}".into() } else { to }, n], wrong, tick: None }
+    };
+    let list = format!("{of}.files");
+    let (add, i) = f.list(ui, &list, "files", 95.0, &[("From", 3.0), ("To", 2.0), ("Found", 1.6)], &line, &["Add folder...", "Add files..."]);
+    if let Some(n) = add { f.pick = Some(if n == 0 { Want::Folder(c) } else { Want::Files(c) }) }
+    let Some(i) = i else { return };
+    let at = format!("{list}.{i}");
+    f.text(ui, &format!("{at}.from"), "From", "A file, or a pattern: * means any name, and ** goes into folders too", "files/**", true);
+    row(ui, "To", "", |ui, l| {
+        let mut t = get(f.p, &format!("{at}.to"));
+        let w = ui.available_width() - 154.0;
+        if field(ui, &mut t, "{drawer}", w, l).changed() { f.p.set(&format!("{at}.to"), (!t.is_empty()).then(|| t.as_str().into())) }
+        let mut places: Vec<(&str, String)> = PLACES.iter().map(|(n, about)| (*n, format!("{n}   {about}"))).collect();
+        if !get(f.p, &format!("{of}.drawer")).is_empty() { places.insert(1, ("{component}", "{component}   This component's own drawer".into())) }
+        if let Some(n) = react::chooser(ui, "Places", "Places", &places.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(), 150.0) { f.p.set(&format!("{at}.to"), (n > 0).then(|| places[n].0.into())) }
+    });
+    f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
+    f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
+    match f.p.found.get(&get(f.p, &format!("{at}.from"))) {
+        None => weak(ui, "Looking for the files..."),
+        Some(Err(e)) => wrong(ui, e),
+        Some(Ok(l)) if l.is_empty() => wrong(ui, "There are no such files."),
+        Some(Ok(l)) => { react::list(ui, "found", 112.0, &[("Found files", 4.0), ("Size", 1.0)], l.len(), &|i| Row { cells: vec![l[i].0.clone(), size(l[i].1)], ..Default::default() }, None); }
     }
 }
 
@@ -308,192 +303,177 @@ fn add_question(p: &mut Project, page: usize) {
     let id = (1..).map(|n| format!("answer{n}")).find(|i| !taken.contains(i)).unwrap();
     p.add(&format!("page.{page}.field"), &[("id", id.as_str().into()), ("label", "Question".into()), ("type", "text".into())]);
 }
-fn pages(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>, page: &mut usize) {
-    title(ui, "Pages", "In this order. Alpaca adds the pages for components, the drawer and the installation itself.");
-    let n = count(p, "page");
-    *page = (*page).min(n.saturating_sub(1));
-    for i in 0..n {
-        let of = format!("page.{i}");
-        let kind = get(p, &format!("{of}.type"));
+const KINDS: [&str; 5] = ["text", "licence", "form", "progress", "finish"];
+fn pages(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Pages");
+    let line = |p: &Project, at: &str| {
+        let i: usize = at.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0);
         let name = p.settings.as_ref().and_then(|s| s.pages.get(i)).map(|g| g.title.clone().unwrap_or_else(|| alpaca::pages::usual_title(g.kind).into())).unwrap_or_default();
-        let mut moved = false;
-        ui.push_id(i, |ui| ui.horizontal(|ui| {
-            let w = ui.available_width() - SIDE;
-            let r = ui.add_sized([w, 24.0], egui::Button::selectable(*page == i, format!("{name}   ({})", kind_name(&kind).to_lowercase())).right_text(""));
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *page == i, format!("Page {name}")));
-            if r.clicked() { *page = i }
-            moved = order(ui, p, "page", i, &format!("page {name}"));
-        }));
-        if moved { return }
-    }
-    ui.menu_button("Add a page", |ui| for k in ["text", "licence", "form", "progress", "finish"] {
-        // There can be only one of these.
-        let there = ["progress", "finish"].contains(&k) && (0..n).any(|i| get(p, &format!("page.{i}.type")) == k);
-        if ui.add_enabled(!there, egui::Button::new(kind_name(k))).clicked() { new_page(p, k); *page = count(p, "page") - 1 }
+        Row { name: format!("Page {name}"), cells: vec![name, kind_name(&get(p, &format!("{at}.type"))).into(), get(p, &format!("{at}.file"))], ..Default::default() }
+    };
+    f.at.insert("page".into(), *f.page);
+    let (_, at) = f.list(ui, "page", "page", 129.0, &[("Title", 2.0), ("Kind", 2.0), ("Text", 2.0)], &line, &[]);
+    *f.page = f.at["page"];
+    row(ui, "Add a page", "Alpaca adds the pages for components, the drawer and the installation by itself", |ui, _| {
+        // There can be only one of the last two.
+        let free: Vec<&str> = KINDS.into_iter().filter(|k| !["progress", "finish"].contains(k) || !(0..count(f.p, "page")).any(|i| get(f.p, &format!("page.{i}.type")) == *k)).collect();
+        let w = ui.available_width();
+        if let Some(i) = react::chooser(ui, "Add a page", "Choose its kind", &free.iter().map(|k| kind_name(k)).collect::<Vec<_>>(), w) { new_page(f.p, free[i]); *f.page = count(f.p, "page") - 1 }
     });
-    if n > 0 {
-        let of = format!("page.{page}");
-        ui.separator();
-        text(ui, p, &format!("{of}.title"), "Title", "In the list on the left", &p.settings.as_ref().and_then(|s| s.pages.get(*page)).map(|g| alpaca::pages::usual_title(g.kind)).unwrap_or("").to_string(), false);
-        if get(p, &format!("{of}.type")) == "form" { questions(ui, p, *page) } else { page_text(ui, p, pick, &of) }
-    }
-    title(ui, "Other people's licences", "For code of others in your program. They are shown behind \"Licences\", and the user doesn't have to agree to them.");
-    for i in 0..count(p, "licence") {
-        let of = format!("licence.{i}");
-        let mut moved = false;
-        group(ui, &of, |ui| {
-            row(ui, "What it is for", "", |ui, l| { let w = ui.available_width() - SIDE; field(ui, p, &format!("{of}.name"), "zlib", w, true, l); moved = order(ui, p, "licence", i, "this licence") });
-            if !moved { file(ui, p, pick, &format!("{of}.file"), "File", "", true) }
-        });
-        if moved { return }
-    }
-    if ui.button("Add a licence").clicked() { p.add("licence", &[("name", "".into()), ("file", "".into())]) }
+    let Some(at) = at else { return };
+    let of = format!("page.{at}");
+    let kind = get(f.p, &format!("{of}.type"));
+    react::title(ui, kind_name(&kind));
+    f.text(ui, &format!("{of}.title"), "Title", "In the list on the left", &f.p.settings.as_ref().and_then(|s| s.pages.get(at)).map(|g| alpaca::pages::usual_title(g.kind)).unwrap_or("").to_string(), false);
+    if kind == "form" { questions(ui, f, at) } else { page_text(ui, f, &of) }
 }
-fn page_text(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>, of: &str) {
-    file(ui, p, pick, &format!("{of}.file"), "File", "A .md file can have headings, bold text, lists, links and pictures. Any other file is shown as it is", true);
-    let f = get(p, &format!("{of}.file"));
-    if f.is_empty() { return }
-    match p.text(&f).map(String::from) {
-        Err(e) => { let c = bad(ui); ui.colored_label(c, e); }
+fn page_text(ui: &mut Ui, f: &mut Form, of: &str) {
+    f.file(ui, &format!("{of}.file"), "File", "A .md file can have headings, bold text, lists, links and pictures. Any other file is shown as it is", true);
+    let name = get(f.p, &format!("{of}.file"));
+    if name.is_empty() { return }
+    match f.p.text(&name).map(String::from) {
+        Err(e) => wrong(ui, e),
         Ok(mut t) => {
-            if f.to_ascii_lowercase().ends_with(".md") { weak(ui, "# Title   ## Heading   **bold**   *italic*   - list   [text](https://address)   ![](picture.png)") }
             let w = ui.available_width();
-            let r = ui.add(egui::TextEdit::multiline(&mut t).id_salt(&f).desired_rows(16).desired_width(w));
+            let r = react::edit(ui, TextEdit::multiline(&mut t).id_salt(&name).desired_rows(15).desired_width(w));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Text of the page"));
-            if r.changed() { p.set_text(&f, t) }
+            if r.changed() { f.p.set_text(&name, t) }
+            if name.to_ascii_lowercase().ends_with(".md") { weak(ui, "# Title   ## Heading   **bold**   *italic*   - list   [text](https://address)   ![](picture.png)") }
         }
     }
 }
-fn questions(ui: &mut Ui, p: &mut Project, page: usize) {
-    text(ui, p, &format!("page.{page}.intro"), "Introduction", "One line above the questions", "", false);
-    let list_of = format!("page.{page}.field");
-    let n = count(p, &list_of);
-    for i in 0..n {
-        let of = format!("{list_of}.{i}");
-        let mut moved = false;
-        group(ui, &of, |ui| {
-            row(ui, "Question", "", |ui, l| { let w = ui.available_width() - SIDE; field(ui, p, &format!("{of}.label"), "", w, true, l); moved = order(ui, p, &list_of, i, "this question") });
-            if moved { return }
-            text(ui, p, &format!("{of}.id"), "Identifier", "{identifier} stands for the answer in text files, startup lines and so on", "a-z, 0-9 and -", true);
-            let kind = get(p, &format!("{of}.type"));
-            row(ui, "Answer", "", |ui, l| {
-                let mut new = kind.clone();
-                egui::ComboBox::from_id_salt(&of).width(260.0).selected_text(match kind.as_str() { "text" => "Text", "check" => "Yes or no", "choice" => "One of a list", k => k }).show_ui(ui, |ui| for (k, t) in [("text", "Text"), ("check", "Yes or no"), ("choice", "One of a list")] { ui.selectable_value(&mut new, k.into(), t); }).response.labelled_by(l);
-                if new != kind {
-                    p.set(&format!("{of}.default"), None);
-                    p.set(&format!("{of}.choices"), (new == "choice").then(|| Val::List(vec!["First".into(), "Second".into()])));
-                    p.set(&format!("{of}.type"), Some(new.as_str().into()));
-                }
-            });
-            match kind.as_str() {
-                "check" => choice(ui, p, &format!("{of}.default"), "At first", "", &[("", "No"), ("yes", "Yes")]),
-                "choice" => { list(ui, p, &format!("{of}.choices"), "Choices", "One in each line, 2 to 30", ""); text(ui, p, &format!("{of}.default"), "At first", "One of the choices", "the first one", false) }
-                _ => { text(ui, p, &format!("{of}.default"), "At first", "", "", false); check(ui, p, &format!("{of}.required"), "It can't be left empty", "", false) }
-            }
-        });
-        if moved { return }
-    }
-    if ui.add_enabled(n < 8, egui::Button::new("Add a question")).on_disabled_hover_text("A page can have 8").clicked() { add_question(p, page) }
-}
-
-fn look(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>) {
-    title(ui, "Pictures", "PNG files.");
-    file(ui, p, pick, "look.banner", "Banner", "Across the top of the window, 680 pixels wide or a little more", false);
-    file(ui, p, pick, "look.icon", "Installer's icon", "In the .lha. Without it, there is one that Alpaca brings", false);
-    title(ui, "Icons", "Made on the user's Amiga, for the drawer and for programs that don't bring their own.");
-    for i in 0..count(p, "icon") {
-        let of = format!("icon.{i}");
-        let mut moved = false;
-        group(ui, &of, |ui| {
-            row(ui, "Icon for", "{drawer} is the program's drawer, and {drawer}/Name a file in it", |ui, l| { let w = ui.available_width() - SIDE; field(ui, p, &format!("{of}.for"), "{drawer}", w, true, l); moved = order(ui, p, "icon", i, "this icon") });
-            if moved { return }
-            file(ui, p, pick, &format!("{of}.picture"), "Picture", "A PNG, or a finished .info file", true);
-            if get(p, &format!("{of}.picture")).to_ascii_lowercase().ends_with(".info") { weak(ui, "A finished icon stays as it is."); return }
-            file(ui, p, pick, &format!("{of}.selected"), "When selected", "Another picture for when it is clicked", false);
-            if get(p, &format!("{of}.for")) == "{drawer}" { return }
-            choice(ui, p, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
-            if get(p, &format!("{of}.type")) == "project" { text(ui, p, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", false) }
-            list(ui, p, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
-        });
-        if moved { return }
-    }
-    if ui.button("Add an icon").clicked() {
-        let first = !(0..count(p, "icon")).any(|i| get(p, &format!("icon.{i}.for")) == "{drawer}");
-        p.add("icon", &[("for", if first { "{drawer}" } else { "{drawer}/" }.into()), ("picture", "".into())]);
-    }
-}
-
-fn needs(ui: &mut Ui, p: &mut Project) {
-    title(ui, "Requirements", "The installer looks for these before anything is changed. \"Check and build\" finds out what your programs need.");
-    for i in 0..count(p, "requires") {
-        let of = format!("requires.{i}");
-        let has = |p: &Project, k: &str| p.doc.as_ref().is_some_and(|d| d.has(&format!("{of}.{k}")));
-        let mut moved = false;
-        group(ui, &of, |ui| {
-            let kind = if has(p, "memory") { "memory" } else if has(p, "file") { "file" } else { "library" };
-            row(ui, match kind { "memory" => "Memory", "file" => "File", _ => "Library" }, "", |ui, l| {
-                let w = ui.available_width() - SIDE;
-                if kind == "memory" {
-                    let mut n = get(p, &format!("{of}.memory")).parse::<i64>().unwrap_or(0);
-                    if ui.add(egui::DragValue::new(&mut n).range(1..=2048).suffix(" MB")).labelled_by(l).changed() { p.set(&format!("{of}.memory"), Some(Val::Number(n))) }
-                } else { field(ui, p, &format!("{of}.{kind}"), if kind == "file" { "FONTS:x.font" } else { "name.library" }, w, true, l) }
-                moved = order(ui, p, "requires", i, "this requirement");
-            });
-            if moved || kind == "memory" { return }
-            text(ui, p, &format!("{of}.version"), "Version", "This one or newer", "any", false);
-            let later = yes(p, &format!("{of}.later")) == Some(true);
-            choice(ui, p, &format!("{of}.later"), "If it is missing", "", &[("false", "Nothing can be installed"), ("true", "The user can install it later")]);
-            if !later { return }
-            text(ui, p, &format!("{of}.note"), "Note", "What it is, or where to get it. It can have a link: [text](https://address)", "", false);
-            check(ui, p, &format!("{of}.optional"), "The program also works without it", "", false);
-            if has(p, "download") { weak(ui, "The installer can download it: see \"All settings\".") }
-        });
-        if moved { return }
-    }
-    ui.horizontal(|ui| {
-        if ui.button("Add a library").clicked() { p.add("requires", &[("library", "".into()), ("later", true.into())]) }
-        if ui.button("Add a file").clicked() { p.add("requires", &[("file", "".into()), ("later", true.into())]) }
-        if ui.button("Add memory").clicked() { p.add("requires", &[("memory", Val::Number(64))]) }
+fn questions(ui: &mut Ui, f: &mut Form, page: usize) {
+    f.text(ui, &format!("page.{page}.intro"), "Introduction", "One line above the questions", "", false);
+    let list = format!("page.{page}.field");
+    let kinds = [("text", "Text"), ("check", "Yes or no"), ("choice", "One of a list")];
+    let line = |p: &Project, at: &str| { let k = get(p, &format!("{at}.type")); Row { name: format!("Question {}", get(p, &format!("{at}.label"))), cells: vec![get(p, &format!("{at}.label")), kinds.iter().find(|x| x.0 == k).map_or(k.clone(), |x| x.1.into())], ..Default::default() } };
+    let (add, i) = f.list(ui, &list, "question", 95.0, &[("Question", 3.0), ("Answer", 2.0)], &line, &["Add"]);
+    // A page can have eight.
+    if add.is_some() && count(f.p, &list) < 8 { add_question(f.p, page) }
+    let Some(i) = i else { return };
+    let of = format!("{list}.{i}");
+    f.text(ui, &format!("{of}.label"), "Question", "", "", true);
+    f.text(ui, &format!("{of}.id"), "Identifier", "{identifier} stands for the answer in text files, startup lines and so on", "a-z, 0-9 and -", true);
+    let kind = get(f.p, &format!("{of}.type"));
+    row(ui, "Answer", "", |ui, _| {
+        let w = ui.available_width();
+        if let Some(n) = react::chooser(ui, "Answer", kinds.iter().find(|x| x.0 == kind).map_or(kind.as_str(), |x| x.1), &kinds.map(|k| k.1), w) && kinds[n].0 != kind {
+            f.p.set(&format!("{of}.default"), None);
+            f.p.set(&format!("{of}.choices"), (n == 2).then(|| Val::List(vec!["First".into(), "Second".into()])));
+            f.p.set(&format!("{of}.type"), Some(kinds[n].0.into()));
+        }
     });
-    title(ui, "Not needed", "Names that the check found in your programs, and that nobody needs.");
-    for i in 0..count(p, "ignore") {
-        let of = format!("ignore.{i}");
-        let mut moved = false;
-        group(ui, &of, |ui| {
-            row(ui, "Name", "", |ui, l| { let w = ui.available_width() - SIDE; field(ui, p, &format!("{of}.name"), "", w, true, l); moved = order(ui, p, "ignore", i, "this name") });
-            if !moved { text(ui, p, &format!("{of}.reason"), "Why not", "", "", true) }
-        });
-        if moved { return }
+    match kind.as_str() {
+        "check" => f.choice(ui, &format!("{of}.default"), "At first", "", &[("", "No"), ("yes", "Yes")]),
+        "choice" => { f.lines(ui, &format!("{of}.choices"), "Choices", "One in each line, 2 to 30", ""); f.text(ui, &format!("{of}.default"), "At first", "One of the choices", "the first one", false) }
+        _ => { f.text(ui, &format!("{of}.default"), "At first", "", "", false); f.check(ui, &format!("{of}.required"), "It can't be left empty", "", false) }
+    }
+}
+fn licences(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Other people's licences");
+    weak(ui, "For code of others in your program. They are shown behind \"Licences\", and the user doesn't have to agree to them. Your own licence is a page.");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.file"))], ..Default::default() };
+    let (add, i) = f.list(ui, "licence", "licence", 180.0, &[("For", 1.0), ("File", 1.0)], &line, &["Add"]);
+    if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into())]) }
+    let Some(i) = i else { return };
+    f.text(ui, &format!("licence.{i}.name"), "What it is for", "", "zlib", true);
+    f.file(ui, &format!("licence.{i}.file"), "File", "", true);
+}
+
+fn look(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Pictures");
+    f.file(ui, "look.banner", "Banner", "A PNG across the top of the window, 680 pixels wide or a little more", false);
+    f.file(ui, "look.icon", "Installer's icon", "A PNG for the icon in the .lha. Without it, there is one that Alpaca brings", false);
+    react::title(ui, "Icons");
+    weak(ui, "Made on the user's Amiga, for the drawer and for programs that don't bring their own.");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.for")), get(p, &format!("{at}.picture"))], name: format!("Icon for {}", get(p, &format!("{at}.for"))), ..Default::default() };
+    let (add, i) = f.list(ui, "icon", "icon", 129.0, &[("For", 1.0), ("Picture", 1.0)], &line, &["Add"]);
+    if add.is_some() {
+        let first = !(0..count(f.p, "icon")).any(|i| get(f.p, &format!("icon.{i}.for")) == "{drawer}");
+        f.p.add("icon", &[("for", if first { "{drawer}" } else { "{drawer}/" }.into()), ("picture", "".into())]);
+    }
+    let Some(i) = i else { return };
+    let of = format!("icon.{i}");
+    f.text(ui, &format!("{of}.for"), "Icon for", "{drawer} is the program's drawer, and {drawer}/Name a file in it", "{drawer}", true);
+    f.file(ui, &format!("{of}.picture"), "Picture", "A PNG, or a finished .info file", true);
+    if get(f.p, &format!("{of}.picture")).to_ascii_lowercase().ends_with(".info") { weak(ui, "A finished icon stays as it is."); return }
+    f.file(ui, &format!("{of}.selected"), "When selected", "Another picture for when it is clicked", false);
+    if get(f.p, &format!("{of}.for")) == "{drawer}" { return }
+    f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
+    if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", false) }
+    f.lines(ui, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
+}
+
+fn needs(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Requirements");
+    weak(ui, "The installer looks for these before anything is changed. \"Check\" finds out what your programs need.");
+    let kind_of = |p: &Project, at: &str| { let has = |k: &str| p.doc.as_ref().is_some_and(|d| d.has(&format!("{at}.{k}"))); if has("memory") { "memory" } else if has("file") { "file" } else { "library" } };
+    let line = |p: &Project, at: &str| {
+        let k = kind_of(p, at);
+        let what = if k == "memory" { format!("{} MB of memory", get(p, &format!("{at}.memory"))) } else { format!("{} {}", get(p, &format!("{at}.{k}")), get(p, &format!("{at}.version"))) };
+        Row { cells: vec![what, if k == "memory" || yes(p, &format!("{at}.later")) != Some(true) { "Needed to install" } else if yes(p, &format!("{at}.optional")) == Some(true) { "Optional" } else { "Can come later" }.into()], ..Default::default() }
+    };
+    let (add, i) = f.list(ui, "requires", "requirement", 129.0, &[("What", 3.0), ("When", 2.0)], &line, &["Add library", "Add file", "Add memory"]);
+    match add {
+        Some(0) => f.p.add("requires", &[("library", "".into()), ("later", true.into())]),
+        Some(1) => f.p.add("requires", &[("file", "".into()), ("later", true.into())]),
+        Some(_) => f.p.add("requires", &[("memory", Val::Number(64))]),
+        None => {}
+    }
+    if let Some(i) = i {
+        let of = format!("requires.{i}");
+        let kind = kind_of(f.p, &of);
+        if kind == "memory" {
+            row(ui, "Memory in MB", "", |ui, l| { let mut t = get(f.p, &format!("{of}.memory")); if field(ui, &mut t, "", 80.0, l).changed() && let Ok(n) = t.parse::<i64>() { f.p.set(&format!("{of}.memory"), Some(Val::Number(n))) } });
+        } else {
+            f.text(ui, &format!("{of}.{kind}"), if kind == "file" { "File" } else { "Library" }, "", if kind == "file" { "FONTS:x.font" } else { "name.library" }, true);
+            f.text(ui, &format!("{of}.version"), "Version", "This one or newer", "any", false);
+            f.choice(ui, &format!("{of}.later"), "If it is missing", "", &[("false", "Nothing can be installed"), ("true", "The user can install it later")]);
+            if yes(f.p, &format!("{of}.later")) == Some(true) {
+                f.text(ui, &format!("{of}.note"), "Note", "What it is, or where to get it. It can have a link: [text](https://address)", "", false);
+                f.check(ui, &format!("{of}.optional"), "The program also works without it", "", false);
+                if f.p.doc.as_ref().is_some_and(|d| d.has(&format!("{of}.download"))) { weak(ui, "The installer can download it: see \"All settings\".") }
+            }
+        }
+    }
+    react::title(ui, "Not needed");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.reason"))], ..Default::default() };
+    let (add, i) = f.list(ui, "ignore", "name", 78.0, &[("Name", 2.0), ("Reason", 3.0)], &line, &["Add"]);
+    if add.is_some() { f.p.add("ignore", &[("name", "".into()), ("reason", "".into())]) }
+    if let Some(i) = i {
+        f.text(ui, &format!("ignore.{i}.name"), "Name", "A name that the check found in your programs, and that nobody needs", "", true);
+        f.text(ui, &format!("ignore.{i}.reason"), "Reason", "", "", true);
     }
 }
 
-fn earlier(ui: &mut Ui, p: &mut Project) {
-    title(ui, "Old installations", "Alpaca updates its own installations by itself. This is for a program that was distributed without Alpaca before.");
-    let was = p.doc.as_ref().is_some_and(|d| d.has("earlier"));
+fn earlier(ui: &mut Ui, f: &mut Form) {
+    react::title(ui, "Old installations");
+    weak(ui, "Alpaca updates its own installations by itself. This is for a program that was distributed without Alpaca before.");
+    let was = f.p.doc.as_ref().is_some_and(|d| d.has("earlier"));
     let mut on = was;
-    ui.checkbox(&mut on, "Look for an installation made without Alpaca");
-    if on != was { if on { p.set("earlier.program", Some("".into())) } else { p.remove("earlier") } return }
+    react::check(ui, &mut on, "Look for an installation made without Alpaca", "");
+    if on != was { if on { f.p.set("earlier.program", Some("".into())) } else { f.p.remove("earlier") } return }
     if on {
-        text(ui, p, "earlier.program", "Program", "The name it had then, in its drawer. AmigaOS remembers where a program of this name was started last", "MyProgram", true);
-        list(ui, p, "earlier.files", "Files beside it", "They have to be there too, because other programs can have the same name. One in each line", "data/levels.dat");
-        list(ui, p, "earlier.remove", "Remove", "Files and drawers that nobody needs any more. A copy stays. One in each line", "");
-        list(ui, p, "earlier.startup", "Startup blocks", "Names of blocks that the old installer made in S:User-Startup, as they stand after ;BEGIN", "");
+        f.text(ui, "earlier.program", "Program", "The name it had then, in its drawer. AmigaOS remembers where a program of this name was started last", "MyProgram", true);
+        f.lines(ui, "earlier.files", "Files beside it", "They have to be there too, because other programs can have the same name. One in each line", "data/levels.dat");
+        f.lines(ui, "earlier.remove", "Remove", "Files and drawers that nobody needs any more. A copy stays. One in each line", "");
+        f.lines(ui, "earlier.startup", "Startup blocks", "Names of blocks that the old installer made in S:User-Startup, as they stand after ;BEGIN", "");
         weak(ui, "The window shows the drawer it found and offers to update it. The user can choose another one.");
     }
-    title(ui, "What belongs to the user", "Settings and saved games that your program makes. Uninstalling asks whether to keep, copy or remove them.");
-    for i in 0..count(p, "settings") {
-        let mut moved = false;
-        ui.push_id(i, |ui| row(ui, "File or drawer", "{drawer}/ is the program's drawer, and ENVARC: the place for settings", |ui, l| { let w = ui.available_width() - SIDE; field(ui, p, &format!("settings.{i}.path"), "{drawer}/saves", w, true, l); moved = order(ui, p, "settings", i, "this one") }));
-        if moved { return }
-    }
-    if ui.button("Add one").clicked() { p.add("settings", &[("path", "{drawer}/".into())]) }
+    react::title(ui, "What belongs to the user");
+    weak(ui, "Settings and saved games that your program makes. Uninstalling asks whether to keep, copy or remove them.");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.path"))], ..Default::default() };
+    let (add, i) = f.list(ui, "settings", "file or drawer", 129.0, &[("", 1.0)], &line, &["Add"]);
+    if add.is_some() { f.p.add("settings", &[("path", "{drawer}/".into())]) }
+    if let Some(i) = i { f.text(ui, &format!("settings.{i}.path"), "File or drawer", "{drawer}/ is the program's drawer, and ENVARC: the place for settings", "{drawer}/saves", true) }
 }
 
 fn everything(ui: &mut Ui, p: &mut Project) {
-    title(ui, "All settings", "The file alpaca.toml itself. Everything that has no form yet is changed here: menus, AmiDock, web addresses, assigns, startup lines, scripts, languages and more. README.md explains them.");
+    react::title(ui, "All settings");
+    weak(ui, "The file alpaca.toml itself. Everything that has no form yet is changed here: menus, AmiDock, web addresses, assigns, startup lines, scripts, languages and more. README.md explains them.");
     let mut t = p.toml.text().to_string();
-    egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-        let r = ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(30).text_color(if ui.visuals().dark_mode { Color32::from_gray(220) } else { Color32::from_gray(30) }));
+    react::scroll(ui, "all settings", true, true, |ui| {
+        let r = react::edit(ui, TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(38));
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "The settings file"));
         if r.changed() { p.set_all(t) }
     });
