@@ -638,6 +638,10 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   the Shell, with an addon, a download and a batch of 300 files; 40 checks, none wrong. The window was only opened in German.
   It showed that a second entry for the same program in the menu, AmiDock or a protocol never appears. The builder refuses that now.
 
+- **Undo in every section** (the user's wish, 2026-12-28): what changes while one picture of the window is made is one step, in
+  whatever files, so a form needs nothing of its own for it (`Project::begin`, `end`). A step remembers what the window showed, and
+  Undo goes back there, except in "All settings". A pause of a second ends a step of typing. The keys are taken before a text field
+  sees them, because it only knows about itself.
 - **Changing the tree** (2026-12-28; the user chose "a click selects"): `flow.rs` says for each level whether it moves, and for each
   case which setting it comes from, so an AmigaOS version can have the same. Only the package's own pages have an order. The
   runtime decides about all others, and about every case, so those have no place that could be changed: "Edit" opens their setting.

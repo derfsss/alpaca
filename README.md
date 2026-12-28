@@ -404,6 +404,8 @@ to get the window. With arguments it works in the Shell:
   The key at the bottom explains the shapes and colours. Press Tree again to go back. A click chooses a box for the buttons above
   the tree: "Edit" opens the settings behind it, and your own pages can be added, removed and moved, also with the mouse. Alpaca
   decides where its own pages are, such as the one for the drawer.
+- **Undo** and **Redo** (Ctrl+Z and Ctrl+Y, or the toolbar) work everywhere, also in the tree and after saving. Each action is one
+  step, and Studio goes back to the section where it was made.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building

@@ -1205,3 +1205,96 @@ fn the_tree_is_changed() {
     h.run_steps(3);
     assert_eq!(toml(&h), good);
 }
+
+/// In every section one action is one step for Undo, with the button and the keys, and both go back to where it was made.
+#[test]
+fn undo_works_in_every_section() {
+    let d = folder("undo-all");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 2000.0));
+    h.run_steps(3);
+    let all = |h: &H| { let p = h.state().project.as_ref().unwrap(); (p.toml.text().to_string(), p.texts.iter().filter(|t| t.1.on_disk() || !t.1.text().is_empty()).map(|t| (t.0.clone(), t.1.text().to_string())).collect::<Vec<_>>()) };
+    let off = |h: &H, name: &str| egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_role_and_label(egui::accesskit::Role::Button, name)).is_disabled();
+    assert!(off(&h, "Undo") && off(&h, "Redo"));
+    let ctrl = egui::Modifiers::COMMAND;
+    type Do = fn(&mut H);
+    let actions: [(&str, Section, Do); 22] = [
+        ("Program", Section::Program, |h| fill(h, "Name:", "Another")),
+        ("Program", Section::Program, |h| tick(h, "It goes into another program's drawer")),
+        ("Program", Section::Program, |h| fill(h, "Date of the files:", "2026-01-01")),
+        ("Files", Section::Files, |h| click(h, "Add component")),
+        ("Files", Section::Files, |h| { let f = h.state().project.as_ref().unwrap().root.join("files"); h.state_mut().project.as_mut().unwrap().begin(); h.state_mut().picked(Want::Folder(0), vec![f.join("data"), f]); h.run_steps(3) }),
+        ("Pages", Section::Pages, |h| choose(h, "Add a page", "Text")),
+        ("Pages", Section::Pages, |h| choose(h, "Add a page", "Licence")),
+        ("Pages", Section::Pages, |h| { h.state_mut().page = 1; h.run_steps(3); choose(h, "Answer", "One of a list") }),
+        ("Licences", Section::Licences, |h| click(h, "Add licence")),
+        ("Pictures and icons", Section::Look, |h| click(h, "Add icon")),
+        ("Requirements", Section::Needs, |h| click(h, "Add library")),
+        ("Updating", Section::Earlier, |h| tick(h, "Look for an installation made without Alpaca")),
+        ("Updating", Section::Earlier, |h| click(h, "Add settings file")),
+        ("System", Section::System, |h| click(h, "Add variable")),
+        ("Workbench", Section::Workbench, |h| click(h, "Add menu entry")),
+        ("Languages", Section::Languages, |h| choose(h, "Add a language", "Deutsch")),
+        ("Script", Section::Script, |h| click(h, "Add a script")),
+        ("Check and build", Section::Build, |h| {
+            h.state_mut().checked = Some(Ok(vec![Finding::Missing { name: "q.library".into(), by: vec!["Prog".into()], certain: true }]));
+            h.run_steps(3);
+            click(h, "The user needs q.library");
+            assert!(h.query_by_label("The user needs q.library").is_none());
+        }),
+        ("All settings", Section::Text, |h| { h.get_by_label("The settings file").focus(); h.run_steps(2); h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Home); h.event(egui::Event::Text("# New\n".into())); h.run_steps(3) }),
+        ("Tree", Section::Program, |h| click(h, "Move the page down")),
+        ("Tree", Section::Program, |h| choose(h, "Add a page", "Text")),
+        ("Tree", Section::Program, |h| click(h, "Remove page")),
+    ];
+    for (i, (name, section, act)) in actions.into_iter().enumerate() {
+        let tree = name == "Tree";
+        click(&mut h, "Program");
+        click(&mut h, name);
+        if tree { h.state_mut().step = 0; h.state_mut().case = (0, 0); h.run_steps(2) }
+        let was = all(&h);
+        act(&mut h);
+        let now = all(&h);
+        assert_ne!(was, now, "{i} {name}");
+        // From somewhere else. The text of all settings shows everything itself, so nothing is opened from there.
+        let away = |h: &mut H| if tree { click(h, "Tree") } else { click(h, if name == "Files" { "Program" } else { "Files" }) };
+        let here = |h: &H, what: &str| { let s = h.state(); assert!(if tree { s.viewing && s.tree } else { !s.viewing && s.section == section }, "{what} {i} {name}: {:?}", s.section) };
+        away(&mut h);
+        if i % 2 == 0 { click(&mut h, "Undo") } else { h.key_press_modifiers(ctrl, egui::Key::Z); h.run_steps(3) }
+        assert_eq!(all(&h), was, "undo {i} {name}");
+        here(&h, "undo");
+        assert!(off(&h, "Undo"), "more than one step: {i} {name}");
+        if section == Section::Build { h.get_by_label("The user needs q.library"); }
+        away(&mut h);
+        match i % 3 { 0 => click(&mut h, "Redo"), 1 => { h.key_press_modifiers(ctrl, egui::Key::Y); h.run_steps(3) } _ => { h.key_press_modifiers(ctrl | egui::Modifiers::SHIFT, egui::Key::Z); h.run_steps(3) } }
+        assert_eq!(all(&h), now, "redo {i} {name}");
+        here(&h, "redo");
+        h.key_press_modifiers(ctrl, egui::Key::Z);
+        h.run_steps(3);
+        assert_eq!(all(&h), was, "undo again {i} {name}");
+        if h.state().viewing { click(&mut h, "Tree") }
+    }
+
+    // In a text field the keys do the same: letters typed without a pause are one step.
+    click(&mut h, "Program");
+    fill(&mut h, "Name:", "One");
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name:").type_text("Two");
+    h.run_steps(3);
+    let one = toml(&h);
+    std::thread::sleep(Duration::from_millis(1100));
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name:").type_text("Three");
+    h.run_steps(3);
+    assert_ne!(toml(&h), one);
+    h.key_press_modifiers(ctrl, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(toml(&h), one, "a pause begins a new step");
+    h.key_press_modifiers(ctrl, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(toml(&h), TOML);
+    // A new installer has nothing to undo yet.
+    h.key_press_modifiers(ctrl, egui::Key::Y);
+    h.run_steps(3);
+    h.state_mut().project.as_mut().unwrap().save(false).unwrap();
+    click(&mut h, "New");
+    assert!(h.state().new.is_some() && off(&h, "Undo") && off(&h, "Redo"));
+}

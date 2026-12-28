@@ -8,6 +8,15 @@ use std::path::{Path, PathBuf};
 /// The files that a pattern finds, with their names below it and their sizes.
 pub type Matches = Result<Vec<(String, u64)>, String>;
 
+/// What the window shows, so that Undo can go back to where something was changed.
+#[derive(Clone)]
+pub struct Place { pub section: crate::Section, pub viewing: bool, pub tree: bool, pub page: usize, pub step: usize, pub case: (usize, usize), pub at: HashMap<String, usize> }
+/// Everything that one action of the user changed. A file can be there twice.
+struct Step { files: Vec<PathBuf>, places: Option<(Place, Place)> }
+/// All changes while one picture of the window is made belong to one action.
+#[derive(PartialEq)]
+enum Action { /** Each change is a step of its own */ Off, /** Nothing was changed yet */ Begun, /** The last step is that of this action */ Changed }
+
 pub struct Project {
     pub root: PathBuf,
     pub toml: TextFile,
@@ -22,8 +31,10 @@ pub struct Project {
     pub old: bool,
     /// The language of the preview, or "" for English.
     pub code: String,
-    history: Vec<PathBuf>,
-    undone: Vec<PathBuf>,
+    history: Vec<Step>,
+    undone: Vec<Step>,
+    action: Action,
+    last_change: std::time::Instant,
 }
 
 impl Project {
@@ -31,7 +42,7 @@ impl Project {
         let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.display()))?;
         if !file.is_file() { return Err(format!("{}: there is no such file", file.display())) }
         let toml = TextFile::open(&file)?;
-        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), old: true, undone: Vec::new() };
+        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), old: true, undone: Vec::new(), action: Action::Off, last_change: std::time::Instant::now() };
         p.refresh();
         Ok(p)
     }
@@ -91,11 +102,18 @@ impl Project {
     fn change(&mut self, path: Option<&Path>, what: &str, text: String) {
         let f = match path { None => &mut self.toml, Some(p) => self.texts.get_mut(p).expect("it is open") };
         if f.text() == text { return }
-        // Something else came between, so this isn't the same typing any more.
-        if self.history.last() != Some(&f.path) { f.stop_typing() }
+        // Something else or a pause came between, so this isn't the same typing any more.
+        if self.history.last().and_then(|s| s.files.last()) != Some(&f.path) || self.last_change.elapsed().as_millis() > 1000 { f.stop_typing() }
+        self.last_change = std::time::Instant::now();
         let before = f.undo_steps();
         f.change(what, text);
-        if f.undo_steps() > before { self.history.push(f.path.clone()) }
+        if f.undo_steps() > before {
+            let file = f.path.clone();
+            match self.history.last_mut() {
+                Some(s) if self.action == Action::Changed => s.files.push(file),
+                _ => { self.history.push(Step { files: vec![file], places: None }); if self.action == Action::Begun { self.action = Action::Changed } }
+            }
+        }
         self.undone.clear();
         self.refresh();
     }
@@ -123,8 +141,28 @@ impl Project {
 
     pub fn can_undo(&self) -> bool { !self.history.is_empty() }
     pub fn can_redo(&self) -> bool { !self.undone.is_empty() }
-    pub fn undo(&mut self) { if let Some(p) = self.history.pop() { self.file(&p, TextFile::undo); self.undone.push(p); self.refresh() } }
-    pub fn redo(&mut self) { if let Some(p) = self.undone.pop() { self.file(&p, TextFile::redo); self.history.push(p); self.refresh() } }
+    /// What is changed from here to end() is one step.
+    pub fn begin(&mut self) { self.action = Action::Begun }
+    pub fn end(&mut self, before: &Place, after: &Place) {
+        self.action = Action::Off;
+        for s in self.history.iter_mut().rev().take_while(|s| s.places.is_none()) { s.places = Some((before.clone(), after.clone())) }
+    }
+    /// Where the next step to undo or redo was made.
+    pub fn undo_place(&self) -> Option<&Place> { self.history.last()?.places.as_ref().map(|p| &p.0) }
+    pub fn redo_place(&self) -> Option<&Place> { self.undone.last()?.places.as_ref().map(|p| &p.1) }
+    pub fn undo(&mut self) {
+        let Some(s) = self.history.pop() else { return };
+        for p in s.files.iter().rev() { self.file(p, TextFile::undo) }
+        self.undone.push(s);
+        if self.action == Action::Changed { self.action = Action::Begun }
+        self.refresh();
+    }
+    pub fn redo(&mut self) {
+        let Some(s) = self.undone.pop() else { return };
+        for p in &s.files { self.file(p, TextFile::redo) }
+        self.history.push(s);
+        self.refresh();
+    }
     fn file(&mut self, p: &Path, f: fn(&mut TextFile)) { if *p == self.toml.path { f(&mut self.toml) } else if let Some(t) = self.texts.get_mut(p) { f(t) } }
 
     fn all(&mut self) -> impl Iterator<Item = &mut TextFile> { std::iter::once(&mut self.toml).chain(self.texts.values_mut()) }
@@ -144,7 +182,7 @@ impl Project {
         both
     }
     /// Reading a file again is a step that undo takes back.
-    fn read_again(&mut self, l: Vec<PathBuf>) { if !l.is_empty() { self.history.extend(l); self.undone.clear() } }
+    fn read_again(&mut self, l: Vec<PathBuf>) { if !l.is_empty() { self.history.extend(l.into_iter().map(|f| Step { files: vec![f], places: None })); self.undone.clear() } }
     pub fn take_theirs(&mut self) -> Result<(), String> {
         let mut again = Vec::new();
         for f in self.all().filter(|f| f.changed_outside() && f.path.exists()) { f.reload()?; again.push(f.path.clone()) }

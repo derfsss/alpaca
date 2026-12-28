@@ -209,9 +209,11 @@ impl Studio {
                 None => {}
             }
             let mut add: Option<(&str, String)> = None;
+            // What the settings say already. Undo brings a question back.
+            let answered = |name: &str| self.project.as_ref().is_some_and(|p| [("requires", "library"), ("ignore", "name")].iter().any(|(l, k)| (0..count(p, l)).any(|i| get(p, &format!("{l}.{i}.{k}")).eq_ignore_ascii_case(name))));
             match &self.checked {
                 Some(Ok(l)) => {
-                    let missing: Vec<_> = l.iter().filter_map(|f| if let Finding::Missing { name, by, certain } = f { Some((name, by, *certain)) } else { None }).collect();
+                    let missing: Vec<_> = l.iter().filter_map(|f| if let Finding::Missing { name, by, certain } = f { Some((name, by, *certain)) } else { None }).filter(|m| !answered(m.0)).collect();
                     for (certain, about) in [(true, "These are missing. Programs in the package can't start without them:"), (false, "Perhaps these are missing. A program has their names in it, but it may work without them:")] {
                         if !missing.iter().any(|m| m.2 == certain) { continue }
                         ui.add_space(6.0);
@@ -237,7 +239,6 @@ impl Studio {
             }
             if let (Some((what, name)), Some(p)) = (add, &mut self.project) {
                 if what == "requires" { p.add(what, &[("library", name.as_str().into()), ("later", true.into())]) } else { p.add(what, &[("name", name.as_str().into()), ("reason", "The program works without it".into())]) }
-                if let Some(Ok(l)) = &mut self.checked { l.retain(|f| !matches!(f, Finding::Missing { name: n, .. } if *n == name)) }
             }
         });
     }
@@ -268,10 +269,10 @@ fn program(ui: &mut Ui, f: &mut Form) {
     row(ui, "Date of the files", "All files get this date, so the same files always make the same installer. Without it each file keeps its own", |ui, l| {
         let id = ui.scope_id().with("date");
         let now = get(f.p, "package.date");
-        let mut t = ui.data(|d| d.get_temp::<String>(id)).unwrap_or(now.clone());
+        let mut t = ui.data(|d| d.get_temp::<(String, String)>(id)).filter(|x| x.0 == now).map_or(now.clone(), |x| x.1);
         let r = field(ui, &mut t, "2026-12-28", 110.0, l);
         if r.changed() { if t.is_empty() { f.p.set("package.date", None) } else if t.len() >= 10 && t != now { f.p.set("package.date", Some(Val::Date(t.clone()))) } }
-        if r.has_focus() { ui.data_mut(|d| { d.insert_temp(id, t); }) } else { ui.data_mut(|d| d.remove::<String>(id)) }
+        if r.has_focus() { ui.data_mut(|d| { d.insert_temp(id, (get(f.p, "package.date"), t)); }) } else { ui.data_mut(|d| d.remove::<(String, String)>(id)) }
     });
     let own = !get(f.p, "package.manual").is_empty();
     if !own {
@@ -539,11 +540,8 @@ fn look(ui: &mut Ui, f: &mut Form) {
     let document = |p: &Project| get(p, &format!("{of}.type")) == "project";
     let was = document(f.p);
     f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
-    // A document always needs the program that opens it. Both are one step for Undo.
-    if !was && document(f.p) && get(f.p, &format!("{of}.tool")).is_empty() {
-        f.p.undo();
-        f.p.set_many(&[(&format!("{of}.type"), "project".into()), (&format!("{of}.tool"), "SYS:Utilities/MultiView".into())]);
-    }
+    // A document always needs the program that opens it.
+    if !was && document(f.p) && get(f.p, &format!("{of}.tool")).is_empty() { f.p.set(&format!("{of}.tool"), Some("SYS:Utilities/MultiView".into())) }
     if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", true) }
     f.lines(ui, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
     f.number(ui, &format!("{of}.stack"), "Stack", "In bytes, for a program that needs more than usual", "as usual");

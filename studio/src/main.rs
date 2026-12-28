@@ -91,6 +91,8 @@ pub struct Studio {
     asked: Vec<String>,
     searching: bool,
     changed: Instant,
+    /// What the window showed before this picture of it.
+    was: project::Place,
     focused: bool,
     closing: bool,
     pictures: HashMap<PathBuf, (Option<std::time::SystemTime>, Result<TextureHandle, String>)>,
@@ -104,7 +106,7 @@ impl Studio {
         let (send, receive) = channel();
         Studio {
             ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
-            progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), focused: true, closing: false, pictures: HashMap::new(), send, receive,
+            progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), was: project::Place { section: Section::Program, viewing: false, tree: false, page: 0, step: 0, case: (0, 0), at: HashMap::new() }, focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
 
@@ -375,16 +377,18 @@ impl Studio {
     fn toolbar(&mut self, ui: &mut Ui) {
         use react::Glyph as G;
         let free = self.busy.is_none();
-        let p = self.project.as_ref().filter(|_| self.package.is_none());
+        let p = self.project.as_ref().filter(|_| self.package.is_none() && self.new.is_none());
         let (open, changed, undo, redo) = (p.is_some(), p.is_some_and(Project::changed), p.is_some_and(Project::can_undo), p.is_some_and(Project::can_redo));
+        let made = |place: Option<&project::Place>| place.map_or(String::new(), |x| if x.viewing && x.tree { ", in the decision tree".into() } else { format!(", in the section \"{}\"", x.section.name()) });
+        let (back, again) = (p.map(|p| made(p.undo_place())).unwrap_or_default(), p.map(|p| made(p.redo_place())).unwrap_or_default());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = -1.0;
             if react::tool(ui, G::New, "New", "Make a new package", free) { self.package = None; self.leave(After::New) }
             if react::tool(ui, G::Open, "Open", "Open the alpaca.toml of a package", free) { self.pick(Want::Open) }
             if react::tool(ui, G::Save, "Save", "Ctrl S", changed) { self.save() }
             ui.add_space(10.0);
-            if react::tool(ui, G::Undo, "Undo", "Take back the last change, in any of the files", undo) && let Some(p) = &mut self.project { p.undo() }
-            if react::tool(ui, G::Redo, "Redo", "", redo) && let Some(p) = &mut self.project { p.redo() }
+            if react::tool(ui, G::Undo, "Undo", &format!("Take back the last change{back} (Ctrl Z)"), undo) { self.back(false) }
+            if react::tool(ui, G::Redo, "Redo", &format!("Make the change again that was taken back{again} (Ctrl Y)"), redo) { self.back(true) }
             ui.add_space(10.0);
             if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
             if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
@@ -397,12 +401,12 @@ impl Studio {
     /// The same as the toolbar and more, in menus.
     fn menus(&mut self, ui: &mut Ui) {
         let free = self.busy.is_none();
-        let p = self.project.as_ref().filter(|_| self.package.is_none());
+        let p = self.project.as_ref().filter(|_| self.package.is_none() && self.new.is_none());
         let (open, changed, undo, redo) = (p.is_some(), p.is_some_and(Project::changed), p.is_some_and(Project::can_undo), p.is_some_and(Project::can_redo));
         let sections: Vec<(&str, &str, bool)> = SECTIONS.iter().map(|s| (s.1, "", open)).collect();
         let chosen = react::menus(ui, &[
             ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("Quit", "", true)]),
-            ("Edit", vec![("Undo", "", undo), ("Redo", "", redo)]),
+            ("Edit", vec![("Undo", "Ctrl Z", undo), ("Redo", "Ctrl Y", redo)]),
             ("Settings", sections),
             ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
         ]);
@@ -410,15 +414,18 @@ impl Studio {
         let quiet = self.ask.is_none() && self.outside.is_empty();
         let key = |ui: &Ui, m, k| quiet && ui.input_mut(|i| i.consume_key(m, k));
         use egui::{Key as K, Modifiers as M};
-        let chosen = chosen.or(if key(ui, M::NONE, K::F5) && open { Some("Preview") } else if key(ui, M::NONE, K::F6) && open { Some("Decision tree") } else if key(ui, M::COMMAND, K::N) && free { Some("New...") } else if key(ui, M::COMMAND, K::O) && free { Some("Open...") } else if key(ui, M::COMMAND, K::S) && changed { Some("Save") } else { None });
+        // Before a text field sees them: it would only know about itself. With Shift first, because Ctrl Z would take that too.
+        let again = open && (key(ui, M::COMMAND | M::SHIFT, K::Z) || key(ui, M::COMMAND, K::Y));
+        let back = open && key(ui, M::COMMAND, K::Z);
+        let chosen = chosen.or(if again { Some("Redo") } else if back { Some("Undo") } else if key(ui, M::NONE, K::F5) && open { Some("Preview") } else if key(ui, M::NONE, K::F6) && open { Some("Decision tree") } else if key(ui, M::COMMAND, K::N) && free { Some("New...") } else if key(ui, M::COMMAND, K::O) && free { Some("Open...") } else if key(ui, M::COMMAND, K::S) && changed { Some("Save") } else { None });
         match chosen {
             Some("New...") => { self.package = None; self.leave(After::New) }
             Some("Open...") => self.pick(Want::Open),
             Some("Save") => self.save(),
             Some("Unpack an installer...") => self.pick(Want::Unpack),
             Some("Quit") => self.leave(After::Close),
-            Some("Undo") => if let Some(p) = &mut self.project { p.undo() },
-            Some("Redo") => if let Some(p) = &mut self.project { p.redo() },
+            Some("Undo") => self.back(false),
+            Some("Redo") => self.back(true),
             Some("Preview") => self.look_at(false),
             Some("Decision tree") => self.look_at(true),
             Some("Look for missing files") => { self.viewing = false; self.section = Section::Build; self.check(None) }
@@ -427,6 +434,17 @@ impl Studio {
             Some(t) => if let Some(s) = SECTIONS.iter().find(|s| s.1 == t) { self.viewing = false; self.section = s.0; if s.0 == Section::Pages { self.show_page(self.page) } },
             None => {}
         }
+    }
+    fn place(&self) -> project::Place { project::Place { section: self.section, viewing: self.viewing, tree: self.tree, page: self.page, step: self.step, case: self.case, at: self.at.clone() } }
+    /// Undo or redo, and show where that was.
+    fn back(&mut self, again: bool) {
+        let Some(p) = &mut self.project else { return };
+        let to = if again { p.redo_place() } else { p.undo_place() }.cloned();
+        if again { p.redo() } else { p.undo() }
+        // In the text of all settings everything can be seen.
+        let Some(x) = to.filter(|_| self.viewing || self.section != Section::Text) else { return };
+        project::Place { section: self.section, viewing: self.viewing, tree: self.tree, page: self.page, step: self.step, case: self.case, at: self.at } = x;
+        self.scroll = 0.0;
     }
     /// Opens the pages or the tree in the whole window, or closes what is open.
     fn look_at(&mut self, tree: bool) { if self.viewing && self.tree == tree { self.viewing = false } else { self.viewing = true; self.tree = tree } }
@@ -573,6 +591,8 @@ fn picture(ctx: &egui::Context, all: &mut Pictures, f: &Path) -> Result<TextureH
 
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.was = self.place();
+        if let Some(p) = &mut self.project { p.begin() }
         self.hear();
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing && self.project.as_ref().is_some_and(Project::changed) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -585,6 +605,13 @@ impl eframe::App for Studio {
         self.find_files();
     }
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.draw(ui);
+        let now = self.place();
+        if let Some(p) = &mut self.project { p.end(&self.was, &now) }
+    }
+}
+impl Studio {
+    fn draw(&mut self, ui: &mut Ui) {
         for f in ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) {
             if self.busy.is_none() { self.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         }
