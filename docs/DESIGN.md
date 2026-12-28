@@ -646,6 +646,9 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   case which setting it comes from, so an AmigaOS version can have the same. Only the package's own pages have an order. The
   runtime decides about all others, and about every case, so those have no place that could be changed: "Edit" opens their setting.
 
+- **Templates and history** (the user's wish, 2026-12-28): `Templates` is in the program's own folder, as `PROGDIR:Templates` will be on
+  the Amiga, or in Studio's settings folder if nothing can be written there. A template is copied and never opened itself, so it
+  can't be spoiled by mistake. "Open" starts in the program's folder.
 - **Versions** (the user's wish, 2026-12-28): major.minor, where minor is the number of commits, from `builder/version.rs` and
   `runtime/Makefile`. Uncommitted changes count as the next commit. 1.5 was the last version with a number of its own; the first with
   a new one is 1.94, which is higher, so shared copies in `SYS:Alpaca` are still replaced by newer ones (tried on QEMU both ways: 1.94 replaces 1.5, and
@@ -654,6 +657,9 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   into the program without a resource compiler.
 - **About** (the user's wish, 2026-12-28, after an old copy was mistaken for the new one twice): `studio/build.rs` puts the time and
   the commit into the program. The licences are LICENCES-STUDIO.txt, from `builder/licences.py`, which stops if a part has no text.
+
+**With the AmigaOS 4 versions** (the user's idea, 2026-12-28): Alpaca and Studio get an installer made with Alpaca, and that package
+becomes one of the templates.
 
 **Still missing:** before anyone else gets it: Rust's standard library is listed with the Apache licence only, and the
 toolchain's `share/doc/rust/COPYRIGHT-library.html` names the other parts in it.

@@ -6,6 +6,7 @@ mod amiga;
 mod tree;
 mod forms;
 mod system;
+mod templates;
 mod words;
 mod project;
 mod react;
@@ -47,14 +48,14 @@ const SECTIONS: [(Section, &str, &str); 13] = [
 pub enum Want { Open, Unpack, UnpackTo, NewFolder, NewFiles, NewLicence, Set(String), /** The file that is downloaded, for its size and checksum */ Sum(String), Folder(usize), Files(usize), Trace }
 /// What to do when the changes are saved or given up.
 #[derive(Clone, Debug, PartialEq)]
-pub enum After { Close, New, Open(PathBuf) }
+pub enum After { Close, New, Template(PathBuf), Open(PathBuf) }
 
 pub enum Done {
     Picked(Want, Vec<PathBuf>),
     Found(u64, Vec<(String, Matches)>),
     Checked(Result<Vec<Finding>, String>),
     Built(Result<Vec<String>, String>),
-    Opened(Result<Box<Package>, String>),
+    Opened(Result<(Box<Package>, PathBuf), String>),
     Progress(u64, u64),
     Summed(String, Result<(String, i64), String>),
     Unpacked(Box<Package>, Result<(usize, PathBuf), String>),
@@ -84,6 +85,9 @@ pub struct Studio {
     pub ask: Option<After>,
     /// The About window is open, with this licence.
     pub about: Option<usize>,
+    /// The window that lists the templates.
+    pub templates: Option<templates::Templates>,
+    pub history: Vec<PathBuf>,
     pub outside: Vec<PathBuf>,
     pub checked: Option<Result<Vec<Finding>, String>>,
     pub built: Option<Result<Vec<String>, String>>,
@@ -108,7 +112,7 @@ impl Studio {
         react::style(ctx);
         let (send, receive) = channel();
         Studio {
-            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
+            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, templates: None, history: templates::history(&own_text()), ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
             progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), was: project::Place { section: Section::Program, viewing: false, tree: false, page: 0, step: 0, case: (0, 0), at: HashMap::new() }, focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
@@ -126,6 +130,7 @@ impl Studio {
         self.busy = Some("Waiting for your choice");
         self.job(move |_| {
             let mut d = rfd::FileDialog::new();
+            if matches!(want, Want::Open) && let Some(f) = templates::program_folder() { d = d.set_directory(f) }
             if let Some(f) = from.filter(|_| !matches!(want, Want::Open | Want::Unpack | Want::UnpackTo)) { d = d.set_directory(f) }
             let one = |p: Option<PathBuf>| p.into_iter().collect();
             let l = match &want {
@@ -149,7 +154,7 @@ impl Studio {
         let way = |p: &Project, f: &Path| alpaca::new::way(&p.root, f);
         match want {
             Want::Open => self.leave(After::Open(first)),
-            Want::Unpack => { self.busy = Some("Opening the installer"); self.job(move |_| Done::Opened(Package::open(&first).map(Box::new))) }
+            Want::Unpack => { self.busy = Some("Opening the installer"); self.job(move |_| Done::Opened(Package::open(&first).map(|p| (Box::new(p), first)))) }
             Want::UnpackTo => self.unpack_to(first),
             Want::NewFolder => if let Some(n) = &mut self.new { n.1 = Some(first) },
             Want::NewFiles => if let Some(n) = &mut self.new { if n.0.name.is_empty() { n.0.name = first.file_name().unwrap_or_default().to_string_lossy().into() } n.0.files = Some(first) },
@@ -240,7 +245,7 @@ impl Studio {
                 Done::Built(r) => self.built = Some(r),
                 Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
                 Done::Summed(_, Err(e)) => self.said = Some((true, e)),
-                Done::Opened(Ok(p)) => { self.said = None; self.package = Some(unpacking::Unpacking::new(p)) }
+                Done::Opened(Ok((p, f))) => { self.said = None; self.package = Some(unpacking::Unpacking::new(p)); self.note(&f) }
                 Done::Opened(Err(e)) => self.said = Some((true, e)),
                 Done::Progress(a, b) => self.progress = (a, b),
                 Done::Unpacked(p, r) => {
@@ -254,7 +259,9 @@ impl Studio {
     /* ---- opening and closing ---- */
 
     pub fn open(&mut self, file: &Path) {
-        match Project::open(file) {
+        let r = Project::open(file);
+        if r.is_ok() { self.note(file) }
+        match r {
             Ok(p) => { self.project = Some(p); self.new = None; self.package = None; self.said = None; self.checked = None; self.built = None; self.step = 0; self.page = 0; self.scroll = 0.0; self.section = Section::Program; self.viewing = false; self.at.clear(); self.pictures.clear(); self.asked.clear(); self.forget_search() }
             Err(e) => self.said = Some((true, e)),
         }
@@ -265,13 +272,34 @@ impl Studio {
         match to {
             After::Close => { self.closing = true; self.ctx.send_viewport_cmd(egui::ViewportCommand::Close) }
             After::New => { self.project = None; self.viewing = false; self.said = None; self.new = Some((Answers { version: "1.0".into(), lha: true, instructions: true, ..Default::default() }, None, false)) }
+            After::Template(t) => { self.package = None; self.leave(After::New); if let Some(n) = &mut self.new { n.0.own = Some(t) } }
             After::Open(f) => self.open(&f),
         }
     }
+    /// Puts a file at the top of the history. Another window of Studio may have added something.
+    fn note(&mut self, f: &Path) {
+        let f = std::path::absolute(f).unwrap_or(f.into());
+        let now = own_text();
+        self.history = templates::newest(if now.is_empty() { std::mem::take(&mut self.history) } else { templates::history(&now) }, &f);
+        self.keep_history();
+    }
+    fn keep_history(&self) { keep("history", alpaca::edit::Val::List(self.history.iter().map(|f| f.to_string_lossy().into_owned()).collect())) }
+    fn from_history(&mut self, f: PathBuf) {
+        if !f.is_file() {
+            self.said = Some((true, format!("{} isn't there any more, so it is taken off the history", f.display())));
+            self.history.retain(|x| *x != f);
+            return self.keep_history();
+        }
+        if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml")) { self.leave(After::Open(f)) } else { self.picked(Want::Unpack, vec![f]) }
+    }
+    fn open_templates(&mut self) { match templates::Templates::open() { Ok(t) => self.templates = Some(t), Err(e) => self.said = Some((true, e)) } }
     pub fn save(&mut self) {
         let Some(p) = &mut self.project else { return };
-        match p.save(false) { Ok(()) => self.said = None, Err(e) => self.said = Some((true, e)) }
+        let saved = p.save(false);
         self.outside = p.look_outside();
+        let file = p.toml.path.clone();
+        match saved { Ok(()) => { self.said = None; self.note(&file) } Err(e) => self.said = Some((true, e)) }
+        let Some(p) = &self.project else { return };
         // Somebody else's package doesn't change what is known already.
         let id = p.doc.as_ref().and_then(|d| d.text("package.id")).unwrap_or_default();
         if self.mine == "org.example" { self.remember(&id) }
@@ -280,8 +308,7 @@ impl Studio {
     fn remember(&mut self, id: &str) {
         let Some((mine, _)) = id.rsplit_once('.').filter(|m| m.0.contains('.') && m.0 != "org.example" && m.0 != self.mine) else { return };
         self.mine = mine.into();
-        // Only a convenience, so it doesn't matter if it can't be written.
-        if let Some(f) = own_file() { let _ = std::fs::create_dir_all(f.parent().unwrap()).and_then(|_| std::fs::write(f, format!("identifier = \"{mine}\"\n"))); }
+        keep("identifier", mine.into());
     }
     fn questions(&mut self, ui: &mut Ui) {
         if let Some(to) = self.ask.clone() {
@@ -299,6 +326,10 @@ impl Studio {
             let Some(p) = &mut self.project else { return };
             if let Err(e) = if n == 0 { p.take_theirs() } else { p.save(true) } { self.said = Some((true, e)) }
         } else if let Some(at) = &mut self.about && !about::show(ui.ctx(), at) { self.about = None }
+        else if self.about.is_none() && let Some(t) = &mut self.templates && let Some(chosen) = t.show(ui.ctx()) {
+            self.templates = None;
+            if let Some(f) = chosen { self.leave(After::Template(f)) }
+        }
     }
 
     /* ---- the window ---- */
@@ -335,9 +366,10 @@ impl Studio {
             react::title(ui, "New installer");
             forms::row(ui, "Kind", "What the settings start with. You can change everything later", |ui, _| {
                 let l = &alpaca::new::TEMPLATES;
-                let now = l.iter().position(|t| t.name == a.template).unwrap_or(0);
+                let own = a.own.as_ref().map(|f| format!("Template: {}", if f.ends_with("alpaca.toml") { f.parent().and_then(Path::file_name) } else { f.file_stem() }.unwrap_or_default().to_string_lossy()));
+                let now = own.as_deref().unwrap_or(l.iter().find(|t| t.name == a.template).unwrap_or(&l[0]).title);
                 let w = ui.available_width();
-                if let Some(i) = react::chooser(ui, "Kind", l[now].title, &l.iter().map(|t| t.title).collect::<Vec<_>>(), w) { a.template = l[i].name.into() }
+                if let Some(i) = react::chooser(ui, "Kind", now, &l.iter().map(|t| t.title).collect::<Vec<_>>(), w) { a.template = l[i].name.into(); a.own = None }
             });
             folder_row(ui, "Program files", "The folder with everything that is installed. The files stay where they are.", &a.files, "none yet: an example file is used", Want::NewFiles);
             forms::row(ui, "Name", "As the user sees it", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.name, "My Program", w, l); });
@@ -407,14 +439,15 @@ impl Studio {
         let p = self.project.as_ref().filter(|_| self.package.is_none() && self.new.is_none());
         let (open, changed, undo, redo) = (p.is_some(), p.is_some_and(Project::changed), p.is_some_and(Project::can_undo), p.is_some_and(Project::can_redo));
         let sections: Vec<(&str, &str, bool)> = SECTIONS.iter().map(|s| (s.1, "", open)).collect();
+        let last: Vec<String> = self.history.iter().enumerate().map(|(i, f)| templates::line(i, f)).collect();
         let chosen = react::menus(ui, &[
-            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
+            ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Open template...", "", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("History", "", free && !last.is_empty()), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
             ("Edit", vec![("Undo", "Ctrl Z", undo), ("Redo", "Ctrl Y", redo)]),
             ("Settings", sections),
             ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
-        ]);
+        ], ("History", &last));
         // Behind a question nothing listens.
-        let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none();
+        let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none() && self.templates.is_none();
         let key = |ui: &Ui, m, k| quiet && ui.input_mut(|i| i.consume_key(m, k));
         use egui::{Key as K, Modifiers as M};
         // Before a text field sees them: it would only know about itself. With Shift first, because Ctrl Z would take that too.
@@ -424,6 +457,7 @@ impl Studio {
         match chosen {
             Some("New...") => { self.package = None; self.leave(After::New) }
             Some("Open...") => self.pick(Want::Open),
+            Some("Open template...") => self.open_templates(),
             Some("Save") => self.save(),
             Some("Unpack an installer...") => self.pick(Want::Unpack),
             Some("About...") => self.about = Some(0),
@@ -435,6 +469,7 @@ impl Studio {
             Some("Look for missing files") => { self.viewing = false; self.section = Section::Build; self.check(None) }
             Some("Compare a test run...") => { self.viewing = false; self.section = Section::Build; self.pick(Want::Trace) }
             Some("Make the installer") => { self.viewing = false; self.section = Section::Build; self.build() }
+            Some(t) if let Some(i) = last.iter().position(|l| l == t) => { let f = self.history[i].clone(); self.from_history(f) }
             Some(t) => if let Some(s) = SECTIONS.iter().find(|s| s.1 == t) { self.viewing = false; self.section = s.0; if s.0 == Section::Pages { self.show_page(self.page) } },
             None => {}
         }
@@ -561,8 +596,15 @@ fn own_file() -> Option<PathBuf> {
     let dir = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
     Some(dir?.join("Alpaca Studio").join("studio.toml"))
 }
+fn own_text() -> String { own_file().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default() }
+/// Only a convenience, so it doesn't matter if it can't be written.
+fn keep(what: &str, v: alpaca::edit::Val) {
+    let (Some(f), now) = (own_file(), own_text()) else { return };
+    let Ok(t) = alpaca::edit::set(&now, what, Some(&v)).or_else(|_| alpaca::edit::set("", what, Some(&v))) else { return };
+    let _ = std::fs::create_dir_all(f.parent().unwrap()).and_then(|_| std::fs::write(f, t));
+}
 fn remembered() -> Option<String> {
-    let id = alpaca::edit::Doc::new(&std::fs::read_to_string(own_file()?).ok()?).ok()?.text("identifier")?;
+    let id = alpaca::edit::Doc::new(&own_text()).ok()?.text("identifier")?;
     (id.contains('.') && id.len() < 80 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b))).then_some(id)
 }
 /// What the chosen licence still asks for.
@@ -605,6 +647,7 @@ impl eframe::App for Studio {
         // Back from another program, which may have changed something.
         let focused = ctx.input(|i| i.focused);
         if focused && !self.focused && self.outside.is_empty() && let Some(p) = &mut self.project { self.outside = p.look_outside() }
+        if focused && !self.focused && let Some(t) = &mut self.templates { t.again() }
         self.focused = focused;
         self.find_files();
     }

@@ -342,8 +342,8 @@ pub fn chooser(ui: &mut Ui, name: &str, shown: &str, choices: &[&str], width: f3
 }
 /// One menu: its name and its lines, each with its key and whether it can be chosen. An empty line is a groove.
 pub type Menu<'a> = (&'a str, Vec<(&'a str, &'a str, bool)>);
-/// The line with the menus. Gives the name of the line that was chosen.
-pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>]) -> Option<&'a str> {
+/// The line with the menus. Gives the name of the line that was chosen. sub: a line that opens a menu of its own, and what is in it.
+pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>], sub: (&str, &'a [String])) -> Option<&'a str> {
     let mut hit = None;
     let font = || FontId::proportional(SIZE);
     ui.horizontal(|ui| {
@@ -357,7 +357,8 @@ pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>]) -> Option<&'a str> {
             ui.painter().galley(r.center() - g.size() / 2.0, g, TEXT);
             egui::Popup::menu(&a).gap(0.0).frame(egui::Frame::new().fill(hex(0xe7e7e7)).stroke(Stroke::new(1.0, EDGE)).inner_margin(2)).show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let wide = |t: &str| ui.painter().layout_no_wrap(t.into(), font(), TEXT).size().x;
+                let painter = ui.painter().clone();
+                let wide = |t: &str| painter.layout_no_wrap(t.into(), font(), TEXT).size().x;
                 let w = lines.iter().map(|x| wide(x.0) + wide(x.1)).fold(110.0, f32::max) + 44.0;
                 for (t, keys, on) in lines {
                     if t.is_empty() { let (r, _) = ui.allocate_exact_size(vec2(w, 7.0), Sense::hover()); groove(ui.painter(), r.left() + 2.0, r.right() - 2.0, r.center().y); continue }
@@ -367,6 +368,24 @@ pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>]) -> Option<&'a str> {
                     let c = if *on { TEXT } else { OFF };
                     ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, t, font(), c);
                     ui.painter().text(r.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, keys, font(), c);
+                    if *t == sub.0 {
+                        let x = r.right_center() - vec2(8.0, 0.0);
+                        ui.painter().add(Shape::convex_polygon(vec![x, x + vec2(-6.0, -4.0), x + vec2(-6.0, 4.0)], c, Stroke::NONE));
+                        let look = |s: &mut egui::Style| { s.visuals.window_fill = hex(0xe7e7e7); s.spacing.menu_margin = 2.into(); s.spacing.item_spacing.y = 0.0 };
+                        let config = egui::containers::menu::MenuConfig::new().style(look);
+                        if *on { egui::containers::menu::SubMenu::new().config(config).show(ui, &a, |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            let w = sub.1.iter().map(|t| wide(t)).fold(110.0, f32::max) + 20.0;
+                            for t in sub.1 {
+                                let (r, a) = ui.allocate_exact_size(vec2(w, 19.0), Sense::click());
+                                a.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}: {t}", sub.0)));
+                                if a.hovered() || a.has_focus() { ui.painter().rect_filled(r, 0.0, FILL); }
+                                ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, t, font(), TEXT);
+                                if a.clicked() { hit = Some(t.as_str()); ui.close() }
+                            }
+                        }); }
+                        continue
+                    }
                     if a.clicked() { hit = Some(*t); ui.close() }
                 }
             });

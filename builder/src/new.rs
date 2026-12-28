@@ -92,6 +92,54 @@ fn write(folder: &Path, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>, St
     Ok(files.into_iter().map(|f| f.0).collect())
 }
 
+/// A template in a folder: its settings file, and what it is for or what is wrong with it.
+pub struct Found { pub file: std::path::PathBuf, pub name: String, pub about: String, pub wrong: Option<String> }
+/// Puts Alpaca's own templates there, each in a folder of its own. Their @NAME@ and the like are filled in when one is used.
+pub fn standard(folder: &Path) -> Result<(), String> {
+    // Under another name first, so that there is never half of them.
+    let part = folder.with_extension("part");
+    let _ = std::fs::remove_dir_all(&part);
+    let all = TEMPLATES.iter().try_for_each(|t| write(&part.join(t.name), t.files.iter().map(|(to, data)| (to.to_string(), data.to_vec())).collect()).map(|_| ()));
+    let r = all.and_then(|_| std::fs::rename(&part, folder).map_err(|e| format!("{}: {e}", folder.display())));
+    if r.is_err() { let _ = std::fs::remove_dir_all(&part); }
+    r
+}
+/// The templates in this folder: folders with an alpaca.toml, and .toml files alone.
+pub fn found(folder: &Path) -> Result<Vec<Found>, String> {
+    let whom = |e: std::io::Error| format!("{}: {e}", folder.display());
+    let mut l = Vec::new();
+    for e in std::fs::read_dir(folder).map_err(whom)? {
+        let p = e.map_err(whom)?.path();
+        let (file, name) = if p.is_dir() { (p.join("alpaca.toml"), p.file_name()) } else { (p.clone(), p.file_stem()) };
+        if !file.is_file() || file.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) { continue }
+        let name = name.unwrap_or_default().to_string_lossy().into_owned();
+        let doc = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| crate::edit::Doc::new(&t));
+        let own = doc.as_ref().ok().and_then(|d| d.text("package.name")).filter(|n| !n.contains('@')).unwrap_or_default();
+        let about = TEMPLATES.iter().find(|t| t.name == name && own.is_empty()).map_or(own, |t| t.title.into());
+        l.push(Found { file, name, about, wrong: doc.err().map(|e| e.lines().next().unwrap_or_default().to_string()) });
+    }
+    l.sort_by_key(|t| t.name.to_lowercase());
+    Ok(l)
+}
+/// The files of such a template, its settings first.
+fn files_of(toml: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    const MOST: u64 = 256 << 20;
+    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut l = vec![("alpaca.toml".to_string(), read(toml)?)];
+    if toml.file_name().is_none_or(|n| n != "alpaca.toml") { return Ok(l) }
+    let root = toml.parent().unwrap();
+    let mut all = 0;
+    for e in walkdir::WalkDir::new(root).sort_by_file_name() {
+        let e = e.map_err(|e| e.to_string())?;
+        if !e.file_type().is_file() || e.path() == toml { continue }
+        all += e.metadata().map_err(|e| e.to_string())?.len();
+        if all > MOST { return Err(format!("{} is too large for a template: more than {} MB", root.display(), MOST >> 20)) }
+        let to = e.path().strip_prefix(root).unwrap().components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        l.push((to, read(e.path())?));
+    }
+    Ok(l)
+}
+
 /// What a window asks for a new package.
 #[derive(Default, Clone)]
 pub struct Answers {
@@ -107,6 +155,8 @@ pub struct Answers {
     pub source: String,
     /// The name of a template, or "" for the simple one.
     pub template: String,
+    /// Or the settings file of one that was found in a folder.
+    pub own: Option<std::path::PathBuf>,
     pub lha: bool,
     /// Alpaca writes the text about installing and removing it by hand.
     pub instructions: bool,
@@ -128,7 +178,10 @@ pub fn way(from: &Path, to: &Path) -> String {
 /// Makes the folder with a package for this program. Nothing that exists is replaced. Returns the settings file.
 pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
     use crate::edit::{self, Val};
-    let list = template(if a.template.is_empty() { "simple" } else { &a.template })?.files;
+    let list = match &a.own {
+        Some(t) => files_of(t)?,
+        None => template(if a.template.is_empty() { "simple" } else { &a.template })?.files.iter().map(|(to, data)| (to.to_string(), data.to_vec())).collect(),
+    };
     let name = a.name.trim();
     let drawer: String = name.chars().filter(|c| !":/\\\"".contains(*c)).collect();
     let drawer = drawer.trim();
@@ -138,17 +191,20 @@ pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
     let quoted = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"");
     let fill = |t: &str| t.replace("@NAME@", &quoted(name)).replace("@DRAWER@", &quoted(drawer)).replace("@ASSIGN@", &assign).replace("@ID@", "x");
     let lua = |t: &str| fill(&t.replace("@NAME@", &name.replace('\'', "@Q@"))).replace("@Q@", "\\'");
-    let mut files: Vec<(String, Vec<u8>)> = list.iter().map(|(to, data)| (plain(to), filled(data, if to.ends_with(".toml") { &fill } else if to.ends_with(".lua") { &lua } else { &plain }))).collect();
-    let mut t = String::from_utf8(files.remove(0).1).unwrap();
+    let mut files: Vec<(String, Vec<u8>)> = list.iter().map(|(to, data)| (plain(to), if a.own.is_some() && to != "alpaca.toml" && !data.contains(&b'@') { return (plain(to), data.clone()) } else { filled(data, if to.ends_with(".toml") { &fill } else if to.ends_with(".lua") { &lua } else { &plain }) })).collect();
+    let mut t = String::from_utf8(files.remove(0).1).map_err(|_| "the template's alpaca.toml isn't UTF-8")?;
     t = t.lines().map(|l| if l.contains("before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
     let set = |t: &mut String, path: &str, v: Option<Val>| -> Result<(), String> { *t = edit::set(t, path, v.as_ref())?; Ok(()) };
+    // A template of the user's own may have a name in place of @NAME@.
+    if a.own.is_some() { set(&mut t, "package.name", Some(name.into()))?; set(&mut t, "package.drawer", Some(drawer.into()))? }
     set(&mut t, "package.id", Some(a.id.trim().into()))?;
     set(&mut t, "package.version", Some(a.version.trim().into()))?;
     // The program's files take the place of the examples in the first component.
     if let Some(f) = &a.files {
         let doc = edit::Doc::new(&t)?;
         let old = doc.text("component.0.files.0.from").unwrap_or_default();
-        files.retain(|f| !f.0.starts_with(old.trim_end_matches('*')));
+        let start = old.trim_end_matches('*');
+        files.retain(|f| start.is_empty() || !(f.0 == old || start != old && f.0.starts_with(start)));
         // A page can't open an example that isn't there any more.
         for f in files.iter_mut().filter(|f| f.0.ends_with(".md")) {
             let text = String::from_utf8_lossy(&f.1).lines().filter(|l| !l.contains("]({drawer}/")).collect::<Vec<_>>().join("\n");

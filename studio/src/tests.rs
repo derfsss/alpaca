@@ -1375,3 +1375,121 @@ fn about_shows_the_age_and_every_licence() {
     h.run_steps(3);
     assert!(h.state().about.is_none());
 }
+
+/// The templates lie in a folder beside the program, and the user's own ones can be put there.
+#[test]
+fn a_template_is_opened() {
+    let _ = std::fs::remove_dir_all(own_file().unwrap().parent().unwrap());
+    let d = folder("template");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: Open template...");
+    let t = templates::program_folder().unwrap().join("Templates");
+    let list = |h: &H| h.state().templates.as_ref().unwrap().list.iter().map(|t| (t.name.clone(), t.about.clone(), t.wrong.is_some())).collect::<Vec<_>>();
+    assert!(list(&h).len() == alpaca::new::TEMPLATES.len() && list(&h).iter().all(|t| !t.2) && list(&h).iter().any(|t| t.0 == "game" && t.1 == "A game"), "{:?}", list(&h));
+    // Own ones: a finished package, a file alone, one with a mistake. Something else isn't one.
+    std::fs::create_dir_all(t.join("Mine/files/data")).unwrap();
+    for (f, x) in [("alpaca.toml", TOML.as_bytes()), ("welcome.md", b"# Hello\r\nmail@example.org"), ("finish.md", b"# Done"), ("files/Prog", &[0u8, 255, 13, 10, 64]), ("files/data/x", b"@NAME@")] { std::fs::write(t.join("Mine").join(f), x).unwrap() }
+    std::fs::write(t.join("Short.toml"), TOML.replace("My Program", "Small")).unwrap();
+    std::fs::write(t.join("Wrong.toml"), "[package\n").unwrap();
+    std::fs::write(t.join("Notes.txt"), "x").unwrap();
+    h.state_mut().templates.as_mut().unwrap().again();
+    h.run_steps(3);
+    let l = list(&h);
+    assert!(l.len() == 13 && l.contains(&("Mine".into(), "My Program".into(), false)) && l.contains(&("Short".into(), "Small".into(), false)) && l.iter().any(|t| t.0 == "Wrong" && t.2), "{l:?}");
+    picture(&mut h, "templates");
+    // Behind it nothing listens, and one with a mistake can't be used.
+    h.key_press(egui::Key::F5);
+    h.run_steps(3);
+    assert!(!h.state().viewing);
+    h.state_mut().templates.as_mut().unwrap().at = l.iter().position(|t| t.0 == "Wrong").unwrap();
+    h.run_steps(2);
+    click(&mut h, "Use it");
+    assert!(h.state().templates.is_some() && h.state().new.is_none());
+    // Changes are asked about first.
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    h.state_mut().templates.as_mut().unwrap().at = l.iter().position(|t| t.0 == "Mine").unwrap();
+    h.run_steps(2);
+    click(&mut h, "Use it");
+    assert!(h.state().ask.is_some() && h.state().new.is_none());
+    click(&mut h, "Don't save");
+    assert!(h.state().new.as_ref().unwrap().0.own.as_ref().unwrap().ends_with("Mine/alpaca.toml"));
+    fill(&mut h, "Name:", "New One");
+    h.state_mut().picked(Want::NewFolder, vec![d.join("made")]);
+    h.run_steps(3);
+    picture(&mut h, "template-new");
+    click(&mut h, "Make it");
+    let p = h.state().project.as_ref().unwrap_or_else(|| panic!("{:?}", h.state().said));
+    let doc = p.doc.as_ref().unwrap();
+    assert!(p.error.is_none() && doc.text("package.name").unwrap() == "New One" && doc.text("package.drawer").unwrap() == "New One" && doc.text("package.id").unwrap().ends_with(".newone"), "{:?}\n{}", p.error, p.toml.text());
+    let made = |f: &str| std::fs::read(d.join("made").join(f)).unwrap();
+    assert!(made("files/Prog") == [0u8, 255, 13, 10, 64] && made("files/data/x") == b"New One" && made("welcome.md") == b"# Hello\nmail@example.org");
+    assert_eq!(std::fs::read_to_string(t.join("Mine/alpaca.toml")).unwrap(), TOML, "the template stays as it is");
+    // Every one of Alpaca's own gives what "new" gives.
+    for x in &alpaca::new::TEMPLATES {
+        let a = Answers { name: "Abc Def".into(), version: "1.0".into(), id: "com.github.me.abc".into(), template: x.name.into(), ..Default::default() };
+        let (one, two) = (d.join("one").join(x.name), d.join("two").join(x.name));
+        alpaca::new::make(&one, &a).unwrap();
+        alpaca::new::make(&two, &Answers { own: Some(t.join(x.name).join("alpaca.toml")), ..a }).unwrap();
+        let all = |d: &Path| { let mut l = alpaca::files::find(d, "**", &|| false).unwrap().into_iter().map(|(f, n)| (n.join("/"), std::fs::read(f).unwrap())).collect::<Vec<_>>(); l.sort(); l };
+        assert!(!all(&one).is_empty() && all(&one) == all(&two), "{}", x.name);
+    }
+    // The folder is only made once: what the user deletes stays away.
+    std::fs::remove_dir_all(t.join("full")).unwrap();
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: Open template...");
+    assert_eq!(list(&h).len(), 12);
+    click(&mut h, "Cancel");
+    assert!(h.state().templates.is_none());
+}
+
+/// The last five files are in the menu, also after a new start.
+#[test]
+fn the_history_has_the_last_files() {
+    let _ = std::fs::remove_file(own_file().unwrap());
+    let d = folder("history");
+    let l: Vec<PathBuf> = (0..6).map(|i| { let f = d.join(format!("p{i}")); std::fs::create_dir_all(f.join("files")).unwrap(); for x in ["alpaca.toml", "welcome.md", "finish.md", "files/ReadMe"] { std::fs::copy(d.join(x), f.join(x)).unwrap(); } f.join("alpaca.toml") }).collect();
+    let mut h = window(None);
+    for f in &l { h.state_mut().open(f) }
+    let newest = |n: &[usize]| n.iter().map(|i| l[*i].clone()).collect::<Vec<_>>();
+    assert_eq!(h.state().history, newest(&[5, 4, 3, 2, 1]));
+    h.state_mut().open(&l[2]);
+    h.state_mut().open(&d.join("nothing.toml"));
+    assert_eq!(h.state().history, newest(&[2, 5, 4, 3, 1]));
+    h.state_mut().remember("com.github.me.prog");
+    // A second window saves a file.
+    let mut other = window(Some(l[3].clone()));
+    other.state_mut().project.as_mut().unwrap().set("package.name", Some("Saved".into()));
+    other.state_mut().save();
+    let mut h = window(None);
+    assert_eq!((h.state().history.clone(), h.state().mine.as_str()), (newest(&[3, 2, 5, 4, 1]), "com.github.me"));
+    let line = |h: &H, i: usize| format!("History: {}", templates::line(i, &h.state().history[i]));
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: History");
+    picture(&mut h, "history");
+    let t = line(&h, 3);
+    click(&mut h, &t);
+    assert!(h.state().project.as_ref().unwrap().toml.path == l[4] && h.state().history == newest(&[4, 3, 2, 5, 1]), "{:?}", h.state().history);
+    // One that is gone is taken off.
+    std::fs::remove_file(&l[2]).unwrap();
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: History");
+    let t = line(&h, 2);
+    click(&mut h, &t);
+    assert!(h.state().said.as_ref().unwrap().0 && h.state().history == newest(&[4, 3, 5, 1]));
+    // An installer that was unpacked is in it too.
+    click(&mut h, "Build");
+    wait(&mut h, "the installer", |s| s.built.is_some());
+    let f = l[4].with_file_name("Install_MyProgram");
+    h.state_mut().picked(Want::Unpack, vec![f.clone()]);
+    wait(&mut h, "it to open", |s| s.package.is_some());
+    assert_eq!(h.state().history[0], f);
+    h.state_mut().open(&l[1]);
+    h.run_steps(3);
+    click(&mut h, "Project menu");
+    click(&mut h, "Project: History");
+    let t = line(&h, 1);
+    click(&mut h, &t);
+    wait(&mut h, "it to open again", |s| s.package.is_some());
+    assert_eq!(templates::line(0, Path::new(&"x".repeat(100))).chars().count(), 67);
+}
