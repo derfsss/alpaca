@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char version[] __attribute__((used)) = "$VER: alpaca-fetch " VERSION " (" DATE ")";
+const char fetch_version[] __attribute__((used)) = "$VER: alpaca-fetch " VERSION " (" DATE ")";
 static const char stack[] __attribute__((used)) = "$STACK: 262144";
 static curl_off_t largest;
 static int too_large;

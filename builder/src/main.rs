@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const HELP: &str = concat!("Alpaca ", env!("CARGO_PKG_VERSION"), ": makes self-running installers for AmigaOS 4
+const HELP: &str = concat!("Alpaca ", env!("ALPACA_VERSION"), ": makes self-running installers for AmigaOS 4
 
   alpaca new <folder> [<template>]            start a package for this kind of software
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
@@ -23,7 +23,7 @@ fn run() -> Result<(), String> {
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("alpaca {}", env!("CARGO_PKG_VERSION")); return Ok(()) }
+        ["--version"] => { println!("alpaca {}", alpaca::VERSION); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["templates"] => { for t in &alpaca::new::TEMPLATES { println!("{:<12}{}", t.name, t.about) } return Ok(()) }
         ["instructions"] => { print!("{}", alpaca::instructions(Path::new("alpaca.toml"))?); return Ok(()) }

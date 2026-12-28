@@ -646,8 +646,14 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   case which setting it comes from, so an AmigaOS version can have the same. Only the package's own pages have an order. The
   runtime decides about all others, and about every case, so those have no place that could be changed: "Edit" opens their setting.
 
+- **Versions** (the user's wish, 2026-12-28): major.minor, where minor is the number of commits, from `builder/version.rs` and
+  `runtime/Makefile`. Uncommitted changes count as the next commit. 1.5 was the last version with a number of its own; the first with
+  a new one is 1.94, which is higher, so shared copies in `SYS:Alpaca` are still replaced by newer ones (tried on QEMU both ways: 1.94 replaces 1.5, and
+  1.5 leaves 1.94 alone).
+- **Icon** (the user's choice, 2026-12-28): the alpaca in the box, `studio/art/make.py`. `studio/build.rs` puts it and the version
+  into the program without a resource compiler.
 - **About** (the user's wish, 2026-12-28, after an old copy was mistaken for the new one twice): `studio/build.rs` puts the time and
   the commit into the program. The licences are LICENCES-STUDIO.txt, from `builder/licences.py`, which stops if a part has no text.
 
-**Still missing:** its own icon. Before anyone else gets it: Rust's standard library is listed with the Apache licence only, and the
+**Still missing:** before anyone else gets it: Rust's standard library is listed with the Apache licence only, and the
 toolchain's `share/doc/rust/COPYRIGHT-library.html` names the other parts in it.

@@ -3,7 +3,7 @@
 Alpaca makes installers for AmigaOS 4. You describe your program in a text file, and Alpaca turns it into one compressed
 program that installs it. The user needs nothing else.
 
-> **Status:** version 1.5, ready for releases. Every version is tested on QEMU, and 1.3 was also tested on an X5000. What was tested, and
+> **Status:** ready for releases. Every version is tested on QEMU, and 1.3 was also tested on an X5000. What was tested, and
 > what nobody has tried yet, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
@@ -416,6 +416,9 @@ Needs Docker and Rust. In PowerShell:
     docker run --rm -v "${PWD}:/w" -w /w/runtime walkero/amigagccondocker:os4-gcc15-3.7.0 make
     cargo build --release
     cargo test --release
+
+Versions are as on the Amiga: major.minor, and minor is the number of commits. `alpaca --version`, Studio's About window and the
+Amiga side show it. The Amiga side has the number of the last commit that changed it. Build a release from a clean, full clone.
 
 The first command builds the Amiga side, which the second puts inside `target\release\alpaca.exe`.
 

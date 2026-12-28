@@ -1,8 +1,17 @@
 # Alpaca's runtime and its test programs. Runs inside walkero/amigagccondocker:os4-gcc15-3.7.0.
 CC      := ppc-amigaos-gcc
-VERSION ?= 1.5
-DATE    ?= 28.12.2026
 B       := ../build/runtime
+# The minor number is that of the last commit that changed something in here, or of the next one if something isn't committed yet.
+# So the runtime stays the same, byte for byte, when only the builder changes.
+GIT     := git -c safe.directory='*'
+FROM    := src tools Makefile ../third_party
+CHANGED := $(shell $(GIT) status --porcelain -- $(FROM))
+LAST    := $(if $(CHANGED),HEAD,$(shell $(GIT) log -1 --format=%h -- $(FROM)))
+COUNT   := $(shell $(GIT) rev-list --count $(LAST))
+VERSION ?= $(if $(COUNT),1.$(shell expr $(COUNT) + $(if $(CHANGED),1,0)),$(error The version is the number of commits, and git can't tell it here))
+DATE    ?= $(if $(CHANGED),$(shell date +%-d.%-m.%Y),$(shell $(GIT) log -1 --format=%cd --date=format:%-d.%-m.%Y $(LAST)))
+V       := $(B)/version
+$(shell mkdir -p $(B); echo '$(VERSION)' | cmp -s - $(V) || echo '$(VERSION)' > $(V))
 XZ      := ../third_party/xz-embedded
 LUA     := ../third_party/lua
 CFLAGS  := -mcrt=newlib -O2 -g -Wall -Wextra -Wno-pointer-sign -Wno-discarded-qualifiers -fstack-protector-strong \
@@ -15,24 +24,24 @@ LUASRC  := $(filter-out $(LUA)/lua.c,$(wildcard $(LUA)/*.c))
 LIBLUA  := $(B)/liblua.a
 
 all: $(B)/alpaca-fetch $(B)/alpaca-runtime $(B)/alpaca-runtime-test $(B)/alpaca-runtime-test2 $(B)/alpaca-runtime-noflush $(B)/luatest $(B)/treesum $(B)/AlpacaTrace $(B)/opens $(B)/restartlib1 $(B)/uselib $(B)/waiter1
-$(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
+$(B)/alpaca-runtime: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile $(V)
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 	@! ppc-amigaos-nm $@.debug | grep -q ' _ctype_$$' || { echo "error: the C library's table is linked, see src/ctype.c"; rm $@; exit 1; }
 # The same with places where tests can make it fail, crash or wait. Never shipped.
-$(B)/alpaca-runtime-test: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
+$(B)/alpaca-runtime-test: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile $(V)
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 # A newer one, to test that it replaces the shared copy, and one that doesn't save to the disk, which the power cut test must notice.
-$(B)/alpaca-runtime-test2: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
+$(B)/alpaca-runtime-test2: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile $(V)
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.6"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.99999"' -DALPACA_TEST $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
-$(B)/alpaca-runtime-noflush: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile
+$(B)/alpaca-runtime-noflush: $(SRC) $(LIBLUA) $(wildcard src/*.h) Makefile $(V)
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.6"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
+	$(CC) $(CFLAGS) -UVERSION -DVERSION='"1.99999"' -DALPACA_TEST -DALPACA_NO_FLUSH $(SRC) $(LIBLUA) -o $@.debug -lauto -lm
 	ppc-amigaos-strip -o $@ $@.debug
 $(B)/lua/%.o: $(LUA)/%.c Makefile
 	@mkdir -p $(B)/lua
@@ -50,12 +59,12 @@ $(B)/treesum: tests/treesum.c src/util.c src/sha256.c src/util.h Makefile
 	ppc-amigaos-strip -o $@ $@.debug
 # The downloader, for packages that have something to download. libcurl, OpenSSL and zlib are from the compiler's image.
 SDK     := /opt/ppc-amigaos/ppc-amigaos/SDK/local
-$(B)/alpaca-fetch: tools/fetch.c src/fetching.h Makefile
+$(B)/alpaca-fetch: tools/fetch.c src/fetching.h Makefile $(V)
 	@mkdir -p $(B)
-	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) -I$(SDK)/common/include tools/fetch.c -o $@.debug -Wl,--gc-sections -L$(SDK)/newlib/lib -lcurl -lssl -lcrypto -lz -lpthread
+	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) -I$(SDK)/common/include tools/fetch.c -o $@.debug -Wl,--gc-sections,-u,fetch_version -L$(SDK)/newlib/lib -lcurl -lssl -lcrypto -lz -lpthread
 	ppc-amigaos-strip -o $@ $@.debug
 # For developers: records which files a program opens. "alpaca tracer" writes it out.
-$(B)/AlpacaTrace: tools/trace.c Makefile
+$(B)/AlpacaTrace: tools/trace.c Makefile $(V)
 	@mkdir -p $(B)
 	$(CC) $(filter-out -fstack-protector-strong,$(CFLAGS)) tools/trace.c -o $@.debug -lauto
 	ppc-amigaos-strip -o $@ $@.debug

@@ -25,6 +25,7 @@ pub fn style(ctx: &egui::Context) {
     ctx.add_font(FontInsert::new("DejaVu Sans", egui::FontData::from_static(include_bytes!("../fonts/DejaVuSans.ttf")), vec![InsertFontFamily { family: egui::FontFamily::Proportional, priority: FontPriority::Highest }]));
     ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|s| {
+        s.visuals.hyperlink_color = hex(0x2f62b0);
         for (t, f) in s.text_styles.iter_mut() { f.size = if *t == egui::TextStyle::Monospace { 13.0 } else { SIZE } }
         s.spacing.item_spacing = vec2(4.0, 3.0);
         s.spacing.interact_size.y = HIGH;

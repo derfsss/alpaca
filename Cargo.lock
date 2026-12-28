@@ -163,7 +163,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "alpaca"
-version = "1.5.0"
+version = "1.0.0"
 dependencies = [
  "cc",
  "flate2",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "alpaca-studio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "alpaca",
  "eframe",

@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{Receiver, Sender, channel}};
 use std::time::{Duration, Instant};
 
-const NAME: &str = concat!("Alpaca Studio ", env!("CARGO_PKG_VERSION"));
+const NAME: &str = concat!("Alpaca Studio ", env!("STUDIO_VERSION"));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, System, Workbench, Languages, Script, Build, Text }
@@ -306,8 +306,8 @@ impl Studio {
     /// The part in the middle of the window that has this size.
     fn centre(ui: &Ui, w: f32, h: f32) -> egui::Rect { let r = ui.max_rect(); egui::Rect::from_center_size(r.center(), vec2(w.min(r.width()), h.min(r.height()))) }
     fn start(&mut self, ui: &mut Ui) {
-        react::at(ui, Self::centre(ui, 440.0, 240.0), "start", |ui| {
-            ui.vertical_centered(|ui| { ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
+        react::at(ui, Self::centre(ui, 440.0, 340.0), "start", |ui| {
+            ui.vertical_centered(|ui| { ui.add(egui::Image::new(&about::picture(ui.ctx())).alt_text("The icon of Alpaca Studio").fit_to_exact_size(vec2(96.0, 96.0))); ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
             ui.add_space(10.0);
             for (t, about, want) in [("_New installer...", "A few questions, and it can be built", 0), ("_Open a package...", "Its alpaca.toml", 1), ("_Unpack an installer...", "Gets the files out of a finished installer", 2)] {
                 react::title(ui, about);
@@ -659,7 +659,7 @@ impl Studio {
 }
 
 fn main() -> eframe::Result {
-    let view = egui::ViewportBuilder::default().with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
+    let view = egui::ViewportBuilder::default().with_icon(about::icon()).with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
     let given = std::env::args_os().nth(1).map(PathBuf::from);
     eframe::run_native(NAME, eframe::NativeOptions { viewport: view, centered: true, ..Default::default() }, Box::new(move |cc| {
         let mut s = Studio::new(&cc.egui_ctx);

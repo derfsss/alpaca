@@ -1345,9 +1345,13 @@ fn about_shows_the_age_and_every_licence() {
     click(&mut h, "Project menu");
     click(&mut h, "Project: About...");
     h.get_by_label_contains(about::MADE);
-    h.get_by_label_contains(&format!("with Alpaca {}", alpaca::VERSION));
+    h.get_by_label_contains(&format!("Version {}", alpaca::VERSION));
     h.get_by_label("Licence of Alpaca Studio");
     picture(&mut h, "about");
+    assert_eq!(about::VERSION, alpaca::VERSION);
+    let (major, minor) = about::VERSION.split_once('.').unwrap();
+    assert!(major == "1" && minor.parse::<u32>().unwrap() > 90);
+    h.get_by_label("paypal.me/derfsss");
     // Behind it nothing listens.
     for (m, k) in [(egui::Modifiers::COMMAND, egui::Key::Z), (egui::Modifiers::NONE, egui::Key::F5), (egui::Modifiers::COMMAND, egui::Key::S)] { h.key_press_modifiers(m, k); h.run_steps(3) }
     assert!(toml(&h) == was && !h.state().viewing && h.state().project.as_ref().unwrap().changed() && h.state().about.is_some());

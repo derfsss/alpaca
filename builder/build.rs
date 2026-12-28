@@ -1,6 +1,9 @@
 // The finished runtime goes into the builder, so developers need no compiler and no Amiga.
 use std::{env, path::Path};
+include!("version.rs");
 fn main() {
+    println!("cargo:rustc-env=ALPACA_VERSION={}", version());
+    for f in ["build.rs", "version.rs", "src", "licences", "templates", "../.git/logs/HEAD"] { if Path::new(f).exists() { println!("cargo:rerun-if-changed={f}") } }
     let from = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("../build/runtime/alpaca-runtime");
     println!("cargo:rerun-if-changed={}", from.display());
     if !from.exists() {

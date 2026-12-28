@@ -1,7 +1,8 @@
 [package]
 name = "alpaca-studio"
 description = "Makes installers for AmigaOS 4 with a window"
-version = "0.1.0"
+# Only for Cargo. The real version is the number of commits, see builder/version.rs.
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
