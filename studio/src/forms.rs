@@ -534,8 +534,11 @@ fn look(ui: &mut Ui, f: &mut Form) {
     let document = |p: &Project| get(p, &format!("{of}.type")) == "project";
     let was = document(f.p);
     f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
-    // A document always needs the program that opens it.
-    if !was && document(f.p) && get(f.p, &format!("{of}.tool")).is_empty() { f.p.set(&format!("{of}.tool"), Some("SYS:Utilities/MultiView".into())) }
+    // A document always needs the program that opens it. Both are one step for Undo.
+    if !was && document(f.p) && get(f.p, &format!("{of}.tool")).is_empty() {
+        f.p.undo();
+        f.p.set_many(&[(&format!("{of}.type"), "project".into()), (&format!("{of}.tool"), "SYS:Utilities/MultiView".into())]);
+    }
     if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", true) }
     f.lines(ui, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
     f.number(ui, &format!("{of}.stack"), "Stack", "In bytes, for a program that needs more than usual", "as usual");

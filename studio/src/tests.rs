@@ -973,7 +973,15 @@ fn packages_for_an_amiga() {
     click(&mut h, "Add icon");
     fill(&mut h, "Icon for:", "{drawer}/extra/Extra");
     fill(&mut h, "Picture:", "art.png");
+    let was = toml(&h);
     pick_last(&mut h, "Kind", "A document");
+    let now = toml(&h);
+    let p = h.state_mut().project.as_mut().unwrap();
+    p.undo();
+    assert_eq!(p.toml.text(), was);
+    p.redo();
+    assert_eq!(p.toml.text(), now);
+    assert!(now.contains("tool = \"SYS:Utilities/MultiView\""), "{now}");
     pick_last(&mut h, "When", "Only with Extras");
 
     click(&mut h, "Requirements");

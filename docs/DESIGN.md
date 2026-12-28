@@ -633,5 +633,9 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   that are really drawn, so a new setting without one is found. Values that belong together, such as a
   download's address, size and checksum, come and go in one step. Size and checksum are read from a file that the user downloaded:
   Studio itself never uses the network. Translations are changed in a table, and the preview shows them before they are saved.
+- **Batch** (the user's wish, 2026-12-28) adds one or more folders with everything in them, as `folder/**`.
+- **On an Amiga** (2026-12-28, QEMU, `tests/studio.py`): packages made only with the forms were installed, updated and uninstalled from
+  the Shell, with an addon, a download and a batch of 300 files; 40 checks, none wrong. The window was only opened in German.
+  It showed that a second entry for the same program in the menu, AmiDock or a protocol never appears. The builder refuses that now.
 
 **Still missing:** moving and changing boxes in the decision tree; its own icon; the list of other people's licences, which it needs before anyone else gets it.

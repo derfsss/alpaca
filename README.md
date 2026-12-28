@@ -287,6 +287,7 @@ This adds the program to the settings that `SYS:Prefs/URL` shows. AmigaOS uses t
 - `www` is for addresses without a protocol, such as `www.example.com`. They get `http://`.
 - The program's name can't have spaces, because AmigaOS starts it as `APPDIR:MyBrowser`. Its drawer can.
 - A program that the user has there already, also switched off, isn't added again. Uninstalling takes out only yours.
+- Your package can have a name or program only once for each protocol.
 
 ### A program and its packs
 
