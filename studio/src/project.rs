@@ -100,14 +100,19 @@ impl Project {
     pub fn save(&mut self, over: bool) -> Result<(), String> { for f in self.all().filter(|f| f.changed()) { f.save(over)? } Ok(()) }
     /// Reads files again that another program changed. Those that were changed here too are returned, and stay as they are.
     pub fn look_outside(&mut self) -> Vec<PathBuf> {
-        let mut both = Vec::new();
-        for f in self.all().filter(|f| f.changed_outside()) { if f.changed() { both.push(f.path.clone()) } else if f.path.exists() { let _ = f.reload(); } }
+        let (mut both, mut again) = (Vec::new(), Vec::new());
+        for f in self.all().filter(|f| f.changed_outside()) { if f.changed() { both.push(f.path.clone()) } else if f.path.exists() { let _ = f.reload(); again.push(f.path.clone()) } }
+        self.read_again(again);
         self.found.clear();
         self.refresh();
         both
     }
+    /// Reading a file again is a step that undo takes back.
+    fn read_again(&mut self, l: Vec<PathBuf>) { if !l.is_empty() { self.history.extend(l); self.undone.clear() } }
     pub fn take_theirs(&mut self) -> Result<(), String> {
-        for f in self.all().filter(|f| f.changed_outside() && f.path.exists()) { f.reload()? }
+        let mut again = Vec::new();
+        for f in self.all().filter(|f| f.changed_outside() && f.path.exists()) { f.reload()?; again.push(f.path.clone()) }
+        self.read_again(again);
         self.refresh();
         Ok(())
     }

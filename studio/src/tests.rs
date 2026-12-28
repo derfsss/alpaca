@@ -106,6 +106,31 @@ fn the_files_are_counted_and_the_installer_is_made() {
     h.state_mut().picked(Want::UnpackTo, vec![d.clone()]);
     wait(&mut h, "the files", |s| s.busy.is_none());
     assert_eq!(std::fs::read(d.join("MyProgram files/MyProgram/data/a.txt")).unwrap(), b"yy", "{:?}", h.state().said);
+
+    // One file goes straight into the folder, and nothing there is touched, also if that name is taken.
+    let to = d.join("one");
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::write(to.join("other"), "mine").unwrap();
+    h.get_by_label_contains("a.txt").click();
+    h.run_steps(3);
+    for (n, wrong) in [(2, false), (2, true)] {
+        if wrong { std::fs::write(to.join("a.txt"), "changed by me").unwrap() }
+        h.state_mut().picked(Want::UnpackTo, vec![to.clone()]);
+        wait(&mut h, "the file", |s| s.busy.is_none());
+        assert_eq!(h.state().said.as_ref().unwrap().0, wrong, "{:?}", h.state().said);
+        assert_eq!(std::fs::read_dir(&to).unwrap().count(), n);
+        assert_eq!(std::fs::read(to.join("a.txt")).unwrap(), if wrong { b"changed by me".to_vec() } else { b"yy".to_vec() });
+        assert_eq!(std::fs::read(to.join("other")).unwrap(), b"mine");
+    }
+
+    // An installer opened over a package with changes: closing still asks.
+    h.state_mut().open(&d.join("alpaca.toml"));
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    h.state_mut().picked(Want::Unpack, vec![d.join("Install_MyProgram")]);
+    wait(&mut h, "the installer", |s| s.package.is_some());
+    h.state_mut().leave(After::Close);
+    h.run_steps(3);
+    h.get_by_label("Save the changes?");
 }
 
 #[test]
@@ -199,6 +224,18 @@ fn undo_goes_back_through_all_files_in_order() {
     assert_eq!(p.look_outside().len(), 1);
     p.take_theirs().unwrap();
     assert!(p.toml.text().contains("Bremen!") && p.error.is_none());
+    // Reading it again is one step, also when another file was changed in between.
+    let mine = |p: &Project| p.toml.text().contains("version = \"x\"");
+    p.undo();
+    assert!(mine(&p));
+    p.redo();
+    assert!(p.toml.text().contains("Bremen!"));
+    p.undo();
+    p.set_text("welcome.md", "# Two\n".into());
+    std::fs::write(d.join("alpaca.toml"), TOML.replace("Berlin", "Hamburg")).unwrap();
+    p.take_theirs().unwrap();
+    p.undo();
+    assert!(mine(&p) && p.text("welcome.md").unwrap() == "# Two\n");
 }
 
 #[test]

@@ -19,6 +19,10 @@ pub fn row<R>(ui: &mut Ui, name: &str, help: &str, add: impl FnOnce(&mut Ui, Id)
         add(ui, r.inner)
     }).inner
 }
+/// A reminder, as long as the identifier is the one that Alpaca made up.
+pub fn example_id(ui: &mut Ui, id: &str) {
+    if id.starts_with("org.example.") { row(ui, "", "", |ui, _| ui.label(RichText::new("Change this to an address of yours before the first release.").color(bad(ui)))); }
+}
 fn weak(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).weak()).wrap()); }
 fn get(p: &Project, path: &str) -> String { p.doc.as_ref().and_then(|d| d.text(path)).unwrap_or_default() }
 fn count(p: &Project, path: &str) -> usize { p.doc.as_ref().map_or(0, |d| d.count(path)) }
@@ -188,6 +192,7 @@ fn program(ui: &mut Ui, p: &mut Project, pick: &mut Option<Want>) {
     text(ui, p, "package.version", "Version", "major.minor, or with a third number", "1.0", true);
     text(ui, p, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
     text(ui, p, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "io.github.yourname.yourprogram", true);
+    example_id(ui, &get(p, "package.id"));
     let part_of = p.doc.as_ref().is_some_and(|d| d.has("part_of"));
     if part_of { weak(ui, format!("It goes into the drawer of {}: [part_of] in \"All settings\".", get(p, "part_of.name"))) }
     title(ui, "The installer", "");

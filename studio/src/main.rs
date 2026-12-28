@@ -303,6 +303,7 @@ impl Studio {
         forms::row(ui, "Version", "major.minor, for example 1.0", |ui, l| { ui.add(egui::TextEdit::singleline(&mut a.version).desired_width(100.0)).labelled_by(l); });
         if !*own_id { a.id = format!("org.example.{}", a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
         forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. Use an address of yours backwards, for example io.github.yourname.yourprogram", |ui, l| { if ui.add(egui::TextEdit::singleline(&mut a.id).desired_width(300.0)).labelled_by(l).changed() { *own_id = true } });
+        forms::example_id(ui, &a.id);
         forms::row(ui, "Licence", "The user has to agree to it", |ui, _| { if ui.button("Choose file...").clicked() { pick = Some(Want::NewLicence) } ui.label(chosen(&a.licence, "none yet: a text to fill in")); });
         forms::row(ui, "Also an .lha", "An archive that holds the installer and its icon, for example for OS4Depot", |ui, l| { ui.checkbox(&mut a.lha, "").labelled_by(l); });
         forms::row(ui, "Save it in", "A new folder for the settings and the texts of the pages", |ui, _| { if ui.button("Choose folder... ").clicked() { pick = Some(Want::NewFolder) } ui.label(chosen(folder, "choose a folder")); });
@@ -416,7 +417,7 @@ impl eframe::App for Studio {
             if self.busy.is_none() { self.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         }
         egui::Panel::bottom("status").show(ui, |ui| self.status(ui));
-        if self.package.is_some() { egui::CentralPanel::default().show(ui, |ui| self.unpacking(ui)); return }
+        if self.package.is_some() { egui::CentralPanel::default().show(ui, |ui| self.unpacking(ui)); self.questions(ui); return }
         if self.project.is_none() {
             egui::CentralPanel::default().show(ui, |ui| if self.new.is_some() { self.guide(ui) } else { self.start(ui) });
             self.questions(ui);
