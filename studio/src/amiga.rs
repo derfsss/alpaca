@@ -137,7 +137,10 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mu
     let extra = banner.as_ref().and_then(|b| b.as_ref().ok()).map_or(0.0, |t| t.resolution_vec2().y + 4.0);
     let room = ui.available_size();
     let scale = (room.x / W).min(room.y / (H + extra)).clamp(0.3, 1.0);
-    let (all, _) = ui.allocate_exact_size(vec2(W, H + extra) * scale, Sense::hover());
+    // In the middle, below its text.
+    let size = vec2(W, H + extra) * scale;
+    let all = Rect::from_min_size(ui.available_rect_before_wrap().min + vec2(((room.x - size.x) / 2.0).max(0.0).round(), 0.0), size);
+    ui.allocate_rect(all, Sense::hover());
     let pen = Pen { painter: ui.painter_at(all), at: all.min, scale };
     let (inside, _) = react::borders(&pen.painter, all, &p.title, true, scale, &[Gadget::Zoom, Gadget::Depth]);
     react::paper(&pen.painter, inside, scale);

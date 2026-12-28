@@ -455,11 +455,15 @@ impl Studio {
         ui.horizontal(|ui| {
             let codes: Vec<String> = p.settings.iter().flat_map(|s| s.languages.iter().map(|l| l.code.clone())).collect();
             let w = if codes.is_empty() { 0.0 } else { 140.0 };
+            let middle = ui.available_rect_before_wrap().center().x;
             let (r, a) = ui.allocate_exact_size(vec2(ui.available_width() - w - 8.0, react::HIGH), egui::Sense::hover());
             if let Some(l) = &level {
                 let t = if l.cases.len() > 1 { format!("{}: {}", l.title, l.cases[now].name) } else { l.title.clone() };
                 a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("This page is {t}")));
-                ui.painter().with_clip_rect(r).text(r.left_center(), egui::Align2::LEFT_CENTER, t, egui::FontId::proportional(15.0), react::TEXT);
+                // In the middle of the preview, unless the language is in the way.
+                let g = ui.painter().layout_no_wrap(t, egui::FontId::proportional(15.0), react::TEXT);
+                let left = (middle - g.size().x / 2.0).min(r.right() - g.size().x).max(r.left());
+                ui.painter().with_clip_rect(r).galley(egui::pos2(left, r.center().y - g.size().y / 2.0), g, react::TEXT);
             }
             a.on_hover_text("Nearly as on an Amiga with its usual fonts");
             if !codes.is_empty() {
@@ -474,7 +478,7 @@ impl Studio {
         let all = ui.available_rect_before_wrap();
         let words = p.preview.levels.iter().flat_map(|l| &l.cases).map(|c| ui.painter().layout(c.about.clone(), egui::TextStyle::Body.resolve(ui.style()), react::TEXT, all.width()).size().y).fold(0.0, f32::max) + 6.0;
         react::at(ui, egui::Rect::from_min_size(all.min, vec2(all.width(), words)), "about", |ui| {
-            ui.add(egui::Label::new(RichText::new(&level.cases[now].about).weak()).wrap());
+            ui.vertical_centered(|ui| ui.add(egui::Label::new(RichText::new(&level.cases[now].about).weak()).wrap()));
             #[cfg(test)] assert!(ui.min_rect().height() <= words, "too long: {}", level.cases[now].about);
         });
         let (ctx, pictures) = (self.ctx.clone(), &mut self.pictures);
@@ -482,9 +486,11 @@ impl Studio {
         let was = self.step;
         let place = egui::Rect::from_min_max(egui::pos2(all.left(), all.top() + words), egui::pos2(all.right(), all.bottom() - react::HIGH - 8.0));
         let drawn = react::at(ui, place, "installer", |ui| { amiga::show(ui, &p.preview, &mut self.step, now, &mut self.scroll, &mut textures); ui.min_rect() });
+        let half = drawn.right() - all.center().x;
+        let row_width = (2.0 * half).max(all.width().min(330.0));
         // Level 1 is at the top, as in the tree. At one level there is everything that can happen there.
         let n = level.cases.len();
-        let row = egui::Rect::from_min_size(egui::pos2(drawn.left(), drawn.bottom() + 6.0), vec2(drawn.width().max(all.width().min(330.0)), react::HIGH));
+        let row = egui::Rect::from_min_size(egui::pos2(all.center().x - row_width / 2.0, drawn.bottom() + 6.0), vec2(row_width, react::HIGH));
         let mut go = None;
         react::at(ui, row, "arrows", |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
