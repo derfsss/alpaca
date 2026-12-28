@@ -228,7 +228,7 @@ pub fn requester(ctx: &egui::Context, title: &str, text: &str, buttons: &[&str])
 /* ---- gadgets ---- */
 
 /// The letter after _ is underlined. It presses the button with Alt, or alone if no field is active, as on the Amiga.
-fn key(ui: &Ui, label: &str) -> bool {
+pub fn key(ui: &Ui, label: &str) -> bool {
     let Some(k) = label.split_once('_').and_then(|x| x.1.chars().next()).and_then(|c| Key::from_name(&c.to_uppercase().to_string())) else { return false };
     // Behind a question nothing listens.
     if ui.memory(|m| m.top_modal_layer()).is_some_and(|l| l != ui.layer_id()) { return false }
@@ -552,10 +552,12 @@ fn glyph(p: &Painter, g: Glyph, c: Pos2, s: f32, on: bool) {
         }
     }
 }
-pub fn tool(ui: &mut Ui, g: Glyph, label: &str, help: &str, on: bool) -> bool {
+pub fn tool(ui: &mut Ui, g: Glyph, label: &str, help: &str, on: bool) -> bool { hold(ui, g, label, help, on, None) }
+/// down: for a button that stays down while what it opened is there, and None for the others.
+pub fn hold(ui: &mut Ui, g: Glyph, label: &str, help: &str, on: bool, down: Option<bool>) -> bool {
     let (r, a) = ui.allocate_exact_size(vec2(56.0, 54.0), if on { Sense::click() } else { Sense::hover() });
-    a.widget_info(|| WidgetInfo::labeled(Role::Button, on, label));
-    face(ui.painter(), r, if !on { Look::Off } else if a.is_pointer_button_down_on() { Look::Down } else { Look::Up }, true);
+    a.widget_info(|| { let mut w = WidgetInfo::labeled(Role::Button, on, label); w.selected = down; w });
+    face(ui.painter(), r, if !on { Look::Off } else if a.is_pointer_button_down_on() || down == Some(true) { Look::Down } else { Look::Up }, true);
     glyph(ui.painter(), g, r.center_top() + vec2(0.0, 19.0), 1.0, on);
     ui.painter().text(r.center_bottom() - vec2(0.0, 11.0), Align2::CENTER_CENTER, label, FontId::proportional(SIZE - 0.7), if on { TEXT } else { OFF });
     a.on_hover_text(help).clicked()

@@ -19,8 +19,43 @@ fn words(p: &egui::Painter, r: Rect, t: &str, size: f32, c: Color32) {
 }
 fn tip(p: &egui::Painter, at: Pos2) { p.add(Shape::convex_polygon(vec![at, at + vec2(-4.5, -7.0), at + vec2(4.5, -7.0)], LINE, Stroke::NONE)); }
 
+/// What the shapes and colours mean.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind { Question, Usual, Other, Hidden, Stops, Shown }
+impl Kind {
+    fn colour(self) -> Color32 {
+        match self {
+            Kind::Question => Color32::from_rgb(0xff, 0xe8, 0xa8),
+            Kind::Usual => Color32::from_rgb(0xc4, 0xd8, 0xf6),
+            Kind::Other | Kind::Shown => Color32::WHITE,
+            Kind::Hidden => react::WELL,
+            Kind::Stops => Color32::from_rgb(0xf4, 0xc8, 0xc0),
+        }
+    }
+}
+const LEGEND: [(Kind, &str); 6] = [(Kind::Question, "What decides"), (Kind::Usual, "The usual way"), (Kind::Other, "Can happen too"), (Kind::Hidden, "No page is shown"), (Kind::Stops, "Can't go on from here"), (Kind::Shown, "Chosen for the preview")];
+const ROW: f32 = 20.0;
+/// Where each part of the key goes, how wide it is, and how high all of them are.
+fn legend(ui: &egui::Ui, width: f32) -> (Vec<(Pos2, f32)>, f32) {
+    let mut at = pos2(0.0, 0.0);
+    let mut out = Vec::new();
+    for (_, t) in LEGEND {
+        let w = 34.0 + ui.painter().layout_no_wrap(t.into(), FontId::proportional(react::SIZE), react::TEXT).size().x;
+        if at.x > 0.0 && at.x + w > width { at = pos2(0.0, at.y + ROW) }
+        out.push((at, w));
+        at.x += w + 22.0;
+    }
+    (out, at.y + ROW)
+}
+fn hexagon(p: &egui::Painter, r: Rect, e: f32) {
+    let l = vec![r.left_center(), r.left_top() + vec2(e, 0.0), r.right_top() - vec2(e, 0.0), r.right_center(), r.right_bottom() - vec2(e, 0.0), r.left_bottom() + vec2(e, 0.0)];
+    p.add(Shape::convex_polygon(l, Kind::Question.colour(), Stroke::new(1.2, LINE)));
+}
+
 impl Studio {
     pub fn tree(&mut self, ui: &mut egui::Ui) {
+        // The button in the toolbar closes it too.
+        if react::key(ui, "Close _tree") { self.viewing = false }
         let Some(p) = &self.project else { return };
         let levels = &p.preview.levels;
         react::title(ui, "Decision tree");
@@ -32,10 +67,9 @@ impl Studio {
         ui.horizontal(|ui| {
             let r = ui.available_rect_before_wrap();
             let side = if hidden > 0.0 { 80.0 } else { 0.0 };
-            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - 128.0 - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(egui::RichText::new("What can happen in the installer. Point at a box to read about it, and click it to see the page.").weak()).truncate()));
-            react::at(ui, Rect::from_min_size(pos2(r.right() - 118.0, r.top()), vec2(118.0, react::HIGH)), "close the tree", |ui| if react::press(ui, vec2(118.0, react::HIGH), "Close _tree", "", true).clicked() { self.viewing = false });
+            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(egui::RichText::new("What can happen in the installer. Point at a box to read about it, and click it to see the page.").weak()).truncate()));
             if hidden > 0.0 {
-                react::at(ui, Rect::from_min_size(pos2(r.right() - 198.0, r.top()), vec2(76.0, react::HIGH)), "sideways", |ui| ui.horizontal(|ui| {
+                react::at(ui, Rect::from_min_size(pos2(r.right() - 76.0, r.top()), vec2(76.0, react::HIGH)), "sideways", |ui| ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     for (t, name, step) in [("<", "More at the left", -1.0), (">", "More at the right", 1.0)] {
                         let on = if step < 0.0 { x > 0.0 } else { x < hidden };
@@ -50,7 +84,26 @@ impl Studio {
         ui.data_mut(|d| d.insert_temp(id, x));
         let mut hit = None;
         let now = (self.step, if self.case.0 == self.step { self.case.1 } else { 0 });
-        react::scroll(ui, "tree", true, false, |ui| {
+        // The key has its place at the bottom, whatever is scrolled.
+        let all = ui.available_rect_before_wrap();
+        let (places, high) = legend(ui, all.width());
+        let below = 25.0 + high;
+        react::at(ui, Rect::from_min_max(pos2(all.left(), all.bottom() - below), all.max), "legend", |ui| {
+            react::title(ui, "Key");
+            let r = ui.available_rect_before_wrap();
+            for ((at, w), (shape, about)) in places.iter().zip(LEGEND) {
+                let r = Rect::from_min_size(r.min + at.to_vec2(), vec2(*w, ROW));
+                ui.interact(r, ui.scope_id().with(about), Sense::hover()).widget_info(|| WidgetInfo::labeled(Role::Label, true, about));
+                let b = Rect::from_min_size(r.min + vec2(2.0, 3.0), vec2(26.0, ROW - 6.0));
+                match shape {
+                    Kind::Question => hexagon(ui.painter(), b, 6.0),
+                    Kind::Shown => { ui.painter().rect(b, 0.0, Color32::TRANSPARENT, Stroke::new(2.5, react::FILL), egui::StrokeKind::Inside); }
+                    k => { ui.painter().rect(b, 0.0, k.colour(), Stroke::new(1.2, LINE), egui::StrokeKind::Inside); }
+                }
+                ui.painter().text(pos2(b.right() + 6.0, r.center().y), Align2::LEFT_CENTER, about, FontId::proportional(react::SIZE), react::TEXT);
+            }
+        });
+        react::at(ui, Rect::from_min_max(all.min, pos2(all.right(), all.bottom() - below)), "boxes", |ui| react::scroll(ui, "tree", true, false, |ui| {
             let stroke = Stroke::new(1.2, LINE);
             let high: f32 = levels.iter().map(|l| if l.question.is_empty() { 82.0 } else { 146.0 }).sum::<f32>() + 10.0;
             let (all, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
@@ -66,8 +119,7 @@ impl Studio {
                     // What decides, and from there a line to each case.
                     let r = Rect::from_min_size(pos2(main - BOX.x / 2.0, y), vec2(BOX.x, 42.0));
                     let e = 14.0;
-                    let shape = vec![r.left_center(), r.left_top() + vec2(e, 0.0), r.right_top() - vec2(e, 0.0), r.right_center(), r.right_bottom() - vec2(e, 0.0), r.left_bottom() + vec2(e, 0.0)];
-                    ui.painter().add(Shape::convex_polygon(shape, Color32::from_rgb(0xff, 0xe8, 0xa8), stroke));
+                    hexagon(ui.painter(), r, e);
                     words(ui.painter(), r.shrink2(vec2(e, 1.0)), &l.question, react::SIZE - 0.7, react::TEXT);
                     let a = ui.interact(r, ui.scope_id().with(("question", n)), Sense::hover());
                     a.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("Level {} asks: {}", n + 1, l.question)));
@@ -82,7 +134,8 @@ impl Studio {
                     let r = place(i, y);
                     let a = ui.interact(r, ui.scope_id().with(("case", n, i)), Sense::click());
                     a.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Level {}, {}: {}", n + 1, l.title, c.name)));
-                    let fill = if !c.shown { react::WELL } else if (c.then == Then::End || c.then == Then::Back) && n + 1 < levels.len() { Color32::from_rgb(0xf4, 0xc8, 0xc0) } else if i == 0 { Color32::from_rgb(0xc4, 0xd8, 0xf6) } else { Color32::WHITE };
+                    let kind = if !c.shown { Kind::Hidden } else if (c.then == Then::End || c.then == Then::Back) && n + 1 < levels.len() { Kind::Stops } else if i == 0 { Kind::Usual } else { Kind::Other };
+                    let fill = kind.colour();
                     ui.painter().rect(r, 0.0, fill, if (n, i) == now || a.hovered() || a.has_focus() { Stroke::new(2.5, react::FILL) } else { stroke }, egui::StrokeKind::Inside);
                     let last = n + 1 == levels.len();
                     let then = match c.then { Then::Next if !c.shown => format!("left out, goes on with level {}", n + 2), Then::Next => format!("goes on with level {}", n + 2), Then::End if last => "the end".into(), Then::End => "the installer ends".into(), Then::Stay => "the same page again".into(), Then::Back => "back, or the installer ends".into() };
@@ -106,7 +159,7 @@ impl Studio {
                 if n + 1 < levels.len() { ui.painter().vline(main, y..=y + 31.0, stroke); tip(ui.painter(), pos2(main, y + 36.0)) }
                 y += 36.0;
             }
-        });
+        }));
         if let Some((n, i)) = hit { self.step = n; self.case = (n, i); self.scroll = 0.0; self.tree = false }
     }
 }

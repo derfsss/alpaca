@@ -368,8 +368,8 @@ impl Studio {
             ui.add_space(10.0);
             if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
             if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
-            if react::tool(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open) { self.look_at(false) }
-            if react::tool(ui, G::Tree, "Tree", "What can happen in the installer, as a decision tree (F6)", open) { self.look_at(true) }
+            if react::hold(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open, Some(self.viewing && !self.tree)) { self.look_at(false) }
+            if react::hold(ui, G::Tree, "Tree", "What can happen in the installer, as a decision tree. Press it again to go back (F6)", open, Some(self.viewing && self.tree)) { self.look_at(true) }
             ui.add_space(10.0);
             if react::tool(ui, G::Unpack, "Unpack", "Get the files out of a finished installer", free) { self.pick(Want::Unpack) }
         });

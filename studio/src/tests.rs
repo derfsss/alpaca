@@ -542,6 +542,23 @@ fn the_decision_tree() {
     h.run_steps(3);
     click(&mut h, "Tree");
     assert!(h.state().viewing && h.state().tree);
+    // Its button stays down, and closes it again. T does so too.
+    let down = |h: &H, name: &str| egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_role_and_label(egui::accesskit::Role::Button, name)).toggled() == Some(egui::accesskit::Toggled::True);
+    assert!(down(&h, "Tree") && !down(&h, "Preview") && h.query_by_label("Close tree").is_none());
+    h.get_by_label("Can't go on from here");
+    click(&mut h, "Preview");
+    assert!(down(&h, "Preview") && !down(&h, "Tree"));
+    picture(&mut h, "preview-down");
+    click(&mut h, "Preview");
+    assert!(!h.state().viewing && !down(&h, "Preview"));
+    click(&mut h, "Tree");
+    click(&mut h, "Tree");
+    assert!(!h.state().viewing && !down(&h, "Tree"));
+    click(&mut h, "Tree");
+    h.key_press(egui::Key::T);
+    h.run_steps(3);
+    assert!(!h.state().viewing);
+    click(&mut h, "Tree");
     let levels = h.state().project.as_ref().unwrap().preview.levels.clone();
     for (n, l) in levels.iter().enumerate() {
         for c in &l.cases {

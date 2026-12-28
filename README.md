@@ -397,6 +397,7 @@ to get the window. With arguments it works in the Shell:
   what it is and when it appears. The arrows below it go up and down through the levels (level 1 is the first page), and left
   and right through everything that can happen on that level, for example that an older copy was found, or that it failed.
 - **Tree** (F6) shows the same as a decision tree. Point at a box to read about it, and click it to see its page.
+  The key at the bottom explains the shapes and colours. Press Tree again to go back.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building
