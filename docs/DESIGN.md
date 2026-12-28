@@ -649,4 +649,5 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - **About** (the user's wish, 2026-12-28, after an old copy was mistaken for the new one twice): `studio/build.rs` puts the time and
   the commit into the program. The licences are LICENCES-STUDIO.txt, from `builder/licences.py`, which stops if a part has no text.
 
-**Still missing:** its own icon.
+**Still missing:** its own icon. Before anyone else gets it: Rust's standard library is listed with the Apache licence only, and the
+toolchain's `share/doc/rust/COPYRIGHT-library.html` names the other parts in it.

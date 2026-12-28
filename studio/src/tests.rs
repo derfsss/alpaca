@@ -1332,10 +1332,11 @@ fn about_shows_the_age_and_every_licence() {
     assert!(about::PARTS.iter().all(|p| p.text.len() > 200 && p.version.chars().any(|c| c.is_ascii_digit())));
     // What Cargo.lock has and the program uses was listed in this version.
     let lock = include_str!("../../Cargo.lock").replace('\r', "");
-    for p in ["egui", "eframe", "winit", "wgpu", "rfd", "toml", "liblzma-sys", "epaint_default_fonts"] {
-        let l = about::PARTS.iter().filter(|x| x.name == p).collect::<Vec<_>>();
-        assert!(!l.is_empty() && l.iter().all(|x| lock.contains(&format!("name = \"{p}\"\nversion = \"{}\"", x.version))), "run builder/licences.py: {p}");
+    let own = ["Alpaca Studio", "Rust-standard-library", "Lua", "XZ-Embedded", "curl", "OpenSSL", "zlib", "DejaVu-Sans"];
+    for p in about::PARTS.iter().filter(|p| !own.contains(&p.name)) {
+        assert!(lock.contains(&format!("name = \"{}\"\nversion = \"{}\"", p.name, p.version)), "run builder/licences.py: {} {}", p.name, p.version);
     }
+    for p in ["egui", "eframe", "winit", "wgpu", "rfd", "toml", "liblzma-sys", "epaint_default_fonts"] { assert!(about::PARTS.iter().any(|x| x.name == p), "{p}") }
     let d = folder("about");
     let mut h = window(Some(d.join("alpaca.toml")));
     h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));

@@ -1,2 +1,3 @@
 # Exactly as their publishers give them
 builder/licences/*.txt -text
+LICENCES-STUDIO.txt text eol=lf
