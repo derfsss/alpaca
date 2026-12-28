@@ -1,6 +1,7 @@
 """The texts of well-known licences, from the organisations that publish them. index.toml says where each is from, and when it was read.
 Usage: known.py          read them all again and say what has changed. Nothing is written
        known.py write    take over what has changed. Look at the difference in git afterwards
+A licence with "via" is a copy from there, because its publisher couldn't be reached. "write" compares it with the publisher's and takes that over.
 Names after that, such as GPL-3.0 MIT, mean only these. With --from <folder>, a page that is there as <id>.src is not fetched again."""
 import datetime, hashlib, html, os, re, sys, time, tomllib, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -54,8 +55,11 @@ with ThreadPoolExecutor() as pool:                                   # one after
 for l, data, date in results:
     if data is None: print(f"{l['id']}: {date}"); bad += 1; continue
     file, sha = os.path.join(here, l['id'] + '.txt'), hashlib.sha256(data).hexdigest()
-    if l['sha256'] == sha and os.path.exists(file): print(f"{l['id']}: the same"); continue
-    print(f"{l['id']}: {'CHANGED' if l['sha256'] else 'new'}, {len(data)} bytes")
+    if l['sha256'] == sha and os.path.exists(file) and l.get('via'):
+        print(f"{l['id']}: the copy is the same as the publisher's text")
+        if not write: continue
+    elif l['sha256'] == sha and os.path.exists(file): print(f"{l['id']}: the same"); continue
+    else: print(f"{l['id']}: {'CHANGED' if l['sha256'] else 'new'}, {len(data)} bytes")
     if not write: bad += 1; continue
     with open(file, 'wb') as f: f.write(data)
     day = datetime.datetime.strptime(date[5:16], '%d %b %Y').date().isoformat() if date else ''
@@ -64,6 +68,7 @@ for l, data, date in results:
     if b < 0: b = len(text)
     part = text[a:b]
     for k, v in (('sha256', sha), ('read', datetime.date.today().isoformat()), ('changed', day)): part = re.sub(rf'(?m)^{k} = ".*"$', f'{k} = "{v}"', part)
+    part = re.sub(r'(?m)^via = ".*"\n', '', part)
     text = text[:a] + part + text[b:]
 if write:
     with open(index, 'w', encoding='utf-8', newline='\n') as f: f.write(text)

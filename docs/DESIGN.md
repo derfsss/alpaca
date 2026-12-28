@@ -445,7 +445,9 @@ appear on a page that the user has to agree to.
 
 - `python builder/known.py` compares them with the websites, and `known.py write <id>` takes a new text over. It asks one after
   another: six requests at once to gnu.org got the PC refused for hours. A text never comes from anywhere else than the site in the index: its publisher's, and for MIT, BSD and ISC, which have none, the Open Source Initiative's.
-- **Missing: GPL 2 and LGPL 2.1**, because gnu.org refused the PC on that day. They are in the index already; after `known.py write GPL-2.0 LGPL-2.1` add them to `texts!` in `known.rs`.
+- **GPL 2 and LGPL 2.1 are copies for now** (the user, 28 December 2026: from a project on GitHub "in the meantime"), because gnu.org couldn't be reached.
+  They are glibc's, a project of the FSF, from one fixed commit (`via` in the index), with the same words as Ubuntu's copies. GCC's are older: they still
+  have the FSF's postal address. `known.py write GPL-2.0 LGPL-2.1` compares them with gnu.org and removes `via`.
 - MIT, BSD, ISC and zlib have only a web page. The text is taken out of it, with a mark where the year and the name go.
 - The names are those of SPDX. "GPL-3.0" alone is refused, because only the author can say if later versions are allowed.
 - With `agree = false` the builder makes an ordinary page and an entry behind "Licences...". The runtime didn't have to change.

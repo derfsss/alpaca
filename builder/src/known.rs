@@ -17,6 +17,9 @@ pub struct Known {
     pub url: String,
     #[serde(default)]
     pub page: bool,
+    /// Where this copy is from, while the publisher's site can't be reached.
+    #[serde(default)]
+    pub via: String,
     pub sha256: String,
     /// When the text was read there.
     pub read: String,
@@ -26,7 +29,7 @@ pub struct Known {
 }
 
 macro_rules! texts { ($($id:literal)*) => { [$(($id, include_str!(concat!("../licences/", $id, ".txt")))),*] } }
-static TEXTS: [(&str, &str); 15] = texts!("GPL-3.0" "LGPL-3.0" "AGPL-3.0" "MPL-2.0" "Apache-2.0" "MIT" "BSD-2-Clause" "BSD-3-Clause" "ISC" "Zlib" "BSL-1.0" "Unlicense" "CC0-1.0" "CC-BY-4.0" "CC-BY-SA-4.0");
+static TEXTS: [(&str, &str); 17] = texts!("GPL-2.0" "LGPL-2.1" "GPL-3.0" "LGPL-3.0" "AGPL-3.0" "MPL-2.0" "Apache-2.0" "MIT" "BSD-2-Clause" "BSD-3-Clause" "ISC" "Zlib" "BSL-1.0" "Unlicense" "CC0-1.0" "CC-BY-4.0" "CC-BY-SA-4.0");
 
 /// All of them, in the order of the index.
 pub fn all() -> &'static [Known] {
@@ -55,6 +58,8 @@ impl Known {
     /// Where the text is from, in one line.
     pub fn origin(&self) -> String {
         let site = self.url.split('/').nth(2).unwrap_or_default();
+        let copy = self.via.split('/').nth(4).map(|p| format!("Copy from {p} on GitHub, taken on {}. Not yet compared with {}", self.read, site.trim_start_matches("www.")));
+        if let Some(c) = copy { return format!("{}. {c}", self.published) }
         format!("{}{}Text from {}, read on {}", self.published, if self.published.is_empty() { "" } else { ". " }, site.strip_prefix("www.").unwrap_or(site), self.read)
     }
 }
@@ -205,6 +210,7 @@ mod tests {
     #[test]
     fn the_texts_are_those_of_the_index() {
         assert_eq!(all().len(), TEXTS.len());
+        assert_eq!(include_str!("../licences/index.toml").matches("[[licence]]").count(), TEXTS.len());
         for k in all() {
             assert_eq!(crate::format::sha256(k.text.as_bytes()), k.sha256, "{}: run builder/known.py", k.id);
             assert!(k.read.len() == 10 && k.url.starts_with("https://"), "{}", k.id);
@@ -219,9 +225,9 @@ mod tests {
             let n = name(k);
             let text = terms(&n).text(None).unwrap();
             let original = String::from_utf8(crate::pages::simple_lines(k.text).unwrap()).unwrap().replace("@COPYRIGHT@", "2026 Me");
-            // Nothing in it is written in another way, apart from quotation marks that an Amiga doesn't have, and spaces at the end of a line.
+            // Nothing in it is written in another way, apart from quotation marks that an Amiga doesn't have, page breaks for printers, and spaces at the end of a line.
             let same = |t: &str| t.lines().map(|l| l.trim_end().to_string()).collect::<Vec<_>>();
-            for (a, b) in same(&original).iter().zip(same(&k.text.replace("@COPYRIGHT@", "2026 Me").replace(['“', '”'], "\"").replace(['‘', '’'], "'"))) { assert_eq!(*a, b, "{}", k.id) }
+            for (a, b) in same(&original).iter().zip(same(&k.text.replace("@COPYRIGHT@", "2026 Me").replace(['“', '”'], "\"").replace(['‘', '’'], "'").replace('\u{c}', ""))) { assert_eq!(*a, b, "{}", k.id) }
             let page = crate::pages::plain(&text).unwrap();
             let page: String = page.split(|c| *c == b'\n').filter(|l| !l.is_empty()).map(|l| String::from_utf8_lossy(&l[1..]).into_owned() + "\n").collect();
             let file = String::from_utf8(crate::pages::simple_lines(&wrapped(&text)).unwrap()).unwrap();
@@ -246,6 +252,9 @@ mod tests {
         let t = terms("LGPL-3.0-or-later").text(None).unwrap();
         assert!(t.contains("any later version") && t.contains("GNU LESSER") && t.contains("TERMS AND CONDITIONS"));
         assert!(!terms("GPL-3.0-only").text(None).unwrap().split("GNU GENERAL PUBLIC LICENSE").next().unwrap().contains("later"));
+        let t = terms("GPL-2.0-only").text(None).unwrap();
+        assert!(t.contains(", version 2 of the License.") && t.contains("Version 2, June 1991") && !t.contains("Version 3"));
+        assert!(terms("LGPL-2.1-or-later").text(None).unwrap().contains("either version 2.1 of the License"));
         assert!(terms("Apache-2.0").text(Some("Made by Them")).unwrap().contains("Made by Them"));
     }
 }

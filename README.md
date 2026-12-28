@@ -225,8 +225,9 @@ or a drawer.
 
 ### Well-known licences
 
-Alpaca has the official texts of GPL 3, LGPL 3, AGPL 3, MPL 2, Apache, MIT, BSD, ISC, zlib, Boost, Unlicense and Creative Commons.
-`alpaca licences` lists them, with the version, the publisher, and the day on which the text was read there:
+Alpaca has the official texts of GPL 2 and 3, LGPL 2.1 and 3, AGPL 3, MPL 2, Apache, MIT, BSD, ISC, zlib, Boost, Unlicense and Creative Commons.
+`alpaca licences` lists them, with the version, the publisher, and the day on which the text was read there. GPL 2 and
+LGPL 2.1 are copies from the GNU C library for now:
 
 ```toml
 [[page]]
