@@ -40,15 +40,36 @@ impl Project {
             Err(e) => { self.doc = None; self.error = Some(e); return }
         }
         match alpaca::settings::parse(self.toml.text()) {
-            Ok(s) => { self.error = alpaca::actions::collect(&s).err(); self.settings = Some(s); self.draw() }
+            Ok(s) => {
+                self.error = alpaca::actions::collect(&s).err().or_else(|| s.languages.iter().find_map(|l| alpaca::language::texts(&s, l, &self.root, &|p| self.read(p)).err()));
+                self.settings = Some(s);
+                self.draw()
+            }
             Err(e) => self.error = Some(e),                      // the preview stays as it was
         }
     }
+    /// A file as it would be saved. One that was never saved and is empty isn't there.
+    fn read(&self, p: &Path) -> Result<String, String> {
+        match self.texts.get(p) {
+            Some(t) if t.on_disk() || !t.text().is_empty() => Ok(t.text().to_string()),
+            Some(_) => Err("there is no such file".into()),
+            None => std::fs::read(p).map(|b| String::from_utf8(b).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect())).map_err(|e| e.to_string()),
+        }
+    }
+    /// A new text that no setting names any more, for example of a language that was taken out again. It isn't saved.
+    fn forgotten(&self, t: &TextFile) -> bool {
+        let Some(d) = self.doc.as_ref().filter(|_| !t.on_disk() && t.path != self.toml.path) else { return false };
+        let all = |list: &str, keys: &[&str]| (0..d.count(list)).flat_map(|i| keys.iter().filter_map(move |k| d.text(&format!("{list}.{i}.{k}"))).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let codes = all("language", &["code"]);
+        let mut l = [all("page", &["file", "notice"]), all("licence", &["file", "notice"]), all("language", &["texts"])].concat();
+        l.extend(["scripts.file", "package.manual"].iter().filter_map(|p| d.text(p)));
+        l.extend(all("page", &["file"]).iter().flat_map(|f| codes.iter().map(|c| alpaca::language::page(f, c))).collect::<Vec<_>>());
+        !l.iter().any(|f| self.root.join(f) == t.path)
+    }
     pub fn draw(&mut self) {
         let Some(s) = &self.settings else { return };
-        let read = |p: &Path| match self.texts.get(p) { Some(t) => Ok(t.text().to_string()), None => std::fs::read(p).map(|b| String::from_utf8(b).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect())).map_err(|e| e.to_string()) };
         let sizes = s.components.iter().map(|c| c.files.iter().filter_map(|f| self.found.get(&f.from)?.as_ref().ok()).fold((0, 0), |(n, b), l| (n + l.len(), b + l.iter().map(|x| x.1).sum::<u64>()))).collect();
-        self.preview = preview(s, &self.root, &read, &sizes, &self.code);
+        self.preview = preview(s, &self.root, &|p| self.read(p), &sizes, &self.code);
     }
     /// The patterns whose files are not known yet.
     pub fn unknown(&self) -> Vec<String> {
@@ -101,8 +122,12 @@ impl Project {
     fn file(&mut self, p: &Path, f: fn(&mut TextFile)) { if *p == self.toml.path { f(&mut self.toml) } else if let Some(t) = self.texts.get_mut(p) { f(t) } }
 
     fn all(&mut self) -> impl Iterator<Item = &mut TextFile> { std::iter::once(&mut self.toml).chain(self.texts.values_mut()) }
-    pub fn changed(&self) -> bool { self.toml.changed() || self.texts.values().any(TextFile::changed) }
-    pub fn save(&mut self, over: bool) -> Result<(), String> { for f in self.all().filter(|f| f.changed()) { f.save(over)? } Ok(()) }
+    pub fn changed(&self) -> bool { self.toml.changed() || self.texts.values().any(|t| t.changed() && !self.forgotten(t)) }
+    pub fn save(&mut self, over: bool) -> Result<(), String> {
+        let not: Vec<PathBuf> = self.texts.values().filter(|t| self.forgotten(t)).map(|t| t.path.clone()).collect();
+        for f in self.all().filter(|f| f.changed() && !not.contains(&f.path)) { f.save(over)? }
+        Ok(())
+    }
     /// Reads files again that another program changed. Those that were changed here too are returned, and stay as they are.
     pub fn look_outside(&mut self) -> Vec<PathBuf> {
         let (mut both, mut again) = (Vec::new(), Vec::new());

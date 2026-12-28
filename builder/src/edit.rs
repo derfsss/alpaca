@@ -323,6 +323,7 @@ impl TextFile {
         self.disk = disk;
     }
     pub fn text(&self) -> &str { &self.text }
+    pub fn on_disk(&self) -> bool { self.disk.is_some() }
     pub fn changed(&self) -> bool { self.text != self.saved || self.disk.is_none() && !self.text.is_empty() }
     /// what: changes with the same name after each other are undone together, for example the letters typed into a field.
     pub fn change(&mut self, what: &str, text: String) {

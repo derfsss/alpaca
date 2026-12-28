@@ -11,6 +11,7 @@ pub fn languages(ui: &mut Ui, f: &mut Form) {
     let codes = |p: &Project| (0..count(p, "language")).map(|i| get(p, &format!("language.{i}.code"))).collect::<Vec<_>>();
     let line = |p: &Project, at: &str| { let c = get(p, &format!("{at}.code")); Row { name: format!("Language {}", language::title(&c)), cells: vec![language::title(&c), get(p, &format!("{at}.texts"))], ..Default::default() } };
     let (_, i) = f.list(ui, "language", "language", 78.0, &[("Language", 1.0), ("Translations", 1.0)], &line, &[]);
+    crate::forms::field_of("language.code");
     row(ui, "Add a language", "", |ui, _| {
         let have = codes(f.p);
         let mut free: Vec<_> = language::all().into_iter().filter(|l| !have.iter().any(|h| h == l.0)).collect();
@@ -55,6 +56,10 @@ fn translations(ui: &mut Ui, f: &mut Form, code: &str, name: &str, file: &str) {
         const WHOSE: [&str; 2] = ["The texts of this package", "Alpaca's own words"];
         if let Some(n) = react::chooser(ui, "Whose texts", WHOSE[ours as usize], &WHOSE, w) { f.at.insert("whose words".into(), n); f.at.remove(&id); }
     });
+    // What a script says can't always be found in it, so there a line without a use isn't a mistake.
+    let used: Vec<String> = f.p.settings.iter().flat_map(|s| language::of_package(s)).map(String::from).chain(script.iter().cloned()).collect();
+    let no_script = get(f.p, "scripts.file").is_empty();
+    let old = |k: &str| no_script && !used.iter().any(|u| u == k) && !all.contains_key(k);
     let list: Vec<String> = if ours { all.keys().cloned().collect() } else {
         let mut l: Vec<String> = f.p.settings.iter().flat_map(|s| language::of_package(s).into_iter().filter(|t| *t != s.package.name)).map(String::from).collect();
         for t in script.into_iter().chain(have.iter().map(|x| x.0.clone()).filter(|k| !all.contains_key(k))) { if !l.contains(&t) { l.push(t) } }
@@ -66,9 +71,11 @@ fn translations(ui: &mut Ui, f: &mut Form, code: &str, name: &str, file: &str) {
     let one_line = |t: &str| t.replace('\n', " ");
     if let Some(n) = react::list(ui, &id, 146.0, &[("English", 1.0), (name, 1.0)], list.len(), &|i| {
         let k = &list[i];
-        Row { cells: vec![one_line(k), theirs(k).or(own.get(k).cloned()).map_or("not translated".into(), |t| one_line(&t))], name: format!("Text {}", one_line(k)), wrong: missing(k), tick: None }
+        Row { cells: vec![one_line(k), theirs(k).or(own.get(k).cloned()).map_or("not translated".into(), |t| one_line(&t))], name: format!("Text {}", one_line(k)), wrong: missing(k) || old(k), tick: None }
     }, (!list.is_empty()).then_some(at)) { at = n }
     f.at.insert(id, at);
+    let n = list.iter().filter(|k| old(k)).count();
+    if n > 0 { wrong(ui, format!("{n} of these texts aren't in the installer any more. Write the translation for the new text, and empty the old one.")) }
     let n = list.iter().filter(|k| missing(k)).count();
     weak(ui, if n == 0 { format!("All {} texts are translated.", list.len()) } else { format!("{n} of {} texts aren't translated. The installer shows them in English.", list.len()) });
     let Some(k) = list.get(at) else { return };
@@ -85,7 +92,7 @@ fn translations(ui: &mut Ui, f: &mut Form, code: &str, name: &str, file: &str) {
 
 /// The pages with a text of their own. A translated one is a file beside it.
 fn pages(ui: &mut Ui, f: &mut Form, code: &str, name: &str) {
-    let files: Vec<String> = (0..count(f.p, "page")).map(|i| get(f.p, &format!("page.{i}.file"))).filter(|n| !n.is_empty()).collect();
+    let files: Vec<String> = (0..count(f.p, "page")).map(|i| get(f.p, &format!("page.{i}.file"))).filter(|n| !n.is_empty()).fold(Vec::new(), |mut l, n| { if !l.contains(&n) { l.push(n) } l });
     if files.is_empty() { return }
     react::title(ui, &format!("Pages in {name}"));
     let id = format!("pages {code}");

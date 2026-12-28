@@ -37,9 +37,18 @@ pub fn get(p: &Project, path: &str) -> String { p.doc.as_ref().and_then(|d| d.te
 pub fn count(p: &Project, path: &str) -> usize { p.doc.as_ref().map_or(0, |d| d.count(path)) }
 fn yes(p: &Project, path: &str) -> Option<bool> { p.doc.as_ref().and_then(|d| d.yes(path)) }
 
+// For the test that looks whether every setting has a field.
+#[cfg(test)]
+thread_local! { pub static FIELDS: std::cell::RefCell<std::collections::BTreeSet<String>> = Default::default(); }
+pub fn field_of(_path: &str) {
+    #[cfg(test)]
+    FIELDS.with(|f| { f.borrow_mut().insert(_path.split('.').filter(|p| p.parse::<usize>().is_err()).collect::<Vec<_>>().join(".")); });
+}
+
 impl Form<'_> {
     /// needed: an empty one stays in the file, so the reader sees that something is missing there.
     pub fn text(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str, needed: bool) {
+        field_of(path);
         row(ui, name, help, |ui, l| {
             let mut t = get(self.p, path);
             let w = ui.available_width();
@@ -47,6 +56,7 @@ impl Form<'_> {
         });
     }
     pub fn file(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, needed: bool) {
+        field_of(path);
         row(ui, name, help, |ui, l| {
             let mut t = get(self.p, path);
             let w = ui.available_width() - 30.0;
@@ -56,6 +66,7 @@ impl Form<'_> {
     }
     /// usual: what it means if the setting isn't there. Choosing that removes the setting.
     fn check(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, usual: bool) {
+        field_of(path);
         row(ui, "", "", |ui, _| {
             let mut on = yes(self.p, path).unwrap_or(usual);
             let r = react::check(ui, &mut on, name, "");
@@ -68,6 +79,7 @@ impl Form<'_> {
         row(ui, name, help, |ui, _| { let w = ui.available_width(); self.one(ui, path, name, choices, w) });
     }
     fn one(&mut self, ui: &mut Ui, path: &str, name: &str, choices: &[(&str, &str)], wide: f32) {
+        field_of(path);
         let now = yes(self.p, path).map(|b| b.to_string()).or(self.p.doc.as_ref().and_then(|d| d.text(path))).unwrap_or(choices[0].0.into());
         let shown = choices.iter().find(|c| c.0 == now).map_or(now.as_str(), |c| c.1);
         if let Some(i) = react::chooser(ui, name, shown, &choices.iter().map(|c| c.1).collect::<Vec<_>>(), wide) {
@@ -76,6 +88,7 @@ impl Form<'_> {
     }
     /// A list of texts, one in each line. While it is being written its empty lines stay.
     pub fn lines(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        field_of(path);
         row(ui, name, help, |ui, l| {
             let id = ui.scope_id().with(("list", path));
             let saved = self.p.doc.as_ref().map(|d| d.list(path)).unwrap_or_default();
@@ -91,6 +104,7 @@ impl Form<'_> {
     }
     /// A text of several lines.
     pub fn block(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        field_of(path);
         row(ui, name, help, |ui, l| {
             let mut t = get(self.p, path);
             let w = ui.available_width();
@@ -99,6 +113,7 @@ impl Form<'_> {
     }
     /// Old and new names, one pair in each line. While it is being written, lines that aren't finished stay.
     fn names(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str) {
+        field_of(path);
         row(ui, name, help, |ui, l| {
             let id = ui.scope_id().with(("names", path));
             let saved = self.p.doc.as_ref().map(|d| d.pairs(path)).unwrap_or_default();
@@ -112,6 +127,7 @@ impl Form<'_> {
         });
     }
     fn number(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
+        field_of(path);
         row(ui, name, help, |ui, l| { let mut t = get(self.p, path); if field(ui, &mut t, hint, 110.0, l).changed() { if let Ok(n) = t.parse::<i64>() { self.p.set(path, Some(Val::Number(n))) } else if t.is_empty() && !hint.is_empty() { self.p.set(path, None) } } });
     }
     /// A list from the settings with its buttons under it: those that add, then Remove and the arrows.
@@ -240,6 +256,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
     f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "com.github.yourname.yourprogram", true);
     example_id(ui, &get(f.p, "package.id"));
     react::title(ui, "Installer");
+    field_of("output.make");
     row(ui, "Make", "The .lha holds the installer and its icon", |ui, _| {
         let was = f.p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
         let (mut one, mut lha) = (was.iter().any(|k| k == "file"), was.iter().any(|k| k == "lha"));
@@ -247,6 +264,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
         if changed && (one || lha) { f.p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
     });
     f.text(ui, "output.name", "Its name", "What comes after Install_. Without it, that is the name of the drawer", &get(f.p, "package.drawer"), false);
+    field_of("package.date");
     row(ui, "Date of the files", "All files get this date, so the same files always make the same installer. Without it each file keeps its own", |ui, l| {
         let id = ui.scope_id().with("date");
         let now = get(f.p, "package.date");
@@ -309,6 +327,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
     let Some(i) = i else { return };
     let at = format!("{list}.{i}");
     f.text(ui, &format!("{at}.from"), "From", "A file, or a pattern: * means any name, and ** goes into folders too", "files/**", true);
+    field_of("component.files.to");
     row(ui, "To", "", |ui, l| {
         let mut t = get(f.p, &format!("{at}.to"));
         let w = ui.available_width() - 154.0;
@@ -359,6 +378,7 @@ fn pages(ui: &mut Ui, f: &mut Form) {
     f.at.insert("page".into(), *f.page);
     let (_, at) = f.list(ui, "page", "page", 129.0, &[("Title", 2.0), ("Kind", 2.0), ("Text", 2.0)], &line, &[]);
     *f.page = f.at["page"];
+    field_of("page.type");
     row(ui, "Add a page", "Alpaca adds the pages for components, the drawer and the installation by itself", |ui, _| {
         // There can be only one of the last two.
         let free: Vec<&str> = KINDS.into_iter().filter(|k| !["progress", "finish"].contains(k) || !(0..count(f.p, "page")).any(|i| get(f.p, &format!("page.{i}.type")) == *k)).collect();
@@ -403,6 +423,7 @@ fn questions(ui: &mut Ui, f: &mut Form, page: usize) {
     f.text(ui, &format!("{of}.label"), "Question", "", "", true);
     f.text(ui, &format!("{of}.id"), "Identifier", "{identifier} stands for the answer in text files, startup lines and so on", "a-z, 0-9 and -", true);
     let kind = get(f.p, &format!("{of}.type"));
+    field_of("page.field.type");
     row(ui, "Answer", "", |ui, _| {
         let w = ui.available_width();
         if let Some(n) = react::chooser(ui, "Answer", kinds.iter().find(|x| x.0 == kind).map_or(kind.as_str(), |x| x.1), &kinds.map(|k| k.1), w) && kinds[n].0 != kind {
@@ -430,6 +451,7 @@ fn terms(ui: &mut Ui, f: &mut Form, of: &str, copy: &str) -> bool {
     let now = get(f.p, &at("known"));
     let id = now.trim_end_matches("-or-later").trim_end_matches("-only");
     let k = known::all().iter().find(|k| k.id.eq_ignore_ascii_case(id));
+    field_of(&at("known"));
     row(ui, "Licence", "Alpaca brings the official texts of these", |ui, _| {
         let names: Vec<String> = std::iter::once("A text of your own".into()).chain(known::all().iter().map(|k| k.title())).collect();
         let w = ui.available_width();
@@ -504,9 +526,9 @@ fn look(ui: &mut Ui, f: &mut Form) {
     let of = format!("icon.{i}");
     f.text(ui, &format!("{of}.for"), "Icon for", "{drawer} is the program's drawer, and {drawer}/Name a file in it", "{drawer}", true);
     f.file(ui, &format!("{of}.picture"), "Picture", "A PNG, or a finished .info file", true);
+    crate::system::component(ui, f, &of);
     if get(f.p, &format!("{of}.picture")).to_ascii_lowercase().ends_with(".info") { weak(ui, "A finished icon stays as it is."); return }
     f.file(ui, &format!("{of}.selected"), "When selected", "Another picture for when it is clicked", false);
-    crate::system::component(ui, f, &of);
     if get(f.p, &format!("{of}.for")) == "{drawer}" { return }
     f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
     if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", false) }
@@ -603,6 +625,7 @@ fn earlier(ui: &mut Ui, f: &mut Form) {
     f.text(ui, &format!("convert.{i}.file"), "File", "A text file with one setting in each line", "{drawer}/settings", true);
     f.names(ui, &format!("convert.{i}.names"), "Names", "old name -> new name, one in each line. Without a new name, the setting is taken out");
     f.text(ui, &format!("convert.{i}.separator"), "Between them", "What stands between a name and its value in the file: = or another character. A space means spaces and tabs", "=", false);
+    crate::system::component(ui, f, &format!("convert.{i}"));
 }
 
 fn everything(ui: &mut Ui, p: &mut Project) {

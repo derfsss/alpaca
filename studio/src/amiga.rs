@@ -157,7 +157,7 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mu
     let low = H + extra - 50.0;                                  // below the pages
     let now = *step;
     let mut go = |r: Rect, name: String, to: usize| {
-        let a = ui.interact(r, ui.scope_id().with(("installer", &name)), Sense::click());
+        let a = ui.interact(r, ui.scope_id().with(("installer", &name, to)), Sense::click());
         a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
         if a.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { *step = to; *scroll = 0.0 }
     };

@@ -809,19 +809,90 @@ fn changes_to_the_system_are_written() {
     assert_eq!(h.state().project.as_ref().unwrap().error, None);
 }
 
-/// Every setting that the settings file can have is in a form. A new one needs a form too.
+/// Every setting that the settings file can have has a field that is really drawn. A new one needs a field too.
 #[test]
 fn every_setting_has_a_form() {
-    let forms = [include_str!("forms.rs"), include_str!("system.rs"), include_str!("words.rs")].concat();
-    let source = include_str!("../../builder/src/settings.rs");
-    let mut names = Vec::new();
-    let (mut renamed, mut inside) = (None, false);
-    for l in source.split("\n/// Seconds since").next().unwrap().lines().map(str::trim_end) {
-        if l.starts_with("pub struct ") { inside = l.ends_with('{') && !l.contains("Settings ") } else if l == "}" { inside = false }
-        if let Some(n) = l.split("rename = \"").nth(1) { renamed = Some(n.split('"').next().unwrap().to_string()) }
-        if let Some(n) = l.strip_prefix("    pub ").and_then(|l| l.split_once(':')) { let n = renamed.take().unwrap_or(n.0.into()); if inside { names.push(n) } }
+    let f = one_of_everything("fields");
+    let more = r##"
+[[page]]
+type = "licence"
+file = "welcome.md"
+[[page]]
+type = "licence"
+known = "Apache-2.0"
+copyright = "2026 A"
+"##;
+    let questions = "[[page]]\ntype = \"form\"\n[[page.field]]\nid = \"a\"\nlabel = \"A\"\ntype = \"text\"\n[[page.field]]\nid = \"b\"\nlabel = \"B\"\ntype = \"choice\"\nchoices = [\"1\", \"2\"]\n";
+    let icons = "[[icon]]\nfor = \"{drawer}/a\"\npicture = \"a.png\"\ntype = \"project\"\n[[icon]]\nfor = \"{drawer}/b\"\npicture = \"b.info\"\n";
+    let rest = "[[requires]]\nmemory = 64\n[[requires]]\nfile = \"FONTS:x.font\"\nlater = true\n[[settings]]\npath = \"{drawer}/s\"\n[[ignore]]\nname = \"x\"\nreason = \"y\"\n[[licence]]\nname = \"L\"\nfile = \"welcome.md\"\n[[licence]]\nname = \"M\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[licence]]\nname = \"N\"\nknown = \"Apache-2.0\"\ncopyright = \"2026 A\"\n[[page]]\ntype = \"licence\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[earlier]\nprogram = \"Old\"\n";
+    let t = std::fs::read_to_string(&f).unwrap();
+    std::fs::write(&f, format!("{t}{more}{questions}{icons}{rest}")).unwrap();
+    let mut h = window(Some(f.clone()));
+    assert!(h.state().project.as_ref().unwrap().doc.is_some());
+    h.set_size(vec2(1400.0, 2200.0));
+    for part_of in [true, false] {
+        if !part_of { h.state_mut().project.as_mut().unwrap().remove("part_of") }
+        for i in 0..8 {
+            h.state_mut().page = i;
+            for l in ["component", "component.0.files", "icon", "requires", "licence", "page.6.field", "page.5.field", "page.1.field"] { h.state_mut().at.insert(l.into(), i); }
+            for (s, _, _) in SECTIONS { h.state_mut().section = s; h.state_mut().page = i; h.run_steps(2); }
+        }
     }
-    assert!(names.len() > 70 && names.contains(&"for".to_string()), "{names:?}");
-    let missing: Vec<_> = names.iter().filter(|n| ![format!(".{n}\""), format!("\"{n}\""), format!(".{n}.")].iter().any(|t| forms.contains(t))).collect();
+    let drawn = forms::FIELDS.with(|f| f.borrow().clone());
+    // The structures of the settings file, and where they are in it.
+    let places = [("Package", "package"), ("MenuEntry", "menu"), ("DockEntry", "dock"), ("UrlEntry", "url"), ("PartOf", "part_of"), ("Earlier", "earlier"), ("Drawer", "drawer"), ("IconFor", "icon"), ("Output", "output"), ("Look", "look"), ("Page", "page"), ("Field", "page.field"),
+        ("Write", "write"), ("Convert", "convert"), ("Own", "settings"), ("Scripts", "scripts"), ("Language", "language"), ("Component", "component"), ("Licence", "licence"), ("Requires", "requires"), ("Download", "requires.download"), ("Assign", "assign"), ("Startup", "startup"), ("Variable", "variable"), ("Run", "run"), ("Files", "component.files"), ("Ignore", "ignore")];
+    let lists = ["component.files", "page.field", "requires.download"];
+    let (mut at, mut renamed, mut n) = (None, None, 0);
+    let mut missing = Vec::new();
+    for l in include_str!("../../builder/src/settings.rs").lines().map(str::trim_end) {
+        if let Some(name) = l.strip_prefix("pub struct ").and_then(|l| l.strip_suffix(" {")) {
+            if name == "Settings" { continue }
+            at = Some(places.iter().find(|p| p.0 == name).unwrap_or_else(|| panic!("where is {name}?")).1);
+        } else if l == "}" { at = None }
+        if let Some(name) = l.split("rename = \"").nth(1) { renamed = Some(name.split('"').next().unwrap().to_string()) }
+        if let Some((name, _)) = l.strip_prefix("    pub ").and_then(|l| l.split_once(':')) {
+            let name = renamed.take().unwrap_or(name.into());
+            let Some(at) = at else { continue };
+            n += 1;
+            let path = format!("{at}.{name}");
+            if !drawn.contains(&path) && !lists.contains(&path.as_str()) { missing.push(path) }
+        }
+    }
+    assert!(n > 85, "{n}");
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// A text that got another name leaves its translation behind, and then no installer can be made.
+#[test]
+fn a_translation_without_its_text_is_a_mistake() {
+    let d = folder("renamed");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1500.0));
+    h.run_steps(3);
+    click(&mut h, "Languages");
+    choose(&mut h, "Add a language", "Deutsch");
+    click(&mut h, "Text Your town");
+    write(&mut h, "Deutsch:", "Ihr Ort");
+    assert_eq!(h.state().project.as_ref().unwrap().error, None);
+    h.state_mut().project.as_mut().unwrap().set("page.1.field.0.label", Some("Your city".into()));
+    h.run_steps(3);
+    assert!(h.state().project.as_ref().unwrap().error.as_ref().is_some_and(|e| e.contains("nothing in the installer says \"Your town\"")));
+    h.get_by_label_contains("1 of these texts aren't in the installer any more.");
+    picture(&mut h, "renamed");
+    // Both files are new. Without the language nobody needs them, and they aren't written.
+    click(&mut h, "Begin with the English text");
+    let page = d.join("welcome.de.md");
+    let p = h.state_mut().project.as_mut().unwrap();
+    assert!(!p.texts[&page].text().is_empty());
+    p.undo();
+    p.code = "de".into();
+    p.draw();
+    assert!(format!("{:?}", p.preview.steps[0]).contains("Hello"), "an empty new page isn't a translation");
+    p.redo();
+    p.remove("language.0");
+    p.set("page.1.field.0.label", Some("Your town".into()));
+    assert!(p.changed() || p.toml.text() == TOML);
+    p.save(false).unwrap();
+    assert!(!page.exists() && !d.join("de.toml").exists());
 }
