@@ -365,3 +365,125 @@ fn the_other_views() {
     h.run_steps(3);
     picture(&mut h, "chooser");
 }
+
+fn choose(h: &mut H, name: &str, what: &str) { h.get_by_role_and_label(egui::accesskit::Role::ComboBox, name).click(); h.run_steps(4); click(h, what) }
+fn write(h: &mut H, name: &str, t: &str) { h.get_by_role_and_label(egui::accesskit::Role::TextInput, name).focus(); h.run_steps(2); h.get_by_role_and_label(egui::accesskit::Role::TextInput, name).type_text(t); h.run_steps(4) }
+
+/// A known licence takes the place of the file, and there is no installer before it has what it asks for.
+#[test]
+fn a_known_licence_asks_for_what_it_needs() {
+    let d = folder("known");
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Pages");
+    h.get_by_label("Add a page").click();
+    h.run_steps(4);
+    click(&mut h, "Licence");
+    choose(&mut h, "Licence", "GNU General Public License 3");
+    assert!(!h.state().project.as_ref().unwrap().texts.values().any(|t| t.changed()), "a text that nobody needs");
+    let error = |h: &H| h.state().project.as_ref().unwrap().error.clone().unwrap_or_default();
+    assert!(toml(&h).contains("known = \"GPL-3.0\"") && error(&h).contains("GPL-3.0-or-later"), "{}", error(&h));
+    picture(&mut h, "licence-asks");
+    choose(&mut h, "Versions", "This version or any later one");
+    assert!(error(&h).contains("copyright"), "{}", error(&h));
+    write(&mut h, "Copyright:", "2026 Me");
+    assert!(error(&h).contains("source"), "{}", error(&h));
+    click(&mut h, "Build");
+    wait(&mut h, "the refusal", |s| s.built.is_some());
+    assert!(h.state().built.as_ref().unwrap().as_ref().is_err_and(|e| e.contains("source")));
+    click(&mut h, "Pages");
+    write(&mut h, "Source code:", "https://example.org/a");
+    assert_eq!(error(&h), "");
+    let p = h.state().project.as_ref().unwrap();
+    let step = p.preview.steps.iter().find(|s| s.title == "Licence").unwrap();
+    assert_eq!(step.next, "Next");
+    picture(&mut h, "licence");
+    click(&mut h, "Build");
+    wait(&mut h, "the installer", |s| s.built.is_some());
+    assert!(h.state().built.as_ref().unwrap().is_ok(), "{:?}", h.state().built);
+    // Another one that asks for less: what it doesn't need goes away, and the rest stays.
+    click(&mut h, "Pages");
+    choose(&mut h, "Licence", "MIT License");
+    let t = toml(&h);
+    assert!(t.contains("known = \"MIT\"") && t.contains("2026 Me") && !t.contains("example.org/a") && error(&h).is_empty(), "{t}");
+    choose(&mut h, "Licence", "A text of your own");
+    assert!(!toml(&h).contains("known") && toml(&h).contains("licence.txt"));
+    // Somebody else's code
+    click(&mut h, "Licences");
+    click(&mut h, "Add");
+    write(&mut h, "What it is for:", "zlib");
+    choose(&mut h, "Licence", "zlib License");
+    write(&mut h, "Copyright:", "1995-2026 Jean-loup Gailly and Mark Adler");
+    picture(&mut h, "licence-others");
+    assert!(toml(&h).contains("known = \"Zlib\""));
+}
+
+/// The menus, and the preview in the whole window: every page, forwards and backwards.
+#[test]
+fn the_preview_from_the_menu() {
+    let mut h = window(Some(folder("view").join("alpaca.toml")));
+    click(&mut h, "Installer menu");
+    picture(&mut h, "menu");
+    click(&mut h, "Installer: Preview");
+    assert!(h.state().viewing);
+    let n = h.state().project.as_ref().unwrap().preview.steps.len();
+    for i in 1..n { click(&mut h, "Page after"); assert_eq!(h.state().step, i) }
+    click(&mut h, "Page before");
+    click(&mut h, "Show Welcome");
+    assert_eq!(h.state().step, 0);
+    for (w, name) in [(1400.0, "view"), (1280.0, "view-1280"), (640.0, "view-640")] { h.set_size(vec2(w, if w < 700.0 { 480.0 } else { 800.0 })); h.run_steps(4); picture(&mut h, name) }
+    h.key_press(egui::Key::F5);
+    h.run_steps(3);
+    assert!(!h.state().viewing);
+    click(&mut h, "Settings menu");
+    click(&mut h, "Settings: Updating");
+    assert!(h.state().section == Section::Earlier);
+    h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
+    h.run_steps(2);
+    click(&mut h, "Edit menu");
+    click(&mut h, "Edit: Undo");
+    assert!(!h.state().project.as_ref().unwrap().changed());
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::N);
+    h.run_steps(3);
+    assert!(h.state().new.is_some());
+}
+
+/// Each kind of software, from the New page to the finished installer.
+#[test]
+fn a_new_installer_for_each_kind() {
+    let d = folder("kinds");
+    let mut h = window(None);
+    click(&mut h, "New");
+    choose(&mut h, "Kind", "A port of a free program");
+    choose(&mut h, "Licence", "GNU General Public License 3");
+    write(&mut h, "Name:", "Port");
+    h.state_mut().new.as_mut().unwrap().1 = Some(d.join("x"));
+    click(&mut h, "Make it");
+    assert!(h.state().said.as_ref().is_some_and(|s| s.0 && s.1.contains("later versions")), "{:?}", h.state().said);
+    for (w, high) in [(1400.0, 800.0), (640.0, 480.0)] {
+        h.set_size(vec2(w, high));
+        h.run_steps(4);
+        picture(&mut h, if w > 700.0 { "new-kind" } else { "new-kind-640" });
+        assert!(high < 700.0 || h.get_by_label("Make it").rect().top() > h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Save it in:").rect().bottom() + 5.0);
+    }
+    h.set_size(vec2(1400.0, 800.0));
+    h.run_steps(4);
+    choose(&mut h, "Versions", "Only this version");
+    click(&mut h, "Make it");
+    assert!(h.state().said.as_ref().is_some_and(|s| s.1.contains("your name")));
+    write(&mut h, "Copyright:", "2026 Me");
+    click(&mut h, "Make it");
+    assert!(h.state().said.as_ref().is_some_and(|s| s.1.contains("source code")));
+    write(&mut h, "Source code:", "{drawer}/Source");
+    click(&mut h, "Make it");
+    assert!(h.state().project.is_some() && toml(&h).contains("GPL-3.0-only"), "{:?}", h.state().said);
+    for t in &alpaca::new::TEMPLATES {
+        let f = d.join(t.name);
+        alpaca::new::new(&f, t.name).unwrap();
+        let mut h = window(Some(f.join("alpaca.toml")));
+        wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
+        let p = h.state().project.as_ref().unwrap();
+        assert!(p.error.is_none() && p.missing().is_none() && p.preview.problems.is_empty(), "{}: {:?} {:?} {:?}", t.name, p.error, p.missing(), p.preview.problems);
+        for (s, _, _) in SECTIONS { h.state_mut().section = s; h.run_steps(2) }
+        assert!(!h.state().project.as_ref().unwrap().changed(), "{}", t.name);
+    }
+}

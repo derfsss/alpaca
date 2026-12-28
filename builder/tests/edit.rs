@@ -132,7 +132,7 @@ fn a_new_package_from_answers_can_be_built_at_once() {
     std::fs::write(d.join("My Program/prog"), b"x").unwrap();
     std::fs::write(d.join("My Program/data/a.txt"), b"y").unwrap();
     std::fs::write(d.join("My Program/COPYING"), b"free").unwrap();
-    let a = Answers { name: "Über \"Game\" 2".into(), version: "1.0".into(), id: "org.me.game".into(), files: Some(d.join("My Program")), licence: Some(d.join("My Program/COPYING")), lha: true };
+    let a = Answers { name: "Über \"Game\" 2".into(), version: "1.0".into(), id: "org.me.game".into(), files: Some(d.join("My Program")), licence: Some(d.join("My Program/COPYING")), lha: true, ..Default::default() };
     let toml = make(&d.join("installer/deep"), &a).unwrap();
     let t = std::fs::read_to_string(&toml).unwrap();
     assert!(t.contains("from = \"../../My Program/**\"") && !t.contains('@') && t.contains("# major.minor"), "{t}");

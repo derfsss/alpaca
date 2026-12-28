@@ -1,0 +1,32 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a manual or other documents. They always go to the same place, so the user is asked less. README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+place = "SYS:Documentation"      # its drawer goes in here
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence
+type = "licence"
+file = "licence.txt"
+# known = "MIT"                 # or, in place of file, one that Alpaca knows. "alpaca licences" lists them
+# copyright = "2026 Your Name"
+
+[[component]]
+id = "documents"
+name = "@NAME@"
+required = true
+files = [{ from = "files/**" }] # .guide, .pdf, .html, .txt and so on
+
+[[page]]                        # the last page. It can open a document
+type = "finish"
+file = "finish.md"

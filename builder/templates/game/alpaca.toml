@@ -1,0 +1,60 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a game with a component for extra data, and with saved games. README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence
+type = "licence"
+file = "licence.txt"
+# known = "MIT"                 # or, in place of file, one that Alpaca knows. "alpaca licences" lists them
+# copyright = "2026 Your Name"
+
+[[component]]
+id = "game"
+name = "@NAME@"
+description = "The game and its data"
+required = true
+files = [{ from = "files/game/**" }]
+
+[[component]]                   # large data that the game also works without
+id = "music"
+name = "Music"
+description = "Needs more room on the disk"
+files = [{ from = "files/music/**", to = "{drawer}/music" }]
+
+[[drawer]]                      # is there from the start, even if it is empty
+path = "{drawer}/saves"
+
+[[settings]]                    # the user's own. Updating leaves it alone, and uninstalling asks
+path = "{drawer}/saves"
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"
+
+# [[icon]]
+# for = "{drawer}/@NAME@"
+# picture = "art/game.png"
+# stack = 1000000               # in bytes
+
+[[requires]]
+memory = 128                    # MB
+
+# [[requires]]                  # "alpaca check" finds out what your game needs
+# library = "mesa.library"
+# later = true                  # the user may install it afterwards
+
+# [[page]]                      # under the progress bar, for trademarks and copyright of others
+# type = "progress"
+# file = "legal.md"

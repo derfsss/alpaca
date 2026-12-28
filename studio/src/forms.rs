@@ -292,7 +292,7 @@ fn new_page(p: &mut Project, kind: &str) {
         add_question(p, n);
         return;
     }
-    let (name, start) = match kind { "licence" => ("licence.txt", ""), "progress" => ("legal.md", "All trademarks belong to their owners.\n"), "finish" => ("finish.md", "# Finished\n\nDouble-click the program's icon to start it.\n"), _ => ("page.md", "# A new page\n\nWrite your text here.\n") };
+    let (name, start) = match kind { "licence" => ("licence.txt", "Put your licence here.\n"), "progress" => ("legal.md", "All trademarks belong to their owners.\n"), "finish" => ("finish.md", "# Finished\n\nDouble-click the program's icon to start it.\n"), _ => ("page.md", "# A new page\n\nWrite your text here.\n") };
     let (a, b) = name.split_once('.').unwrap();
     let file = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{a}-{n}.{b}") }).find(|f| !p.root.join(f).exists() && !p.texts.contains_key(&p.root.join(f))).unwrap();
     p.add("page", &[("type", kind.into()), ("file", file.as_str().into())]);
@@ -309,7 +309,7 @@ fn pages(ui: &mut Ui, f: &mut Form) {
     let line = |p: &Project, at: &str| {
         let i: usize = at.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0);
         let name = p.settings.as_ref().and_then(|s| s.pages.get(i)).map(|g| g.title.clone().unwrap_or_else(|| alpaca::pages::usual_title(g.kind).into())).unwrap_or_default();
-        Row { name: format!("Page {name}"), cells: vec![name, kind_name(&get(p, &format!("{at}.type"))).into(), get(p, &format!("{at}.file"))], ..Default::default() }
+        Row { name: format!("Page {name}"), cells: vec![name, kind_name(&get(p, &format!("{at}.type"))).into(), get(p, &format!("{at}.file")) + &get(p, &format!("{at}.known"))], ..Default::default() }
     };
     f.at.insert("page".into(), *f.page);
     let (_, at) = f.list(ui, "page", "page", 129.0, &[("Title", 2.0), ("Kind", 2.0), ("Text", 2.0)], &line, &[]);
@@ -325,7 +325,10 @@ fn pages(ui: &mut Ui, f: &mut Form) {
     let kind = get(f.p, &format!("{of}.type"));
     react::title(ui, kind_name(&kind));
     f.text(ui, &format!("{of}.title"), "Title", "In the list on the left", &f.p.settings.as_ref().and_then(|s| s.pages.get(at)).map(|g| alpaca::pages::usual_title(g.kind)).unwrap_or("").to_string(), false);
-    if kind == "form" { questions(ui, f, at) } else { page_text(ui, f, &of) }
+    if kind == "form" { questions(ui, f, at) } else if kind == "licence" {
+        if !terms(ui, f, &of, "{drawer}/LICENCE") { page_text(ui, f, &of) }
+        f.check(ui, &format!("{of}.agree"), "The user has to agree to it", "Most open licences don't ask for this: using the program is allowed without agreeing", true);
+    } else { page_text(ui, f, &of) }
 }
 fn page_text(ui: &mut Ui, f: &mut Form, of: &str) {
     f.file(ui, &format!("{of}.file"), "File", "A .md file can have headings, bold text, lists, links and pictures. Any other file is shown as it is", true);
@@ -369,15 +372,74 @@ fn questions(ui: &mut Ui, f: &mut Form, page: usize) {
         _ => { f.text(ui, &format!("{of}.default"), "At first", "", "", false); f.check(ui, &format!("{of}.required"), "It can't be left empty", "", false) }
     }
 }
+/// Whether later versions of a licence are allowed too. Nothing is chosen at first, because only the author can say it.
+pub fn versions(ui: &mut Ui, known: &str, wide: f32) -> Option<String> {
+    let id = known.trim_end_matches("-or-later").trim_end_matches("-only");
+    let shown = if known.ends_with("-or-later") { "This version or any later one" } else if known.ends_with("-only") { "Only this version" } else { "Please choose" };
+    react::chooser(ui, "Versions", shown, &["This version or any later one", "Only this version"], wide).map(|i| format!("{id}{}", if i == 0 { "-or-later" } else { "-only" }))
+}
+/// Which licence it is, and for one that Alpaca knows, everything that it asks for. False if it is a file.
+fn terms(ui: &mut Ui, f: &mut Form, of: &str, copy: &str) -> bool {
+    use alpaca::known;
+    let at = |k: &str| format!("{of}.{k}");
+    let now = get(f.p, &at("known"));
+    let id = now.trim_end_matches("-or-later").trim_end_matches("-only");
+    let k = known::all().iter().find(|k| k.id.eq_ignore_ascii_case(id));
+    row(ui, "Licence", "Alpaca brings the official texts of these", |ui, _| {
+        let names: Vec<String> = std::iter::once("A text of your own".into()).chain(known::all().iter().map(|k| k.title())).collect();
+        let w = ui.available_width();
+        let shown = k.map(|k| k.title()).unwrap_or_else(|| if now.is_empty() { names[0].clone() } else { now.clone() });
+        let Some(i) = react::chooser(ui, "Licence", &shown, &names.iter().map(String::as_str).collect::<Vec<_>>(), w) else { return };
+        if names[i] == shown { return }
+        if i == 0 {
+            for x in ["known", "copyright", "source", "notice", "copy"] { f.p.set(&at(x), None) }
+            f.p.set(&at("file"), Some("licence.txt".into()));
+        } else {
+            let k = &known::all()[i - 1];
+            // A new text that was never saved isn't needed any more.
+            let old = get(f.p, &at("file"));
+            if !old.is_empty() && !f.p.root.join(&old).exists() && f.p.text(&old).is_ok() { f.p.set_text(&old, String::new()) }
+            f.p.set(&at("file"), None);
+            f.p.set(&at("known"), Some(k.id.as_str().into()));
+            if !k.has_notice() { f.p.set(&at("notice"), None) }
+            if !k.asks_source() { f.p.set(&at("source"), None) }
+            if now.is_empty() {
+                f.p.set(&at("copy"), Some(copy.into()));
+                if of.starts_with("page") { f.p.set(&at("agree"), Some(false.into())) }
+            }
+        }
+    });
+    if now.is_empty() { return false }
+    let Some(k) = k else { wrong(ui, format!("Alpaca doesn't know the licence \"{now}\".")); return true };
+    row(ui, "", "", |ui, _| weak(ui, format!("By {}. {}.", k.by, k.origin())));
+    if k.asks_later() {
+        row(ui, "Versions", "Whether people may also use later versions of this licence", |ui, _| { let w = ui.available_width(); if let Some(v) = versions(ui, &now, w) { f.p.set(&at("known"), Some(v.as_str().into())) } });
+        if id == now { row(ui, "", "", |ui, _| wrong(ui, "This licence needs your choice.")); }
+    }
+    let texts = ["copyright", "source"].map(|x| get(f.p, &at(x)));
+    let asked = known::Terms { known: &if id == now && k.asks_later() { format!("{id}-only") } else { now.clone() }, of: "", copyright: Some(&texts[0]), source: Some(&texts[1]), notice: None, copy: None }.missing().unwrap_or_default();
+    let say = |ui: &mut Ui, what: &str, t: &str| if asked.iter().any(|a| a.0 == what) { row(ui, "", "", |ui, _| wrong(ui, t)); };
+    f.text(ui, &at("copyright"), "Copyright", "The year and who has the rights", if k.asks_copyright() { "2026 Your Name" } else { "not needed" }, k.asks_copyright());
+    say(ui, "copyright", "This licence needs a year and a name.");
+    if k.asks_source() {
+        f.text(ui, &at("source"), "Source code", "Who gets the program can also get its source code. A web address, or a place in the package", "https://...  or  {drawer}/Source", true);
+        say(ui, "source", "This licence asks where the source code is: a web address, or {drawer}/ and a place in the package.");
+    }
+    if k.has_notice() { f.file(ui, &at("notice"), "NOTICE file", "If the program has one, it has to go with it", false) }
+    f.text(ui, &at("copy"), "Install it as", "The text is also a file in the program's drawer", "no file", false);
+    true
+}
 fn licences(ui: &mut Ui, f: &mut Form) {
     react::title(ui, "Other people's licences");
     weak(ui, "For code of others in your program. They are shown behind \"Licences\", and the user doesn't have to agree to them. Your own licence is a page.");
-    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.file"))], ..Default::default() };
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.file")) + &get(p, &format!("{at}.known"))], ..Default::default() };
     let (add, i) = f.list(ui, "licence", "licence", 180.0, &[("For", 1.0), ("File", 1.0)], &line, &["Add"]);
     if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into())]) }
     let Some(i) = i else { return };
     f.text(ui, &format!("licence.{i}.name"), "What it is for", "", "zlib", true);
-    f.file(ui, &format!("licence.{i}.file"), "File", "", true);
+    let of = format!("licence.{i}");
+    let copy = format!("{{drawer}}/Licences/{}", get(f.p, &format!("{of}.name")).replace([':', '/', '\\'], "-"));
+    if !terms(ui, f, &of, &copy) { f.file(ui, &format!("{of}.file"), "File", "", true) }
 }
 
 fn look(ui: &mut Ui, f: &mut Form) {

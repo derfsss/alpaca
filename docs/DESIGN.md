@@ -107,6 +107,11 @@ all scripts, the window test, menu and dock entries, web addresses, choices, log
 and the two with a runtime that saves nothing went wrong, as they have to. The new pages and questions in the window were looked at in pictures;
 no script tests them. Not repeated: the X5000, and installers over 2 GB.
 
+**Version 1.5 on the X5000 (28 December 2026):** all suites came right except one check in `choices.py`, "a failure leaves nothing behind"
+(the others are fine). Its log had the right files, so a line of DevHub's own was probably taken for a file name; the script now only accepts
+names inside the drawer. It wasn't repeated there. Crash series: the first round is complete (1,244 put back, 1,561 finished, none
+wrong), and about half of the second (904 and 146, none wrong) before the machine was needed for something else. No power cuts there.
+
 **Open:** a long `intro` on a form page isn't wrapped and makes the window wider. An unpacked or taken over icon doesn't get new tooltypes: icons
 that are there stay the user's.
 
@@ -435,6 +440,18 @@ only parts that its runtime exception frees. `runtime/src/ctype.c` keeps out the
 differ from them. The "Licences..." button and `LICENCES` in the Shell show both under their own headings. Alpaca's never
 appear on a page that the user has to agree to.
 
+**Known licences** (the user, 28 December 2026: official texts from the official websites, with date and version).
+`builder/licences/` has the texts, and `index.toml` says for each where it is from, the day it was read, the date the site gives it, and its SHA-256.
+
+- `python builder/known.py` compares them with the websites, and `known.py write <id>` takes a new text over. It asks one after
+  another: six requests at once to gnu.org got the PC refused for hours. A text never comes from anywhere else than its publisher.
+- MIT, BSD, ISC and zlib have only a web page. The text is taken out of it, with a mark where the year and the name go.
+- The names are those of SPDX. "GPL-3.0" alone is refused, because only the author can say if later versions are allowed.
+- With `agree = false` the builder makes an ordinary page and an entry behind "Licences...". The runtime didn't have to change.
+- LGPL 3 consists of additions to GPL 3, so both texts are shown.
+- A test compares every word on the page and in the installed file with the original.
+- `builder/src/known.rs` says which licence asks for what. The window only shows it.
+
 ## Problem report
 
 When an installation has failed, everything is put back first. Then a text file `RAM:<drawer>-problem.txt` is written for
@@ -595,6 +612,8 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - Files are looked for in a thread, 0.3 seconds after the last key, and checking, building and unpacking run in threads too.
 - Its tests press the real buttons without a screen: `cargo test -p alpaca-studio`. With `STUDIO_PICTURES=<folder>` they also
   write pictures, and `ALPACA_PACKAGES=<file;file>` adds packages, which are only read.
+
+- **Menus** in a line under the title, because Windows has no menu bar at the top of the screen. What each does is in one place, also for the keys.
 
 **Still missing:** forms for menus, AmiDock, web addresses, assigns, startup lines, scripts, languages, downloads, restarts of
 single files and `[part_of]`; its own icon; the list of other people's licences, which it needs before anyone else gets it.

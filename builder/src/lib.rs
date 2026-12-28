@@ -4,6 +4,7 @@ pub mod edit;
 pub mod files;
 pub mod format;
 pub mod icon;
+pub mod known;
 pub mod language;
 pub mod lha;
 pub mod new;
@@ -69,6 +70,7 @@ pub fn check(settings_file: &Path, trace: Option<&Path>) -> Result<Vec<check::Fi
     let whom = |e: String| format!("{}: {e}", t.display());
     let trace = check::read_trace(&std::fs::read(t).map_err(|e| whom(e.to_string()))?).map_err(whom)?;
     let mut files = files;
+    known::add_files(&s, folder_of(settings_file), &mut files)?;
     files::add_icons(&s, folder_of(settings_file), &mut files)?;
     check::check(&s, &files, Some(&trace)).map_err(whom)
 }
@@ -80,6 +82,7 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     let mut files = files::collect(&s, root)?;
     let missing: Vec<_> = check::check(&s, &files, None)?.into_iter().filter(|f| matches!(f, check::Finding::Missing { certain: true, .. })).collect();
     if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
+    known::add_files(&s, root, &mut files)?;
     files::add_icons(&s, root, &mut files)?;
     let (look, mut actions) = (pages::collect(&s, root)?, actions::collect(&s)?);
     actions::earlier(&mut actions, &files)?;

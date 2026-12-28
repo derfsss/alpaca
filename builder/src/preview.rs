@@ -101,6 +101,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     p.buttons = ["_Back", "_Cancel", "_Unpack...", "Licence_s...", "Choose..."].map(button);
     // A page as its file is, or its translation if there is one.
     let mut problems = Vec::new();
+    let mut extra = Vec::new();
     let mut page = |file: &str| -> Vec<Line> {
         let original = root.join(file);
         let end = original.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
@@ -128,7 +129,13 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     for (i, g) in s.pages.iter().enumerate() {
         let (body, next) = match g.kind {
             PageKind::Text => (Body::Text(page(g.file.as_deref().unwrap_or(""))), "_Next"),
-            PageKind::Licence => (Body::Text(page(g.file.as_deref().unwrap_or(""))), "I _agree"),
+            PageKind::Licence => (Body::Text(match crate::known::of_page(g, s) {
+                None => page(g.file.as_deref().unwrap_or("")),
+                Some(t) => {
+                    let notice = t.notice.map(|n| read(&root.join(n)).map_err(|e| format!("{n}: {e}"))).transpose();
+                    match notice.and_then(|n| pages::plain(&t.text(n.as_deref())?)) { Ok(b) => lines(&b, &[]), Err(e) => { extra.push(e.clone()); vec![Line::Text(text(e))] } }
+                }
+            }), if g.agree { "I _agree" } else { "_Next" }),
             PageKind::Form => (Body::Form(tr(g.intro.as_deref().unwrap_or("")), g.fields.iter().map(|f| Question {
                 label: tr(&f.label), kind: f.kind, value: if f.default.is_empty() { f.choices.first().map(|c| tr(c)).unwrap_or_default() } else if f.kind == FieldKind::Choice { tr(&f.default) } else { f.default.clone() }, choices: f.choices.iter().map(|c| tr(c)).collect(),
             }).collect()), "_Next"),
@@ -196,6 +203,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     }
     steps.push(Step { title: last.map(title).unwrap_or_else(|| tr("Finished")), page: last, body: Body::Text(l), next: button("C_lose") });
     p.problems.extend(problems);
+    p.problems.extend(extra);
     p.steps = steps;
     p
 }

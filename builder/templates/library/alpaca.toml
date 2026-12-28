@@ -1,0 +1,40 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a library for LIBS:, with a component for programmers. README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# Alpaca finds out by itself whether the Amiga has to be restarted, because the old library may be in use
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence
+type = "licence"
+file = "licence.txt"
+# known = "MIT"                 # or, in place of file, one that Alpaca knows. "alpaca licences" lists them
+# copyright = "2026 Your Name"
+
+[[component]]
+id = "library"
+name = "@NAME@"
+description = "What programs need"
+required = true
+files = [
+  { from = "files/libs/*", to = "LIBS:" },      # an older version there is replaced, a newer one stays
+  { from = "files/guide/**" },
+]
+
+[[component]]                   # goes into a drawer of its own, which the user can change
+id = "sdk"
+name = "For programmers"
+description = "Include files and examples"
+selected = false                # not chosen at first
+drawer = "Work:@DRAWER@ SDK"
+files = [{ from = "files/sdk/**", to = "{component}" }]

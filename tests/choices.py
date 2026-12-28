@@ -16,8 +16,12 @@ def check(what, ok, more=''):
     global wrong
     wrong += not ok
     print('ok   ' if ok else 'WRONG', what, '' if ok else more, flush=True)
-def listing(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL FILES LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
-def drawers(drawer): return {l.strip().lower() for l in run(f'List {drawer} ALL DIRS LFORMAT "%p%n"').splitlines() if ':' in l and not l.startswith('run ')}
+def names(drawer, kind):
+    # Only names in this drawer: DevHub can add lines of its own that have a colon too
+    lines = (l.strip().lower() for l in run(f'List {drawer} ALL {kind} LFORMAT "%p%n"').splitlines())
+    return {l for l in lines if l.startswith(drawer.lower().rstrip('/'))}
+def listing(drawer): return names(drawer, 'FILES')
+def drawers(drawer): return names(drawer, 'DIRS')
 def text(f): return run(f'Type {f}')
 
 def make(name, version, backups='"ask"', never='', script='', own=f'{HERE}/SDK'):

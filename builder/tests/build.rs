@@ -428,7 +428,7 @@ fn licences_of_the_package() {
 /// Every template can be built as it is, and nothing is ever replaced.
 #[test]
 fn templates_can_be_built() {
-    for (name, _, list) in alpaca::new::TEMPLATES {
+    for alpaca::new::Template { name, files: list, .. } in &alpaca::new::TEMPLATES {
         let d = folder(&format!("new-{name}"), &[]).join("My Program_2.0");
         assert_eq!(alpaca::new::new(&d, name).unwrap().len(), list.len());
         let text = std::fs::read_to_string(d.join("alpaca.toml")).unwrap();
@@ -639,4 +639,56 @@ fn entries_for_the_menu_and_the_dock_name_programs_of_the_package() {
     error(&d, &body.replace("Pea", "Pea, green"), "without , < >");
     error(&d, &body.replace("Queue", ""), "needs a name");
     error(&d, &body.replace("component = \"a\"", "component = \"b\""), "no component");
+}
+
+/// A licence that Alpaca knows: its text is a page, or shown with the licences, and a file.
+#[test]
+fn known_licences() {
+    let d = folder("known", &[("p", b"x"), ("src/a.c", b"int a;"), ("NOTICE", b"Made by Them\n")]);
+    let files = one("{ from = \"p\" }, { from = \"src/*\", to = \"{drawer}/Source\" }");
+    let page = |more: &str| format!("[[page]]\ntype = \"licence\"\n{more}\n{files}");
+    let look = |body: &str| { make(&d, body).unwrap(); pages::collect(&settings::read(&d.join("alpaca.toml")).unwrap(), &d).unwrap() };
+    let has = |l: &pages::Look, i: u32, t: &str| String::from_utf8_lossy(&l.resources[i as usize].data).contains(t);
+    let gpl = "known = \"GPL-3.0-or-later\"\ncopyright = \"2026 Me\"\nsource = \"{drawer}/Source\"\ncopy = \"{drawer}/Docs/LICENCE\"\n";
+    let l = look(&page(gpl));
+    assert!(l.pages.len() == 1 && l.pages[0].kind == settings::PageKind::Licence);
+    for t in ["Test is free software", "Copyright (C) 2026 Me", "any later version", "The source code: {drawer}/Source", "END OF TERMS AND CONDITIONS"] { assert!(has(&l, l.pages[0].text, t), "{t}") }
+    // Shown without a question, it is a page like others, and still one of the licences.
+    let l = look(&page(&format!("{gpl}agree = false")));
+    assert_eq!(l.pages.iter().map(|p| p.kind).collect::<Vec<_>>(), [settings::PageKind::Text, settings::PageKind::Notice]);
+    assert_eq!(l.pages[0].text, l.pages[1].text);
+    let l = look(&page("known = \"Apache-2.0\"\ncopyright = \"2026 Me\"\nnotice = \"NOTICE\""));
+    assert!(has(&l, l.pages[0].text, "Made by Them"));
+    let l = look(&format!("[[licence]]\nname = \"zlib\"\nknown = \"Zlib\"\ncopyright = \"1995-2026 Jean-loup Gailly and Mark Adler\"\n{files}"));
+    assert!(l.pages[0].kind == settings::PageKind::Notice && has(&l, l.pages[0].text, "Copyright (C) 1995-2026 Jean-loup Gailly"));
+    // The file is in the installer.
+    std::fs::write(d.join("i"), make(&d, &page(gpl)).unwrap()).unwrap();
+    let out = d.join("out");
+    alpaca::unpack::Package::open(&d.join("i")).unwrap().unpack(&out, None, &mut |_, _| true).unwrap();
+    let mut found = files::find(&out, "**", &|| false).unwrap().into_iter().filter(|f| f.1.last().unwrap() == "LICENCE");
+    let text = std::fs::read_to_string(found.next().expect("the file").0).unwrap();
+    assert!(text.contains("END OF TERMS AND CONDITIONS") && text.lines().all(|l| l.len() < 100) && found.next().is_none());
+    for (more, wrong) in [
+        ("known = \"GPL-3.0\"", "GPL-3.0-or-later"), ("known = \"Mine\"", "no such licence"), ("known = \"MIT\"", "needs copyright"), ("known = \"MIT\"\ncopyright = \"Me\"", "a year and a name"),
+        ("known = \"GPL-3.0-only\"\ncopyright = \"2026 Me\"", "needs source"), ("known = \"MPL-2.0\"\nsource = \"ask me\"", "use a web address"), ("known = \"MPL-2.0\"\nsource = \"{drawer}/Sour\"", "nothing there"),
+        ("known = \"MIT\"\ncopyright = \"2026 Me\"\nnotice = \"NOTICE\"", "only the Apache"), ("known = \"MIT\"\ncopyright = \"2026 Me\"\ncopy = \"{drawer}/P\"", "already has a file"),
+        ("known = \"MIT\"\ncopyright = \"2026 Me\"\nfile = \"p\"", "both"), ("file = \"p\"\ncopyright = \"2026 Me\"", "only for a licence with known"), ("", "needs a file"),
+    ] { error(&d, &page(more), wrong) }
+}
+
+/// The New page of the window: every kind of software, with the user's own files and a known licence, can be built at once.
+#[test]
+fn every_kind_of_software_is_made_from_answers() {
+    let d = folder("answers", &[("mine/Prog", b"hello"), ("mine/data/x", b"y")]);
+    for t in &alpaca::new::TEMPLATES {
+        for (known, source) in [("", ""), ("MIT", ""), ("GPL-3.0-only", "https://example.org/a")] {
+            let to = d.join(format!("{}{known}", t.name));
+            let a = alpaca::new::Answers { name: "Tom's \"T\" & Co".into(), version: "1.0".into(), id: "org.test.tom".into(), files: Some(d.join("mine")), known: known.into(), copyright: if known.is_empty() { "".into() } else { "2026 Me".into() }, source: source.into(), template: t.name.into(), lha: true, ..Default::default() };
+            let f = alpaca::new::make(&to, &a).unwrap_or_else(|e| panic!("{} {known}: {e}", t.name));
+            let (s, _, _) = alpaca::build(&f, alpaca::RUNTIME).unwrap_or_else(|e| panic!("{} {known}: {e}", t.name));
+            assert_eq!(s.package.name, a.name);
+            assert_eq!(s.pages.iter().find(|p| p.kind == settings::PageKind::Licence).unwrap().known.as_deref().unwrap_or(""), if known.is_empty() && t.name == "port" { "GPL-3.0-or-later" } else { known });
+            assert!(!std::fs::read_to_string(&f).unwrap().contains("@NAME@"));
+        }
+    }
 }

@@ -12,7 +12,20 @@ How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are
 ## Using it
 
     alpaca new MyGame            start with a folder that can be built at once
-    alpaca new MyGame full       the same, showing nearly everything: also "choices", between the two
+    alpaca new MyGame game       the same for a game
+
+`alpaca templates` lists all of them. Each can be built as it is, and its comments say what to change:
+
+| Template | For |
+|---|---|
+| `simple`, `choices`, `full` | One program; components to choose from; an example of nearly everything |
+| `workbench` | A program for Workbench, with settings and icons |
+| `game` | A game with extra data and saved games |
+| `command` | A command for the Shell |
+| `library` | A shared library, with files for programmers |
+| `port` | A free program by somebody else, with its licence and source code |
+| `addon` | Something for a program that is there already |
+| `documents` | A manual or other documents |
 
 On Windows, in a folder with an `alpaca.toml`:
 
@@ -55,6 +68,7 @@ Everything else is optional:
 | New names for the user's settings | `[[convert]]` with `file` and `names` | [below](#settings-with-new-names) |
 | An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
 | A browser or another program that opens addresses | `[[url]]` with `name` and `program` | [below](#programs-for-web-addresses) |
+| A well-known licence, with its official text | `known` in `[[page]]` or `[[licence]]` | [below](#well-known-licences) |
 | Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
@@ -209,6 +223,27 @@ The installer stops at a file there that isn't from an earlier
 version, unless the line says `replace = "always"` or `"never"`. In a script, `alpaca.drawer("sdk")` is this drawer. In the Shell, the choices are `DRAWERS "sdk=Work:SDK"` and `BACKUPS BESIDE`, `NONE`
 or a drawer.
 
+### Well-known licences
+
+Alpaca has the official texts of the GNU licences, MPL, Apache, MIT, BSD, ISC, zlib, Boost, Unlicense and Creative Commons.
+`alpaca licences` lists them, with the version, the publisher, and the day on which the text was read there:
+
+```toml
+[[page]]
+type = "licence"
+known = "GPL-3.0-or-later"      # in place of file. GNU licences need -or-later or -only: may people use later versions?
+copyright = "2026 Your Name"
+source = "https://example.org/mygame"   # or a place in the package: {drawer}/Source
+copy = "{drawer}/LICENCE"       # optional: the text is also installed as this file
+agree = false                   # optional: it is shown, but the user doesn't have to agree to it
+```
+
+What a licence asks for has to be there, or `alpaca build` stops: `copyright` for most, and `source` for GPL, LGPL, AGPL and
+MPL. If `source` is a place in the package, there have to be files. The Apache License can have `notice`, the program's NOTICE
+file. All but `agree` work in `[[licence]]` too. The text itself is never changed: what belongs to your program is above it, and only
+the short licences, such as MIT, have the year and the name in the place that is meant for them. This helps you to
+keep to a licence, but it isn't legal advice.
+
 ### Copyright and trademarks
 
 A page of type `progress` is not a page of its own: its text stands under the progress bar while the files are installed.
@@ -351,9 +386,10 @@ to get the window. With arguments it works in the Shell:
 
 `AlpacaStudio.exe` does the same without a command line. It is new and not finished:
 
-- **New installer** asks for the name, the version and the folder with the program's files, and makes a package that can be built.
+- **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
 - **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga. What
   has no form yet is changed in "All settings", which is `alpaca.toml` itself. Your comments stay.
+- **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building

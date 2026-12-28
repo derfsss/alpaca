@@ -250,6 +250,19 @@ pub struct Page {
     pub kind: PageKind,
     pub file: Option<String>,
     pub title: Option<String>,
+    /// A licence that Alpaca knows, by its SPDX name, such as GPL-3.0-or-later. Then file isn't needed.
+    pub known: Option<String>,
+    /// The year and the holder: 2026 Your Name
+    pub copyright: Option<String>,
+    /// Where the source code is: a web address, or a place in the package.
+    pub source: Option<String>,
+    /// The NOTICE file that belongs to it. Only for the Apache License.
+    pub notice: Option<String>,
+    /// The text is also installed as this file: {drawer}/LICENCE
+    pub copy: Option<String>,
+    /// For a licence: the user has to agree to it. With false, it is only shown.
+    #[serde(default = "yes")]
+    pub agree: bool,
     /// For a form: a line above the questions.
     pub intro: Option<String>,
     #[serde(default, rename = "field")]
@@ -350,7 +363,17 @@ pub struct Component {
 #[serde(deny_unknown_fields)]
 pub struct Licence {
     pub name: String,
-    pub file: String,
+    pub file: Option<String>,
+    /// A licence that Alpaca knows, by its SPDX name, such as GPL-3.0-or-later. Then file isn't needed.
+    pub known: Option<String>,
+    /// The year and the holder: 2026 Your Name
+    pub copyright: Option<String>,
+    /// Where the source code is: a web address, or a place in the package.
+    pub source: Option<String>,
+    /// The NOTICE file that belongs to it. Only for the Apache License.
+    pub notice: Option<String>,
+    /// The text is also installed as this file: {drawer}/LICENCE
+    pub copy: Option<String>,
 }
 
 /// A file that alpaca check found, and that isn't needed.
@@ -509,7 +532,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     let mut fields = std::collections::HashSet::new();
     for p in &s.pages {
         let form = p.kind == PageKind::Form;
-        if form == p.file.is_some() { return Err(if form { "a page of type \"form\" has fields, not a file".into() } else { "a [[page]] needs a file".into() }) }
+        if p.kind != PageKind::Licence && (p.known.is_some() || !p.agree) { return Err("known and agree are only for a page of type \"licence\"".into()) }
+        one_text(&p.file, [&p.known, &p.copyright, &p.source, &p.notice, &p.copy], "[[page]]", form)?;
         if form == p.fields.is_empty() { return Err("a page of type \"form\" needs [[page.field]], and only that type can have it".into()) }
         if p.fields.len() > 8 { return Err("a form can have 8 fields. Make another page for the rest".into()) }
         for f in &p.fields {
@@ -526,7 +550,12 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             if !good { return Err(format!("field \"{}\": a choice needs 2 to 30 choices with the default among them, and a check is \"yes\" or \"no\"", f.id)) }
         }
     }
-    for l in &s.licences { if l.name.trim().is_empty() { return Err(format!("[[licence]] {}: say what it is for in name", l.file)) } shown(&l.name)?; }
+    for l in &s.licences {
+        if l.name.trim().is_empty() { return Err(format!("[[licence]] {}: say what it is for in name", l.file.as_deref().or(l.known.as_deref()).unwrap_or_default())) }
+        shown(&l.name)?;
+        one_text(&l.file, [&l.known, &l.copyright, &l.source, &l.notice, &l.copy], "[[licence]]", false)?;
+    }
+    for t in crate::known::terms(&s) { t.check()?; }
     for i in &s.ignore { if i.reason.trim().is_empty() { return Err(format!("[[ignore]] {}: say why it isn't needed", i.name)) } }
     for l in &s.languages { crate::language::names(&l.code)?; }
     let mut seen = std::collections::HashSet::new();
@@ -550,6 +579,15 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         }
     }
     Ok(s)
+}
+
+/// A page or licence has either a file or a known licence, and only that one has the rest of these.
+fn one_text(file: &Option<String>, known: [&Option<String>; 5], of: &str, form: bool) -> Result<(), String> {
+    if form && file.is_some() { return Err("a page of type \"form\" has fields, not a file".into()) }
+    if file.is_some() && known[0].is_some() { return Err(format!("a {of} can't have both file and known")) }
+    if file.is_none() && known[0].is_none() && !form { return Err(format!("a {of} needs a file")) }
+    if known[0].is_none() && known.iter().any(|k| k.is_some()) { return Err(format!("{of}: copyright, source, notice and copy are only for a licence with known")) }
+    Ok(())
 }
 
 /// 0.159 is fine for a beta. 0.0 means that there is no version.

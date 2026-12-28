@@ -5,6 +5,8 @@ use std::path::Path;
 macro_rules! file { ($to:literal, $from:literal) => { ($to, include_bytes!(concat!("../", $from)).as_slice()) } }
 type Files = &'static [(&'static str, &'static [u8])];
 
+const WELCOME: (&str, &[u8]) = file!("welcome.md", "templates/simple/welcome.md");
+const LICENCE: (&str, &[u8]) = file!("licence.txt", "templates/simple/licence.txt");
 const SIMPLE: Files = &[
     file!("alpaca.toml", "templates/simple/alpaca.toml"), file!("welcome.md", "templates/simple/welcome.md"),
     file!("licence.txt", "templates/simple/licence.txt"), file!("files/ReadMe", "templates/simple/ReadMe"),
@@ -22,16 +24,48 @@ const FULL: Files = &[
     file!("files/extras/ReadMe", "templates/simple/ReadMe"),
     file!("art/installer.png", "art/installer.png"), file!("art/drawer.png", "art/installer.png"),
 ];
-pub const TEMPLATES: [(&str, &str, Files); 3] = [
-    ("simple", "one program with a welcome page and a licence", SIMPLE),
-    ("choices", "the same, and the user chooses components", CHOICES),
-    ("full", "also questions, German texts, icons, an assign, a script and an .lha", FULL),
+const WORKBENCH: Files = &[
+    file!("alpaca.toml", "templates/workbench/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
+const GAME: Files = &[
+    file!("alpaca.toml", "templates/game/alpaca.toml"), WELCOME, LICENCE, file!("files/game/ReadMe", "templates/simple/ReadMe"), file!("files/music/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
+];
+const COMMAND: Files = &[
+    file!("alpaca.toml", "templates/command/alpaca.toml"), WELCOME, LICENCE, file!("files/command/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"),
+];
+const LIBRARY: Files = &[
+    file!("alpaca.toml", "templates/library/alpaca.toml"), WELCOME, LICENCE, file!("files/libs/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("files/sdk/ReadMe", "templates/simple/ReadMe"),
+];
+const PORT: Files = &[
+    file!("alpaca.toml", "templates/port/alpaca.toml"), WELCOME, file!("files/program/ReadMe", "templates/simple/ReadMe"), file!("files/source/ReadMe", "templates/simple/ReadMe"),
+];
+const ADDON: Files = &[
+    file!("alpaca.toml", "templates/addon/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"),
+];
+const DOCUMENTS: Files = &[
+    file!("alpaca.toml", "templates/documents/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"), file!("finish.md", "templates/documents/finish.md"),
+];
+pub struct Template { pub name: &'static str, pub title: &'static str, pub about: &'static str, pub files: Files }
+/// The first three show what Alpaca can do, and the others are for a kind of software.
+pub static TEMPLATES: [Template; 10] = [
+    Template { name: "simple", title: "One program", about: "one program with a welcome page and a licence", files: SIMPLE },
+    Template { name: "choices", title: "Components to choose from", about: "the same, and the user chooses components", files: CHOICES },
+    Template { name: "full", title: "An example of nearly everything", about: "also questions, German texts, icons, an assign, a script and an .lha", files: FULL },
+    Template { name: "workbench", title: "A program for Workbench", about: "a program for Workbench", files: WORKBENCH },
+    Template { name: "game", title: "A game", about: "a game with saved games and extra data", files: GAME },
+    Template { name: "command", title: "A command for the Shell", about: "a command for the Shell", files: COMMAND },
+    Template { name: "library", title: "A shared library", about: "a shared library with files for programmers", files: LIBRARY },
+    Template { name: "port", title: "A port of a free program", about: "a free program by somebody else, for AmigaOS 4", files: PORT },
+    Template { name: "addon", title: "An add-on for another program", about: "something for a program that is there already", files: ADDON },
+    Template { name: "documents", title: "Documents", about: "documents, without a program", files: DOCUMENTS },
+];
+fn template(name: &str) -> Result<&'static Template, String> {
+    TEMPLATES.iter().find(|t| t.name == name).ok_or_else(|| format!("there is no template \"{name}\". Use one of {}", TEMPLATES.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")))
+}
 
 /// Writes the files and returns their names. The program gets the name of the folder.
-pub fn new(folder: &Path, template: &str) -> Result<Vec<&'static str>, String> {
-    let list = TEMPLATES.iter().find(|t| t.0 == template).map(|t| t.2)
-        .ok_or_else(|| format!("there is no template \"{template}\". Use one of {}", TEMPLATES.map(|t| t.0).join(", ")))?;
+pub fn new(folder: &Path, template: &str) -> Result<Vec<String>, String> {
+    let list = self::template(template)?.files;
     let whole = std::path::absolute(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let name = whole.file_name().and_then(|n| n.to_str()).unwrap_or("");
     // The name goes into a settings file, a script and AmigaDOS names, so it has to be a plain one.
@@ -41,18 +75,21 @@ pub fn new(folder: &Path, template: &str) -> Result<Vec<&'static str>, String> {
     check_part(name)?;
     let id = name.to_ascii_lowercase().replace([' ', '_'], "-");
     let assign: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
-    if let Some(f) = list.iter().find(|f| folder.join(f.0).exists()) {
-        return Err(format!("{} exists already, so nothing was written", folder.join(f.0).display()));
-    }
-    for (to, data) in list {
+    let id = &id;
+    let fill = |t: &str| t.replace("@NAME@", name).replace("@ID@", id).replace("@DRAWER@", name).replace("@ASSIGN@", &assign);
+    write(folder, list.iter().map(|(to, data)| (fill(to), filled(data, &fill))).collect())
+}
+fn filled(data: &[u8], fill: &dyn Fn(&str) -> String) -> Vec<u8> { std::str::from_utf8(data).map_or_else(|_| data.to_vec(), |t| fill(&t.replace("\r\n", "\n")).into_bytes()) }
+/// Writes all of them, or none if one is there already.
+fn write(folder: &Path, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>, String> {
+    if let Some(f) = files.iter().find(|f| folder.join(&f.0).exists()) { return Err(format!("{} exists already, so nothing was written", folder.join(&f.0).display())) }
+    for (to, data) in &files {
         let path = folder.join(to);
         let whom = |e: std::io::Error| format!("{}: {e}", path.display());
         std::fs::create_dir_all(path.parent().unwrap()).map_err(whom)?;
-        let text = std::str::from_utf8(data).map(|t| t.replace("\r\n", "\n").replace("@NAME@", name).replace("@ID@", &id).replace("@DRAWER@", name).replace("@ASSIGN@", &assign));
-        let bytes = text.map_or_else(|_| data.to_vec(), String::into_bytes);
-        std::fs::File::create_new(&path).and_then(|mut f| std::io::Write::write_all(&mut f, &bytes)).map_err(whom)?;
+        std::fs::File::create_new(&path).and_then(|mut f| std::io::Write::write_all(&mut f, data)).map_err(whom)?;
     }
-    Ok(list.iter().map(|f| f.0).collect())
+    Ok(files.into_iter().map(|f| f.0).collect())
 }
 
 /// What a window asks for a new package.
@@ -64,6 +101,12 @@ pub struct Answers {
     /// The folder with the program's files. They stay where they are.
     pub files: Option<std::path::PathBuf>,
     pub licence: Option<std::path::PathBuf>,
+    /// Or one that Alpaca knows, and what it asks for.
+    pub known: String,
+    pub copyright: String,
+    pub source: String,
+    /// The name of a template, or "" for the simple one.
+    pub template: String,
     pub lha: bool,
 }
 
@@ -82,26 +125,53 @@ pub fn way(from: &Path, to: &Path) -> String {
 
 /// Makes the folder with a package for this program. Nothing that exists is replaced. Returns the settings file.
 pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
-    let text = |i: usize| std::str::from_utf8(SIMPLE[i].1).unwrap().replace("\r\n", "\n");
+    use crate::edit::{self, Val};
+    let list = template(if a.template.is_empty() { "simple" } else { &a.template })?.files;
     let name = a.name.trim();
     let drawer: String = name.chars().filter(|c| !":/\\\"".contains(*c)).collect();
-    let mut t = text(0).lines().map(|l| if l.contains("change it before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
-    t = t.replace("# The installer of @NAME@.", &format!("# The installer of {name}.")).replace("@NAME@", "x").replace("@DRAWER@", "x");
-    let mut set = |path: &str, v: &str| -> Result<(), String> { t = crate::edit::set(&t, path, Some(&v.into()))?; Ok(()) };
-    for (path, v) in [("package.id", a.id.trim()), ("package.name", name), ("package.version", a.version.trim()), ("package.drawer", drawer.trim()), ("component.0.name", name)] { set(path, v)? }
-    if let Some(f) = &a.files { set("component.0.files.0.from", &format!("{}/**", way(folder, f)))? }
-    if let Some(l) = &a.licence { set("page.1.file", &way(folder, l))? }
-    if a.lha { t = crate::edit::set(&t, "output.make", Some(&crate::edit::Val::List(vec!["file".into(), "lha".into()])))? }
-    crate::settings::parse(&t)?;
-    let mut files = vec![("alpaca.toml", t), ("welcome.md", text(1).replace("@NAME@", name))];
-    if a.licence.is_none() { files.push(("licence.txt", text(2).replace("@NAME@", name))) }
-    if a.files.is_none() { files.push(("files/ReadMe", text(3).replace("@NAME@", name))) }
-    if let Some(f) = files.iter().find(|f| folder.join(f.0).exists()) { return Err(format!("{} exists already, so nothing was written", folder.join(f.0).display())) }
-    for (to, data) in &files {
-        let path = folder.join(to);
-        let whom = |e: std::io::Error| format!("{}: {e}", path.display());
-        std::fs::create_dir_all(path.parent().unwrap()).map_err(whom)?;
-        std::fs::File::create_new(&path).and_then(|mut f| std::io::Write::write_all(&mut f, data.as_bytes())).map_err(whom)?;
+    let drawer = drawer.trim();
+    let assign: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_uppercase();
+    let plain = |t: &str| t.replace("@NAME@", name).replace("@DRAWER@", drawer).replace("@ASSIGN@", &assign);
+    // In the settings the name stands between quotation marks.
+    let quoted = |t: &str| t.replace('\\', "\\\\").replace('"', "\\\"");
+    let fill = |t: &str| t.replace("@NAME@", &quoted(name)).replace("@DRAWER@", &quoted(drawer)).replace("@ASSIGN@", &assign).replace("@ID@", "x");
+    let lua = |t: &str| fill(&t.replace("@NAME@", &name.replace('\'', "@Q@"))).replace("@Q@", "\\'");
+    let mut files: Vec<(String, Vec<u8>)> = list.iter().map(|(to, data)| (plain(to), filled(data, if to.ends_with(".toml") { &fill } else if to.ends_with(".lua") { &lua } else { &plain }))).collect();
+    let mut t = String::from_utf8(files.remove(0).1).unwrap();
+    t = t.lines().map(|l| if l.contains("change it before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
+    let set = |t: &mut String, path: &str, v: Option<Val>| -> Result<(), String> { *t = edit::set(t, path, v.as_ref())?; Ok(()) };
+    set(&mut t, "package.id", Some(a.id.trim().into()))?;
+    set(&mut t, "package.version", Some(a.version.trim().into()))?;
+    // The program's files take the place of the examples in the first component.
+    if let Some(f) = &a.files {
+        let doc = edit::Doc::new(&t)?;
+        let old = doc.text("component.0.files.0.from").unwrap_or_default();
+        files.retain(|f| !f.0.starts_with(old.trim_end_matches('*')));
+        // A page can't open an example that isn't there any more.
+        for f in files.iter_mut().filter(|f| f.0.ends_with(".md")) {
+            let text = String::from_utf8_lossy(&f.1).lines().filter(|l| !l.contains("]({drawer}/")).collect::<Vec<_>>().join("\n");
+            f.1 = (text.trim_end().to_string() + "\n").into_bytes();
+        }
+        set(&mut t, "component.0.files.0.from", Some(format!("{}/{}", way(folder, f), if old.ends_with("**") { "**" } else { "*" }).as_str().into()))?;
     }
+    let doc = edit::Doc::new(&t)?;
+    let page = (0..doc.count("page")).find(|i| doc.text(&format!("page.{i}.type")).as_deref() == Some("licence")).map(|i| format!("page.{i}"));
+    if let Some(p) = page && (!a.known.is_empty() || a.licence.is_some()) {
+        files.retain(|f| f.0 != "licence.txt");
+        let text = |s: &str| (!s.trim().is_empty()).then(|| Val::from(s.trim()));
+        for k in ["file", "known", "copyright", "source", "copy", "agree"] { set(&mut t, &format!("{p}.{k}"), None)? }
+        if let Some(l) = &a.licence { set(&mut t, &format!("{p}.file"), Some(way(folder, l).as_str().into()))? } else {
+            set(&mut t, &format!("{p}.known"), text(&a.known))?;
+            set(&mut t, &format!("{p}.copyright"), text(&a.copyright))?;
+            set(&mut t, &format!("{p}.source"), text(&a.source))?;
+            set(&mut t, &format!("{p}.copy"), Some("{drawer}/LICENCE".into()))?;
+            set(&mut t, &format!("{p}.agree"), Some(false.into()))?;
+        }
+    }
+    let kinds = if a.lha { vec!["file".into(), "lha".into()] } else { vec!["file".into()] };
+    if a.lha || edit::Doc::new(&t)?.has("output.make") { set(&mut t, "output.make", Some(Val::List(kinds)))? }
+    crate::settings::parse(&t)?;
+    files.insert(0, ("alpaca.toml".into(), t.into_bytes()));
+    write(folder, files)?;
     Ok(folder.join("alpaca.toml"))
 }

@@ -1,0 +1,196 @@
+# Where the texts beside this file are from. known.py reads them again and fills in the last three lines of each.
+# published: the date in the text of the licence itself, if there is one. version: empty for those that have no versions.
+# read: when known.py fetched the text. changed: the date that the site gives for its file.
+# page: the site has it only on a web page, so known.py takes the words out of it. @COPYRIGHT@ is where the year and the holder go.
+
+[[licence]]
+id = "GPL-2.0"
+name = "GNU General Public License"
+version = "2"
+by = "Free Software Foundation"
+published = "June 1991"
+url = "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"
+sha256 = ""
+read = ""
+changed = ""
+
+[[licence]]
+id = "GPL-3.0"
+name = "GNU General Public License"
+version = "3"
+by = "Free Software Foundation"
+published = "29 June 2007"
+url = "https://www.gnu.org/licenses/gpl-3.0.txt"
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+read = "2026-12-28"
+changed = "2017-09-30"
+
+[[licence]]
+id = "LGPL-2.1"
+name = "GNU Lesser General Public License"
+version = "2.1"
+by = "Free Software Foundation"
+published = "February 1999"
+url = "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"
+sha256 = ""
+read = ""
+changed = ""
+
+[[licence]]
+id = "LGPL-3.0"
+name = "GNU Lesser General Public License"
+version = "3"
+by = "Free Software Foundation"
+published = "29 June 2007"
+url = "https://www.gnu.org/licenses/lgpl-3.0.txt"
+sha256 = "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+read = "2026-12-28"
+changed = "2017-09-30"
+
+[[licence]]
+id = "AGPL-3.0"
+name = "GNU Affero General Public License"
+version = "3"
+by = "Free Software Foundation"
+published = "19 November 2007"
+url = "https://www.gnu.org/licenses/agpl-3.0.txt"
+sha256 = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+read = "2026-12-28"
+changed = "2017-09-30"
+
+[[licence]]
+id = "MPL-2.0"
+name = "Mozilla Public License"
+version = "2.0"
+by = "Mozilla"
+published = ""
+url = "https://www.mozilla.org/media/MPL/2.0/index.txt"
+sha256 = "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+read = "2026-12-28"
+changed = "2026-08-10"
+
+[[licence]]
+id = "Apache-2.0"
+name = "Apache License"
+version = "2.0"
+by = "Apache Software Foundation"
+published = "January 2004"
+url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+read = "2026-12-28"
+changed = "2025-12-28"
+
+[[licence]]
+id = "MIT"
+name = "MIT License"
+version = ""
+by = "Open Source Initiative"
+published = ""
+url = "https://opensource.org/license/mit"
+page = true
+sha256 = "fcfa41530070e62ff64d75f827ad7a7d0c6aa1f823dfcac2ca78db33b65fc7a9"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "BSD-2-Clause"
+name = "BSD License, 2 clauses"
+version = ""
+by = "Open Source Initiative"
+published = ""
+url = "https://opensource.org/license/bsd-2-clause"
+page = true
+sha256 = "8522edcb784d8ce0ea645c6cb24db51a6beea11427d606001d557a71ae32e652"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "BSD-3-Clause"
+name = "BSD License, 3 clauses"
+version = ""
+by = "Open Source Initiative"
+published = ""
+url = "https://opensource.org/license/bsd-3-clause"
+page = true
+sha256 = "44f3f32a6a51d934ef7bc546eec09a19d5e05092049ac283f6490021f9a1abb6"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "ISC"
+name = "ISC License"
+version = ""
+by = "Open Source Initiative"
+published = ""
+url = "https://opensource.org/license/isc-license-txt"
+page = true
+sha256 = "41058e81c0c00808fd84ec5eef8495382b325fc1d3dde106b931830c33d1ce9b"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "Zlib"
+name = "zlib License"
+version = ""
+by = "zlib.net"
+published = ""
+url = "https://zlib.net/zlib_license.html"
+page = true
+sha256 = "ce82f40a93da433d79b6b127e6270d22c072f87c29ce03fc0729a34ec0ae6cac"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "BSL-1.0"
+name = "Boost Software License"
+version = "1.0"
+by = "Boost"
+published = "17 August 2003"
+url = "https://www.boost.org/LICENSE_1_0.txt"
+sha256 = "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+read = "2026-12-28"
+changed = ""
+
+[[licence]]
+id = "Unlicense"
+name = "The Unlicense"
+version = ""
+by = "unlicense.org"
+published = ""
+url = "https://unlicense.org/UNLICENSE"
+sha256 = "b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c"
+read = "2026-12-28"
+changed = "2026-08-26"
+
+[[licence]]
+id = "CC0-1.0"
+name = "CC0 (public domain)"
+version = "1.0"
+by = "Creative Commons"
+published = ""
+url = "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt"
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+read = "2026-12-28"
+changed = "2023-09-11"
+
+[[licence]]
+id = "CC-BY-4.0"
+name = "Creative Commons Attribution"
+version = "4.0"
+by = "Creative Commons"
+published = ""
+url = "https://creativecommons.org/licenses/by/4.0/legalcode.txt"
+sha256 = "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+read = "2026-12-28"
+changed = "2023-09-11"
+
+[[licence]]
+id = "CC-BY-SA-4.0"
+name = "Creative Commons Attribution-ShareAlike"
+version = "4.0"
+by = "Creative Commons"
+published = ""
+url = "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt"
+sha256 = "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+read = "2026-12-28"
+changed = "2023-09-11"

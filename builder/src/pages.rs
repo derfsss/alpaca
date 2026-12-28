@@ -46,6 +46,11 @@ impl Look {
         let data = if markdown { self::markdown(&text, &mut |f| self.picture(&folder.join(f))) } else { plain(&text) }.map_err(whom)?;
         self.add(Resource { picture: None, data })
     }
+    /// A licence that Alpaca knows.
+    fn known(&mut self, t: &crate::known::Terms, root: &Path) -> Result<u32, String> {
+        let notice = t.notice.map(|n| std::fs::read_to_string(root.join(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
+        self.add(Resource { picture: None, data: plain(&t.text(notice.as_deref())?)? })
+    }
     fn add(&mut self, r: Resource) -> Result<u32, String> {
         let i = self.resources.iter().position(|o| *o == r).unwrap_or_else(|| { self.resources.push(r); self.resources.len() - 1 });
         Ok(i as u32)
@@ -72,8 +77,15 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
                 }
             }
         }
+        if let Some(t) = crate::known::of_page(p, s) { text = look.known(&t, root)? }
         let title = p.title.clone().unwrap_or_else(|| usual_title(p.kind).into());
-        look.pages.push(Page { kind: p.kind, title: shown(&title)?, text });
+        // One that nobody has to agree to is a page like others.
+        look.pages.push(Page { kind: if p.agree { p.kind } else { PageKind::Text }, title: shown(&title)?, text });
+    }
+    // It is still a licence of the package, so "Licences" shows it.
+    for (i, _) in s.pages.iter().enumerate().filter(|(_, p)| !p.agree) {
+        let text = look.pages[i].text;
+        look.pages.push(Page { kind: PageKind::Notice, title: shown(&s.package.name)?, text });
     }
     // Before the installation the documents aren't there yet.
     let last = |n: u32| look.pages.iter().any(|p| p.kind == PageKind::Finish && p.text == n) || look.languages.iter().any(|l| l.pages.iter().any(|(from, to)| *to == n && look.pages.iter().any(|p| p.kind == PageKind::Finish && p.text == *from)));
@@ -86,7 +98,11 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     }
     look.documents = found;
     for l in &s.licences {
-        let text = look.text(&root.join(&l.file), root)?;
+        let text = match (&l.file, crate::known::of_licence(l)) {
+            (_, Some(t)) => look.known(&t, root)?,
+            (Some(f), _) => look.text(&root.join(f), root)?,
+            _ => return Err(format!("[[licence]] {} needs a file", l.name)),
+        };
         look.pages.push(Page { kind: PageKind::Notice, title: shown(&l.name)?, text });
     }
     if let Some(f) = &s.scripts.file {
@@ -120,6 +136,9 @@ fn simple(s: &str) -> Result<Vec<u8>, String> {
     }
     shown(&t)
 }
+
+/// The same for a text with several lines.
+pub fn simple_lines(s: &str) -> Result<Vec<u8>, String> { Ok(s.lines().map(simple).collect::<Result<Vec<_>, _>>()?.join(&b'\n')) }
 
 /// A text without Markdown keeps its lines.
 /// Most licences have line ends at 70 or 80 characters. The window wraps lines itself, so those would leave ragged ones.

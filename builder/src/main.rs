@@ -3,10 +3,12 @@ use std::process::ExitCode;
 
 const HELP: &str = concat!("Alpaca ", env!("CARGO_PKG_VERSION"), ": makes self-running installers for AmigaOS 4
 
-  alpaca new <folder> [<template>]            start a package: simple, choices or full
+  alpaca new <folder> [<template>]            start a package for this kind of software
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
   alpaca check [<alpaca.toml>]                which files does the package still need?
          ... --trace <file>                   and what did a test run on an Amiga open?
+  alpaca templates                            the kinds of software that \"new\" knows
+  alpaca licences                             the licences that Alpaca knows, with their texts
   alpaca tracer [-o <file>]                   write AlpacaTrace, the Amiga program for that test run
   alpaca sum <file>                           the checksum and size of a file, for a download
   alpaca --version | --help");
@@ -22,6 +24,8 @@ fn run() -> Result<(), String> {
     let (settings, out) = match words[..] {
         ["--version"] => { println!("alpaca {}", env!("CARGO_PKG_VERSION")); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
+        ["templates"] => { for t in &alpaca::new::TEMPLATES { println!("{:<12}{}", t.name, t.about) } return Ok(()) }
+        ["licences"] => { licences(); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),
         ["check", s] if !s.starts_with('-') => return check(s, None),
@@ -46,6 +50,15 @@ fn new(folder: &str, template: &str) -> Result<(), String> {
     for f in alpaca::new::new(folder.as_ref(), template)? { println!("{}", std::path::Path::new(folder).join(f).display()) }
     println!("\nPut your files in, change alpaca.toml, and run \"alpaca build\" in {folder}.");
     Ok(())
+}
+
+fn licences() {
+    println!("For known = \"...\" in a [[page]] of type \"licence\" or a [[licence]]:\n");
+    for k in alpaca::known::all() {
+        let names = if k.asks_later() { format!("{0}-or-later, {0}-only", k.id) } else { k.id.clone() };
+        let asks: Vec<_> = [(k.asks_copyright(), "copyright"), (k.asks_source(), "source")].iter().filter(|a| a.0).map(|a| a.1).collect();
+        println!("{names}\n    {}, by {}\n    {}{}", k.title(), k.by, k.origin(), if asks.is_empty() { String::new() } else { format!("\n    It needs {}", asks.join(" and ")) });
+    }
 }
 
 fn sum(file: &str) -> Result<(), String> {

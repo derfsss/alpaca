@@ -1,0 +1,33 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a command that is used in the Shell. README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence
+type = "licence"
+file = "licence.txt"
+# known = "MIT"                 # or, in place of file, one that Alpaca knows. "alpaca licences" lists them
+# copyright = "2026 Your Name"
+
+[[component]]
+id = "command"
+name = "@NAME@"
+required = true
+files = [
+  { from = "files/command/*", to = "C:" },      # an older version there is replaced, if both have a $VER:
+  { from = "files/guide/**" },                  # its documents go into the program's drawer
+]
+
+# [[startup]]                   # a line for S:User-Startup, between marks, so that uninstalling finds it
+# line = "@NAME@ QUIET"

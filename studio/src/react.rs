@@ -327,6 +327,40 @@ pub fn chooser(ui: &mut Ui, name: &str, shown: &str, choices: &[&str], width: f3
     });
     hit
 }
+/// One menu: its name and its lines, each with its key and whether it can be chosen. An empty line is a groove.
+pub type Menu<'a> = (&'a str, Vec<(&'a str, &'a str, bool)>);
+/// The line with the menus. Gives the name of the line that was chosen.
+pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>]) -> Option<&'a str> {
+    let mut hit = None;
+    let font = || FontId::proportional(SIZE);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (name, lines) in l {
+            let g = ui.painter().layout_no_wrap(name.to_string(), font(), TEXT);
+            let (r, a) = ui.allocate_exact_size(vec2(g.size().x + 20.0, 20.0), Sense::click());
+            a.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{name} menu")));
+            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&a));
+            if open || a.hovered() || a.has_focus() { ui.painter().rect_filled(r, 0.0, FILL); }
+            ui.painter().galley(r.center() - g.size() / 2.0, g, TEXT);
+            egui::Popup::menu(&a).gap(0.0).frame(egui::Frame::new().fill(hex(0xe7e7e7)).stroke(Stroke::new(1.0, EDGE)).inner_margin(2)).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let wide = |t: &str| ui.painter().layout_no_wrap(t.into(), font(), TEXT).size().x;
+                let w = lines.iter().map(|x| wide(x.0) + wide(x.1)).fold(110.0, f32::max) + 44.0;
+                for (t, keys, on) in lines {
+                    if t.is_empty() { let (r, _) = ui.allocate_exact_size(vec2(w, 7.0), Sense::hover()); groove(ui.painter(), r.left() + 2.0, r.right() - 2.0, r.center().y); continue }
+                    let (r, a) = ui.allocate_exact_size(vec2(w, 19.0), if *on { Sense::click() } else { Sense::hover() });
+                    a.widget_info(|| WidgetInfo::labeled(Role::Button, *on, format!("{name}: {t}")));
+                    if *on && (a.hovered() || a.has_focus()) { ui.painter().rect_filled(r, 0.0, FILL); }
+                    let c = if *on { TEXT } else { OFF };
+                    ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, t, font(), c);
+                    ui.painter().text(r.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, keys, font(), c);
+                    if a.clicked() { hit = Some(*t); ui.close() }
+                }
+            });
+        }
+    });
+    hit
+}
 /// A field for text, one line or several.
 pub fn edit(ui: &mut Ui, e: TextEdit<'_>) -> Response {
     let a = ui.add(e.frame(egui::Frame::new().fill(WELL).inner_margin(egui::Margin { left: 5, right: 4, top: 4, bottom: 2 })).min_size(vec2(0.0, HIGH)));
@@ -470,7 +504,7 @@ pub fn list(ui: &mut Ui, salt: &str, height: f32, columns: &[(&str, f32)], n: us
 /* ---- the toolbar ---- */
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Glyph { New, Open, Save, Undo, Redo, Check, Build, Unpack }
+pub enum Glyph { New, Open, Save, Undo, Redo, Check, Build, Preview, Unpack }
 fn glyph(p: &Painter, g: Glyph, c: Pos2, s: f32, on: bool) {
     let f = |c: Color32| if on { c } else { c.gamma_multiply(0.35) };
     let q = |x: f32, y: f32| c + vec2(x, y) * s;
@@ -487,6 +521,13 @@ fn glyph(p: &Painter, g: Glyph, c: Pos2, s: f32, on: bool) {
             shape(&[(m * -11.0, 0.0), (m * -9.0, -9.0), (m * -2.0, -1.0)], 0x4a72b8);
         }
         Glyph::Check => { p.line_segment([q(3.0, 3.0), q(10.0, 10.0)], Stroke::new(4.0 * s, f(hex(0xc08040)))); p.circle(q(-2.0, -2.0), 7.0 * s, f(hex(0xd8ecff)), Stroke::new(2.0 * s, f(hex(0x505868)))); }
+        // A small window with a list and a text
+        Glyph::Preview => {
+            shape(&[(-12.0, -9.0), (12.0, -9.0), (12.0, 9.0), (-12.0, 9.0)], 0xffffff);
+            shape(&[(-12.0, -9.0), (12.0, -9.0), (12.0, -5.0), (-12.0, -5.0)], 0x638ace);
+            shape(&[(-12.0, -5.0), (-5.0, -5.0), (-5.0, 9.0), (-12.0, 9.0)], 0xcecfce);
+            for y in [-1.0, 2.0, 5.0] { p.line_segment([q(-2.0, y), q(if y > 4.0 { 5.0 } else { 9.0 }, y)], line); }
+        }
         Glyph::Build | Glyph::Unpack => {
             shape(&[(-10.0, -1.0), (10.0, -1.0), (8.0, 10.0), (-8.0, 10.0)], 0xc89858);
             shape(&[(-10.0, -1.0), (-13.0, -5.0), (-3.0, -5.0), (0.0, -1.0)], 0xe0b87c);

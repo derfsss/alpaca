@@ -1,0 +1,45 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a port of a program with an open licence. Whoever gets the program can also get its source code. README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # the licence of the original. Alpaca brings the text. "alpaca licences" lists what it knows
+type = "licence"
+known = "GPL-3.0-or-later"
+copyright = "2026 The Original Author, AmigaOS 4 version 2026 Your Name"
+source = "{drawer}/Source"      # this licence asks for it. A web address is possible too
+copy = "{drawer}/LICENCE"       # the text is also installed as a file
+agree = false                   # it is shown, but nobody has to agree to it before using the program
+
+[[licence]]                     # code of others that is in the program. Shown behind "Licences"
+name = "A library in it"
+known = "MIT"
+copyright = "2026 Its Author"
+
+[[component]]
+id = "program"
+name = "@NAME@"
+required = true
+files = [{ from = "files/program/**" }]
+
+[[component]]
+id = "source"
+name = "Source code"
+description = "For programmers"
+files = [{ from = "files/source/**", to = "{drawer}/Source" }]
+
+# [[requires]]                  # "alpaca check" finds out what the program needs
+# library = "clib4.library"
+# version = "2.1"
+# later = true                  # the user may install it afterwards
