@@ -78,7 +78,7 @@ impl Studio {
         ui.horizontal(|ui| {
             let r = ui.available_rect_before_wrap();
             let side = if hidden > 0.0 { 80.0 } else { 0.0 };
-            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(egui::RichText::new("What can happen in the installer. A click chooses a box, a double click shows its page. Pages with three lines can be dragged up and down.").weak()).truncate()));
+            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(if p.old { egui::RichText::new("The settings have a mistake. This is the tree from before it, and it can't be changed.").color(react::WRONG) } else { egui::RichText::new("What can happen in the installer. A click chooses a box, a double click shows its page. Pages with three lines can be dragged up and down.").weak() }).truncate()));
             if hidden > 0.0 {
                 react::at(ui, Rect::from_min_size(pos2(r.right() - 76.0, r.top()), vec2(76.0, react::HIGH)), "sideways", |ui| ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -97,7 +97,7 @@ impl Studio {
         let now = (self.step, if self.case.0 == self.step { self.case.1 } else { 0 });
         // What can be done with the chosen box.
         if let Some(l) = levels.get(now.0) {
-            let whole = p.doc.is_some();
+            let whole = !p.old;
             let from = l.cases.get(now.1).and_then(|c| c.from.clone());
             let page = l.page.filter(|_| whole);
             let near = |n: Option<usize>| n.filter(|n| whole && alpaca::flow::moved(levels, now.0, *n).is_some());
@@ -105,7 +105,7 @@ impl Studio {
             let r = ui.available_rect_before_wrap();
             let wide = 150.0;
             react::at(ui, Rect::from_min_size(r.min, vec2(r.width() - wide - 4.0, react::HIGH)), "tree buttons", |ui| {
-                act = match react::buttons(ui, &[("_Show page", String::new(), true), ("_Edit...", "Edit what is behind the box".into(), whole && from.is_some()), ("_Remove page", String::new(), page.is_some()), ("^", "Move the page up".into(), up.is_some()), ("v", "Move the page down".into(), down.is_some())]) {
+                act = match react::buttons(ui, &[("_Show page", String::new(), true), ("_Edit...", "Edit what is behind the box".into(), whole && from.is_some()), (if l.moves { "Remove page" } else { "Remove text" }, "Remove page".into(), page.is_some()), ("^", "Move the page up".into(), up.is_some()), ("v", "Move the page down".into(), down.is_some())]) {
                     Some(0) => Some(Act::Show),
                     Some(1) => from.map(Act::Edit),
                     Some(2) => page.map(Act::Remove),
@@ -170,7 +170,7 @@ impl Studio {
                 }
                 for (i, c) in l.cases.iter().enumerate() {
                     let r = place(i, y);
-                    let moves = l.moves && i == 0 && p.doc.is_some();
+                    let moves = l.moves && i == 0 && !p.old;
                     let a = ui.interact(r, ui.scope_id().with(("case", n, i)), if moves { Sense::click_and_drag() } else { Sense::click() });
                     a.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Level {}, {}: {}", n + 1, l.title, c.name)));
                     let kind = if !c.shown { Kind::Hidden } else if (c.then == Then::End || c.then == Then::Back) && n + 1 < levels.len() { Kind::Stops } else if i == 0 { Kind::Usual } else { Kind::Other };

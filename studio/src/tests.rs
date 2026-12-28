@@ -1181,8 +1181,27 @@ fn the_tree_is_changed() {
     h.set_size(vec2(640.0, 480.0));
     h.run_steps(4);
     picture(&mut h, "tree-edit-640");
-    // With a mistake in the file itself, the tree is the old one, and can't be changed.
-    h.state_mut().project.as_mut().unwrap().set_all("x = = 1".into());
+    // With a mistake in the settings the tree is the old one, and can't be changed.
+    let good = toml(&h);
+    for bad in ["x = = 1".to_string(), format!("nonsense = 1\n{good}")] {
+        h.state_mut().project.as_mut().unwrap().set_all(bad.clone());
+        h.run_steps(3);
+        assert!(off(&h, "Remove page") && off(&h, "Edit what is behind the box") && off(&h, "Move the page up") && off(&h, "Move the page down") && h.query_by_label("Add a page").is_none());
+        h.get_by_label_contains("The settings have a mistake.");
+        let from = at(&h, "Level 1, Welcome: As usual");
+        h.drag_at(from);
+        h.run_steps(2);
+        h.hover_at(from + vec2(0.0, 100.0));
+        h.run_steps(2);
+        h.drop_at(from + vec2(0.0, 100.0));
+        h.run_steps(4);
+        assert_eq!(toml(&h), bad);
+        h.state_mut().project.as_mut().unwrap().undo();
+        h.run_steps(3);
+        assert!(!off(&h, "Remove page"));
+    }
+    // A letter alone never removes anything.
+    h.key_press(egui::Key::R);
     h.run_steps(3);
-    assert!(off(&h, "Remove page") && off(&h, "Move the page down") && h.query_by_label("Add a page").is_none());
+    assert_eq!(toml(&h), good);
 }

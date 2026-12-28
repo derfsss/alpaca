@@ -1,0 +1,3 @@
+# On a PC with the Vulkan SDK, its validation layer sometimes crashes while the tests of Alpaca Studio draw their pictures.
+[env]
+VK_LOADER_LAYERS_DISABLE = "VK_LAYER_KHRONOS_validation"

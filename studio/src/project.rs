@@ -18,6 +18,8 @@ pub struct Project {
     pub texts: BTreeMap<PathBuf, TextFile>,
     pub found: HashMap<String, Matches>,
     pub preview: Preview,
+    /// The preview is from before a mistake in the settings, so its numbers of pages may be wrong.
+    pub old: bool,
     /// The language of the preview, or "" for English.
     pub code: String,
     history: Vec<PathBuf>,
@@ -29,12 +31,13 @@ impl Project {
         let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.display()))?;
         if !file.is_file() { return Err(format!("{}: there is no such file", file.display())) }
         let toml = TextFile::open(&file)?;
-        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), undone: Vec::new() };
+        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), old: true, undone: Vec::new() };
         p.refresh();
         Ok(p)
     }
 
     pub fn refresh(&mut self) {
+        self.old = true;
         match Doc::new(self.toml.text()) {
             Ok(d) => self.doc = Some(d),
             Err(e) => { self.doc = None; self.error = Some(e); return }
@@ -43,6 +46,7 @@ impl Project {
             Ok(s) => {
                 self.error = alpaca::actions::collect(&s).err().or_else(|| s.languages.iter().find_map(|l| alpaca::language::texts(&s, l, &self.root, &|p| self.read(p)).err()));
                 self.settings = Some(s);
+                self.old = false;
                 self.draw()
             }
             Err(e) => self.error = Some(e),                      // the preview stays as it was

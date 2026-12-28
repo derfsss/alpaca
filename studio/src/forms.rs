@@ -363,8 +363,9 @@ pub fn new_page(p: &mut Project, kind: &str, at: Option<usize>) {
     let (name, start) = match kind { "licence" => ("licence.txt", "Put your licence here.\n"), "progress" => ("legal.md", "All trademarks belong to their owners.\n"), "finish" => ("finish.md", "# Finished\n\nDouble-click the program's icon to start it.\n"), _ => ("page.md", "# A new page\n\nWrite your text here.\n") };
     let (a, b) = name.split_once('.').unwrap();
     let file = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{a}-{n}.{b}") }).find(|f| !p.root.join(f).exists() && !p.texts.contains_key(&p.root.join(f))).unwrap();
-    p.several(|t| edit::add(t, "page", &[("type", kind.into()), ("file", file.as_str().into())]).and_then(place));
+    // The text first, so that the settings never name a file that isn't there.
     if p.text(&file).is_ok() { p.set_text(&file, start.into()) }
+    p.several(|t| edit::add(t, "page", &[("type", kind.into()), ("file", file.as_str().into())]).and_then(place));
 }
 /// The kinds of pages that can still be added: there can be only one of the last two.
 pub fn free_kinds(p: &Project) -> Vec<&'static str> { KINDS.into_iter().filter(|k| !["progress", "finish"].contains(k) || !(0..count(p, "page")).any(|i| get(p, &format!("page.{i}.type")) == *k)).collect() }
