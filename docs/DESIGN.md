@@ -619,6 +619,13 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - Its tests press the real buttons without a screen: `cargo test -p alpaca-studio`. With `STUDIO_PICTURES=<folder>` they also
   write pictures, and `ALPACA_PACKAGES=<file;file>` adds packages, which are only read.
 
+- **Levels and cases** (`builder/src/flow.rs`, asked for by the user on 2026-12-28): a level is a page of the installer, and its
+  cases are everything that can happen there, for this package only. The arrows under the preview go through them, and the
+  decision tree draws them, level 1 at the top. It follows `make_steps()`, `walk()` and `plan()` in `runtime/src/window.c`: a new
+  decision there belongs in it too. The user wants to move and edit the boxes in a later version.
+- **Instructions for doing it by hand** (`[package] instructions`, `builder/src/instructions.rs`): written from the settings when
+  building, for installing and removing. People get them when they unpack the installer.
+- **The identifier's first part** is remembered in `%APPDATA%\Alpaca Studio\studio.toml`, so that it is written only once.
 - **Menus** in a line under the title, because Windows has no menu bar at the top of the screen. What each does is in one place, also for the keys.
 
 **Still missing:** forms for menus, AmiDock, web addresses, assigns, startup lines, scripts, languages, downloads, restarts of

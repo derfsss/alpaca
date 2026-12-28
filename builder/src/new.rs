@@ -108,6 +108,8 @@ pub struct Answers {
     /// The name of a template, or "" for the simple one.
     pub template: String,
     pub lha: bool,
+    /// Alpaca writes the text about installing and removing it by hand.
+    pub instructions: bool,
 }
 
 /// The way from this folder to that one, or the complete one if they are on different drives. Both have to be complete.
@@ -138,7 +140,7 @@ pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
     let lua = |t: &str| fill(&t.replace("@NAME@", &name.replace('\'', "@Q@"))).replace("@Q@", "\\'");
     let mut files: Vec<(String, Vec<u8>)> = list.iter().map(|(to, data)| (plain(to), filled(data, if to.ends_with(".toml") { &fill } else if to.ends_with(".lua") { &lua } else { &plain }))).collect();
     let mut t = String::from_utf8(files.remove(0).1).unwrap();
-    t = t.lines().map(|l| if l.contains("change it before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
+    t = t.lines().map(|l| if l.contains("before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
     let set = |t: &mut String, path: &str, v: Option<Val>| -> Result<(), String> { *t = edit::set(t, path, v.as_ref())?; Ok(()) };
     set(&mut t, "package.id", Some(a.id.trim().into()))?;
     set(&mut t, "package.version", Some(a.version.trim().into()))?;
@@ -154,6 +156,7 @@ pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
         }
         set(&mut t, "component.0.files.0.from", Some(format!("{}/{}", way(folder, f), if old.ends_with("**") { "**" } else { "*" }).as_str().into()))?;
     }
+    if a.instructions { set(&mut t, "package.instructions", Some(true.into()))? }
     let doc = edit::Doc::new(&t)?;
     let page = (0..doc.count("page")).find(|i| doc.text(&format!("page.{i}.type")).as_deref() == Some("licence")).map(|i| format!("page.{i}"));
     if let Some(p) = page && (!a.known.is_empty() || a.licence.is_some()) {

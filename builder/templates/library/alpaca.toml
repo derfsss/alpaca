@@ -1,7 +1,7 @@
 # The installer of @NAME@. Build it in this folder with: alpaca build
 # This is a library for LIBS:, with a component for programmers. README.md explains every setting.
 [package]
-id = "org.example.@ID@"         # change it before the first release, and never again: updating and uninstalling use it
+id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
 name = "@NAME@"
 version = "1.1"                 # major.minor
 drawer = "@DRAWER@"

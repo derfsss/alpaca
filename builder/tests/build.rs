@@ -687,7 +687,7 @@ fn every_kind_of_software_is_made_from_answers() {
     for t in &alpaca::new::TEMPLATES {
         for (known, source) in [("", ""), ("MIT", ""), ("GPL-3.0-only", "https://example.org/a")] {
             let to = d.join(format!("{}{known}", t.name));
-            let a = alpaca::new::Answers { name: "Tom's \"T\" & Co".into(), version: "1.0".into(), id: "org.test.tom".into(), files: Some(d.join("mine")), known: known.into(), copyright: if known.is_empty() { "".into() } else { "2026 Me".into() }, source: source.into(), template: t.name.into(), lha: true, ..Default::default() };
+            let a = alpaca::new::Answers { name: "Tom's \"T\" & Co".into(), version: "1.0".into(), id: "org.test.tom".into(), files: Some(d.join("mine")), known: known.into(), copyright: if known.is_empty() { "".into() } else { "2026 Me".into() }, source: source.into(), template: t.name.into(), lha: true, instructions: true, ..Default::default() };
             let f = alpaca::new::make(&to, &a).unwrap_or_else(|e| panic!("{} {known}: {e}", t.name));
             let (s, _, _) = alpaca::build(&f, alpaca::RUNTIME).unwrap_or_else(|e| panic!("{} {known}: {e}", t.name));
             assert_eq!(s.package.name, a.name);
@@ -695,4 +695,81 @@ fn every_kind_of_software_is_made_from_answers() {
             assert!(!std::fs::read_to_string(&f).unwrap().contains("@NAME@"));
         }
     }
+}
+
+/// "instructions = true": the text says everything that the installer does, and how to undo it.
+#[test]
+fn instructions_for_doing_it_by_hand() {
+    let d = folder("byhand", &[("p", b"$VER: p 2.5 (1.1.2026)\0"), ("x.library", b"$VER: x.library 3.4 (1.1.2026)\0"), ("m", b"y"), ("s.lua", b"")]);
+    let all = r##"instructions = true
+restart = "cold"
+[[component]]
+id = "a"
+name = "Main"
+required = true
+files = [{ from = "p" }, { from = "x.library", to = "LIBS:" }]
+[[component]]
+id = "m"
+name = "Music"
+files = [{ from = "m", to = "{drawer}/music" }]
+[[component]]
+id = "sdk"
+name = "SDK"
+drawer = "Work:SDK"
+files = [{ from = "m", to = "{component}" }]
+[[page]]
+type = "form"
+title = "Q"
+[[page.field]]
+id = "who"
+label = "Your _name"
+type = "text"
+[[requires]]
+library = "mui.library"
+version = "20.1"
+later = true
+[[assign]]
+name = "PROG"
+[[startup]]
+line = "Run {drawer}/p {who}"
+component = "m"
+[[variable]]
+name = "Prog/Mode"
+value = "fast"
+[[drawer]]
+path = "{drawer}/saves"
+[[settings]]
+path = "ENVARC:Prog.prefs"
+[[write]]
+file = "S:x"
+text = "one\ntwo"
+[[menu]]
+name = "Prog"
+program = "{drawer}/p"
+[[run]]
+command = "Echo hi"
+"##.replace("file = \"S:x\"", "file = \"ENVARC:x\"");
+    let out = make(&d, &all).unwrap();
+    std::fs::write(d.join("i"), &out).unwrap();
+    let t = alpaca::instructions(&d.join("alpaca.toml")).unwrap();
+    assert!(out.windows(t.len()).any(|w| w == t.as_bytes()), "it is in the installer");
+    let (install, remove) = t.split_once("REMOVING").unwrap();
+    for w in ["mui.library 20.1 or newer", "\"Test\" to\n    a place that you like", "LIBS:x.library", "x.library 3.4", "\"Music\" is optional", "{drawer}/music/m", "Components/sdk", "Work:SDK", "Assign PROG: \"{drawer}\"", "Run {drawer}/p {who}   (only for \"Music\")", "Prog/Mode = fast", "{drawer}/saves", "one\n", "Prog: {drawer}/p", "Echo hi", "Switch the Amiga off"] { assert!(install.contains(w), "{w}\n{t}") }
+    for w in ["Assign PROG", "Run {drawer}/p", "ENV:Prog/Mode", "ENVARC:Prog/Mode", "LIBS:x.library", "ENVARC:x", "ENVARC:Prog.prefs", "context menu", "delete the drawer", "{who}  Your name", "start the\ninstaller again"] { assert!(remove.contains(w), "{w}\n{t}") }
+    assert!(t.lines().all(|l| l.chars().count() < 100), "{t}");
+    // Who unpacks it gets it.
+    let to = d.join("out");
+    alpaca::unpack::Package::open(&d.join("i")).unwrap().unpack(&to, None, &mut |_, _| true).unwrap();
+    let f = files::find(&to, "**", &|| false).unwrap().into_iter().find(|f| f.1.last().unwrap() == "Manual installation.txt").unwrap();
+    assert_eq!(std::fs::read_to_string(f.0).unwrap().replace("\r\n", "\n"), t);
+    // What the Amiga may need to start isn't to be deleted.
+    make(&d, &format!("instructions = true\nuninstall = false\n[scripts]\nfile = \"s.lua\"\n{}", one("{ from = \"x.library\", to = \"LIBS:\" }"))).unwrap();
+    let t = alpaca::instructions(&d.join("alpaca.toml")).unwrap();
+    assert!(t.contains("isn't made to be removed") && !t.contains("Quit the program") && t.contains("has a script") && !t.contains("{drawer}"), "{t}");
+    // A pack leaves the other program alone.
+    make(&d, &format!("instructions = true\n[part_of]\nid = \"org.g\"\nname = \"Game\"\nfile = \"g\"\n{}", one("{ from = \"m\", to = \"{drawer}/levels\" }"))).unwrap();
+    let t = alpaca::instructions(&d.join("alpaca.toml")).unwrap();
+    assert!(t.contains("belongs to Game") && t.contains("{drawer}/levels/m") && !t.contains("delete the drawer"), "{t}");
+    std::fs::write(d.join("m.txt"), "x").unwrap();
+    error(&d, &format!("instructions = true\nmanual = \"m.txt\"\n{}", one("{ from = \"p\" }")), "only one of them");
 }

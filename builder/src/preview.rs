@@ -31,6 +31,8 @@ pub struct Preview {
     pub title: String,
     pub banner: Option<PathBuf>,
     pub steps: Vec<Step>,
+    /// For each step, everything that can happen there. The first case is the one in steps.
+    pub levels: Vec<crate::flow::Level>,
     /// Back, Cancel, Unpack, Licences, Choose
     pub buttons: [String; 5],
     /// What couldn't be shown, and why.
@@ -41,7 +43,7 @@ pub struct Preview {
 pub type Sizes = Vec<(usize, u64)>;
 
 /// Fills in the %s and %lu of a text one after the other, as the runtime does.
-fn fill(text: &str, values: &[&str]) -> String {
+pub(crate) fn fill(text: &str, values: &[&str]) -> String {
     let (mut out, mut rest, mut v) = (String::new(), text, values.iter());
     while let Some((a, b)) = rest.split_once('%') {
         out += a;
@@ -204,6 +206,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     steps.push(Step { title: last.map(title).unwrap_or_else(|| tr("Finished")), page: last, body: Body::Text(l), next: button("C_lose") });
     p.problems.extend(problems);
     p.problems.extend(extra);
+    p.levels = crate::flow::levels(s, &steps, &tr);
     p.steps = steps;
     p
 }

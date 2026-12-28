@@ -1,0 +1,159 @@
+//! Everything that can happen in the installer, level by level: a level is one of its pages, and a case is what the user may meet
+//! there. It follows make_steps(), walk() and plan() in runtime/src/window.c. No window code is here.
+use crate::preview::{Body, Line, Row, Span, Step, fill};
+use crate::settings::{Backups, FieldKind, PageKind, Restart, Settings};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Then { /** The next level */ Next, /** The installer ends */ End, /** The same page again */ Stay, /** Only back to an earlier page, or the end */ Back }
+/// A requester over the page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ask { pub text: String, pub buttons: Vec<String> }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Case {
+    pub name: String,
+    /// When it happens, and what it means.
+    pub about: String,
+    /// False if the page is left out.
+    pub shown: bool,
+    /// What the page shows then, if that is something else than usual.
+    pub body: Option<Body>,
+    /// The buttons in the middle and at the right, if they are others than usual. An empty one can't be pressed.
+    pub next: Option<String>,
+    pub cancel: Option<String>,
+    pub ask: Option<Ask>,
+    pub then: Then,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Level { pub title: String, /** What decides between the cases. Empty if there is only one. */ pub question: String, pub cases: Vec<Case> }
+
+fn case(name: &str, about: &str, then: Then) -> Case { Case { name: name.into(), about: about.into(), shown: true, body: None, next: None, cancel: None, ask: None, then } }
+fn plain(t: String) -> Vec<Span> { vec![Span { text: t, ..Default::default() }] }
+
+pub fn levels(s: &Settings, steps: &[Step], tr: &dyn Fn(&str) -> String) -> Vec<Level> {
+    use Then::*;
+    let button = |t: &str| tr(t).replace('_', "");
+    let ask = |text: String, buttons: &str| Some(Ask { text, buttons: tr(buttons).split('|').map(String::from).collect() });
+    let away = |name: &str, about: &str, then| Case { shown: false, ..case(name, about, then) };
+    let name = s.package.name.as_str();
+    let script = s.scripts.file.is_some();
+    let quit = "\"Cancel\" ends the installer, and nothing has been changed.";
+    let page = |title: &str, lines: Vec<String>| Some(Body::Text(std::iter::once(Line::Title(plain(title.into()))).chain(lines.into_iter().map(|l| Line::Text(plain(l)))).collect()));
+    let later: Vec<_> = s.requires.iter().filter(|r| r.later).collect();
+    let others: Vec<&str> = s.components.iter().flat_map(|c| &c.files).filter(|f| !f.to.starts_with('{')).map(|f| f.to.as_str()).collect();
+    let choices = s.components.iter().any(|c| c.drawer.is_some()) || matches!(&s.package.backups, Backups::Word(_));
+    let last = steps.len().saturating_sub(1);
+    let mut out: Vec<Level> = Vec::new();
+    for (i, step) in steps.iter().enumerate() {
+        let kind = step.page.map(|n| s.pages[n].kind);
+        let mut cases = Vec::new();
+        let mut question = "";
+        if i == last {
+            question = "Did it work?";
+            let forced = match s.package.restart { Restart::Warm => Some(false), Restart::Cold => Some(true), _ => None };
+            let must = |cold: bool| if cold { tr("The Amiga needs a cold restart to finish the installation, as if it was switched off and on. Save your work in other programs first.") } else { tr("The Amiga has to be restarted to finish the installation. Save your work in other programs first.") };
+            let with = |text: String| match &step.body {
+                Body::Text(l) => { let mut l = l.clone(); let at = l.iter().position(|x| matches!(x, Line::Title(_) | Line::Heading(_))).map_or(1, |n| n + 2).min(l.len()); l.insert(at, Line::Text(plain(text))); Some(Body::Text(l)) }
+                _ => None,
+            };
+            if let Some(cold) = forced {
+                cases.push(Case { body: with(must(cold)), next: Some(button("_Restart now")), cancel: Some(String::new()), ..case("Installed, with a restart", "Everything is installed. The settings say that the Amiga has to be restarted, so there is only that button. The user still chooses the moment.", End) });
+            } else {
+                cases.push(case("Installed", "Everything is installed, and the user closes the installer.", End));
+                let special = ["KICKSTART", "MONITORS", "DOSDRIVERS", "WBSTARTUP"];
+                let must_be = s.components.iter().flat_map(|c| &c.files).find_map(|f| match f.restart { Restart::Cold => Some(true), Restart::Warm => Some(false), _ if s.package.restart == Restart::None => None, _ => special.iter().position(|x| f.to.to_ascii_uppercase().contains(x)).map(|n| n == 0) });
+                if let Some(cold) = must_be { cases.push(Case { body: with(must(cold)), next: Some(button("_Restart now")), cancel: Some(String::new()), ..case("Restart needed", "A file was written that the Amiga only uses after a restart. There is no \"Later\", but the user still chooses the moment.", End) }) }
+                else if let Some(f) = others.first().filter(|_| s.package.restart != Restart::None) { cases.push(Case { body: with(fill(&tr("This Amiga may still use the old version of: %.600s. After a restart it uses the new one. Save your work in other programs first."), &[f])), next: Some(button("_Restart now")), cancel: Some(button("_Later")), ..case("Restart useful", "A library or another shared file was replaced while the Amiga still uses the old one. The user can restart now or later.", End) }) }
+                else if script { cases.push(Case { body: with(must(false)), next: Some(button("_Restart now")), cancel: Some(String::new()), ..case("Restart, if the script says so", "The script can ask for a restart.", End) }) }
+            }
+            let failed = |why: String| page(&tr("Not installed"), vec![why]);
+            cases.push(Case { body: failed(format!("{}: Work:", tr("There is not enough free space on"))), cancel: Some(String::new()), ..case("It failed", "Something went wrong while installing, for example a full disk. Everything was put back as it was, and the page says why.", End) });
+            cases.push(Case { body: failed(tr("Stopped.")), cancel: Some(String::new()), ..case("The user stopped it", "The user pressed \"Cancel\" while the files were installed. Everything was put back as it was.", End) });
+        } else if i + 1 == last {
+            cases.push(case("Installing", "The files are installed. \"Cancel\" stops it, and then everything is put back as it was.", Next));
+        } else if i + 2 == last {
+            question = "Can it be installed?";
+            cases.push(case("New installation", &format!("The installer has worked out every change, but hasn't made any yet. \"Install\" starts it. {quit}"), Next));
+            if let Body::Text(l) = &step.body {
+                let mut l = l.clone();
+                l[0] = Line::Title(plain(fill(&tr("Ready to update to %s %s"), &[name, &s.package.version])));
+                cases.push(Case { body: Some(Body::Text(l)), ..case("Update", "An older version is there. Files that the user changed and settings are kept. How many files are replaced depends on that version.", Next) });
+            }
+            let mut newer: Vec<String> = s.package.version.split('.').map(String::from).collect();
+            if let Some(n) = newer[0].parse::<u32>().ok() { newer[0] = (n + 1).to_string() }
+            cases.push(Case { ask: ask(fill(&tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), &[&newer.join("."), &s.package.version]), "Install the older version|Cancel"), ..case("A newer version is there", "The user decides whether the older one replaces it. \"Cancel\" ends the installer.", Next) });
+            cases.push(Case { ask: ask(fill(&tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), &["1"]), "Repair|Keep them"), ..case("Installed files were changed", "The same or an older version is there, and some of its files are different now. The user decides whether they are repaired.", Next) });
+            cases.push(Case { ask: ask(fill(&tr("These programs are running, and should be ended first:\n%.500s"), &[name]), "They are ended|Go on anyway|Cancel"), ..case("The program is running", "After \"Install\", if a program is running that would be replaced or removed.", Next) });
+            cases.push(Case { body: page(&tr("This can't be installed"), vec![format!("{}: Work:", tr("There is not enough free space on"))]), next: Some(String::new()), ..case("It can't be installed", &format!("The page says why, for example too little space{}{}. The user can go back and choose something else, or cancel.", if s.requires.iter().any(|r| !r.later) { ", or a library or memory that is missing" } else { "" }, if script { ", or what the script found" } else { "" }), Back) });
+        } else if matches!(step.body, Body::Parts(..)) {
+            cases.push(case("Components", &format!("The user chooses what is installed. In an update, what was chosen last time is chosen again. {quit}"), Next));
+        } else if let Body::Drawer(rows) = &step.body {
+            question = "Is it on this Amiga already?";
+            if let Some(h) = &s.part_of {
+                question = "Is the other program there?";
+                cases.push(case(&format!("{} wasn't found", h.name), &format!("The user shows where {} is. {quit}", h.name), Next));
+                let about = format!("Alpaca installed {}, so its drawer is known.", h.name);
+                cases.push(if choices { case(&format!("{} was found", h.name), &about, Next) } else { away(&format!("{} was found", h.name), &about, Next) });
+            } else if s.package.place.is_some() {
+                question = "";
+                cases.push(case("Drawers", &format!("Its own drawer always has the same place. The user chooses the rest. {quit}"), Next));
+            } else {
+                cases.push(case("Not there yet", &format!("The user chooses the drawer. {quit}"), Next));
+                let about = "Alpaca installed it before, so its drawer is known and stays the same.";
+                cases.push(if choices { case("Alpaca installed it", about, Next) } else { away("Alpaca installed it", about, Next) });
+                let place = rows.iter().find_map(|r| if let Row::Drawer(d) = r { Some(d.clone()) } else { None }).unwrap_or_default();
+                let found = [Row::Label(tr("This seems to be installed already. Please check if it is the right one:")), Row::Choice(fill(&tr("Update the one in %.300s"), &[&place]))];
+                cases.push(Case { body: Some(Body::Drawer(found.into_iter().chain(rows.iter().cloned()).collect())), ..case("A copy was found", if s.earlier.is_some() { "It was installed without Alpaca, or its drawer was moved. \"Update\" is chosen already, but the user checks it, because it is only a guess." } else { "Its drawer was moved since Alpaca installed it. \"Update\" is chosen already, but the user checks it, because it is only a guess." }, Next) });
+            }
+        } else if kind.is_none() {
+            question = "Does the Amiga have the files it needs?";
+            let needed = later.iter().any(|r| !r.optional);
+            cases.push(case("Files are missing", &format!("The page lists them. To go on, the user has to agree to install them later. {}", if needed { "Without them the program doesn't work." } else { "The program also works without them." }), Next));
+            cases.push(away("Nothing is missing", "All the files are there.", Next));
+            if later.iter().any(|r| r.download.is_some()) {
+                let mut l = vec![Line::Title(plain(tr("Nothing is missing"))), Line::Text(plain(tr("All the files it needs are there now."))), Line::Text(plain(tr("These were downloaded, and will be installed with the program:")))];
+                l.extend(later.iter().filter(|r| r.download.is_some()).map(|r| Line::Item(plain(r.library.clone().or(r.file.clone()).unwrap_or_default()))));
+                cases.push(Case { body: Some(Body::Text(l)), next: Some(button("_Next")), ..case("They were downloaded", "The user pressed \"Download\" on the page with the missing files, and all of them came.", Next) });
+            }
+            cases.push(away("The user doesn't agree", "The user presses \"Cancel\". The installer ends, and nothing has been changed.", End));
+        } else if kind == Some(PageKind::Licence) && s.pages[step.page.unwrap()].agree {
+            question = "Does the user agree?";
+            cases.push(case("The user agrees", "The licence. Only \"I agree\" goes on.", Next));
+            cases.push(away("The user doesn't agree", "The user presses \"Cancel\". The installer ends, and nothing has been changed.", End));
+        } else if kind == Some(PageKind::Form) {
+            cases.push(case("As usual", &format!("Your own questions, with the usual answers. In an update they have the answers from last time. {quit}"), Next));
+            if let Some(f) = s.pages[step.page.unwrap()].fields.iter().find(|f| f.required && f.kind == FieldKind::Text) {
+                question = "Are the answers complete?";
+                cases.push(Case { ask: ask(fill(&tr("Please fill in \"%.100s\"."), &[&tr(&f.label)]), "OK"), ..case("An answer is missing", "This question needs an answer. The user stays on this page.", Stay) });
+            }
+            if script { if question.is_empty() { question = "Does the script need this page?" } cases.push(away("The script leaves it out", "The script can decide that nobody has to be asked. Look for alpaca.skip() in it.", Next)) }
+        } else {
+            cases.push(case("As usual", &format!("{} {quit}", if kind == Some(PageKind::Licence) { "The licence. The user doesn't have to agree to it." } else { "Something to read." }), Next));
+        }
+        // Before the first page.
+        if i == 0 {
+            if question.is_empty() { question = "Can the installer start?" }
+            cases.push(Case { ask: ask(tr("An earlier installation was interrupted, so it was undone first."), "OK"), ..case("An earlier one was interrupted", "The Amiga crashed or was switched off during an earlier installation. It is undone, and then this one begins.", Next) });
+            cases.push(Case { ask: ask(tr("Another installation is running, or this drawer can't be used"), "Unpack the files|Close"), ..case("It can't start", "Another installation is running, or the installer is damaged or can't be used here. Then it can only be unpacked.", End) });
+        }
+        out.push(Level { title: step.title.clone(), question: if cases.len() > 1 { question.into() } else { String::new() }, cases });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    /// What the Amiga shows has the words of the runtime.
+    #[test]
+    fn the_words_are_those_of_the_runtime() {
+        let known = crate::language::own("de");
+        let here = include_str!("flow.rs").split("#[cfg(test)]").next().unwrap().replace("\\n", "\n").replace("\\\"", "\u{1}");
+        let mut n = 0;
+        for (start, l) in ["tr(\"", "button(\"", "), \""].iter().flat_map(|s| here.split(s).skip(1).map(move |l| (*s, l))) {
+            let t = l.split('"').next().unwrap().replace('\u{1}', "\"");
+            if start == "), \"" && !t.contains('|') { continue }
+            assert!(known.contains_key(&t), "the runtime doesn't say \"{t}\"");
+            n += 1;
+        }
+        assert!(n > 25, "{n}");
+    }
+}

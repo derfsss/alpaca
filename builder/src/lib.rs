@@ -2,8 +2,10 @@ pub mod actions;
 pub mod check;
 pub mod edit;
 pub mod files;
+pub mod flow;
 pub mod format;
 pub mod icon;
+pub mod instructions;
 pub mod known;
 pub mod language;
 pub mod lha;
@@ -75,6 +77,15 @@ pub fn check(settings_file: &Path, trace: Option<&Path>) -> Result<Vec<check::Fi
     check::check(&s, &files, Some(&trace)).map_err(whom)
 }
 
+/// The text about installing and removing it by hand, as "instructions = true" puts it into the installer.
+pub fn instructions(settings_file: &Path) -> Result<String, String> {
+    let (s, root) = (settings::read(settings_file)?, folder_of(settings_file));
+    let mut files = files::collect(&s, root)?;
+    known::add_files(&s, root, &mut files)?;
+    files::add_icons(&s, root, &mut files)?;
+    Ok(instructions::text(&s, &files))
+}
+
 /// Reads the settings, collects the files and returns the finished installer.
 pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings, Vec<u8>, format::Summary), String> {
     let s = settings::read(settings_file)?;
@@ -86,7 +97,7 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     files::add_icons(&s, root, &mut files)?;
     let (look, mut actions) = (pages::collect(&s, root)?, actions::collect(&s)?);
     actions::earlier(&mut actions, &files)?;
-    actions.extend(actions::manual(&s, root)?);
+    actions.extend(actions::manual(&s, root, &files)?);
     let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program))).chain(s.urls.iter().map(|u| ("the url's program", &u.program)));
     for (what, d) in named {
         let name = actions::inside(d, what)?;

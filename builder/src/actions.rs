@@ -253,7 +253,14 @@ pub fn earlier(actions: &mut [Action], files: &[crate::files::Entry]) -> Result<
 }
 
 /// The text for installing by hand, for AmigaOS's own programs.
-pub fn manual(s: &Settings, root: &std::path::Path) -> Result<Option<Action>, String> {
+pub fn manual(s: &Settings, root: &std::path::Path, files: &[crate::files::Entry]) -> Result<Option<Action>, String> {
+    if s.package.instructions {
+        // A name in another alphabet can be in a page, but not in this text.
+        let mut b: Vec<u8> = crate::pages::simple_lines(&crate::instructions::text(s, files)).map(|t| String::from_utf8(t).unwrap())?.chars().map(|c| match c as u32 { 10 | 32..=126 | 160..=255 => c as u8, _ => b'?' }).collect();
+        b.push(b'\n');
+        if b.len() > 60_000 { return Err("package.instructions: the text would be longer than 60 KB. Write a shorter one yourself, and use package.manual".into()) }
+        return Ok(Some(Action { kind: Kind::Manual, component: 0xffff, a: Vec::new(), b }));
+    }
     let Some(file) = &s.package.manual else { return Ok(None) };
     let wrong = |e: String| format!("package.manual {file}: {e}");
     let text = std::fs::read_to_string(root.join(file)).map_err(|e| wrong(e.to_string()))?.replace("\r\n", "\n").replace('\t', "    ");

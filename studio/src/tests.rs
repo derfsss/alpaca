@@ -426,8 +426,20 @@ fn the_preview_from_the_menu() {
     click(&mut h, "Installer: Preview");
     assert!(h.state().viewing);
     let n = h.state().project.as_ref().unwrap().preview.steps.len();
-    for i in 1..n { click(&mut h, "Page after"); assert_eq!(h.state().step, i) }
-    click(&mut h, "Page before");
+    let off = |h: &H, name: &str| egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label(name)).is_disabled();
+    assert!(off(&h, "Level above") && !off(&h, "Level below") && off(&h, "Case before"));
+    for i in 1..n { click(&mut h, "Level below"); assert_eq!(h.state().step, i) }
+    // The last level: every case, and back.
+    assert!(off(&h, "Level below"));
+    let cases = h.state().project.as_ref().unwrap().preview.levels[n - 1].cases.len();
+    assert!(cases > 2);
+    for i in 1..cases { click(&mut h, "Next case"); assert_eq!(h.state().case, (n - 1, i)) }
+    assert!(off(&h, "Next case"));
+    picture(&mut h, "view-stopped");
+    click(&mut h, "Case before");
+    picture(&mut h, "view-failed");
+    click(&mut h, "Level above");
+    assert_eq!(h.state().case, (n - 2, 0));
     click(&mut h, "Show Welcome");
     assert_eq!(h.state().step, 0);
     for (w, name) in [(1400.0, "view"), (1280.0, "view-1280"), (640.0, "view-640")] { h.set_size(vec2(w, if w < 700.0 { 480.0 } else { 800.0 })); h.run_steps(4); picture(&mut h, name) }
@@ -485,5 +497,102 @@ fn a_new_installer_for_each_kind() {
         assert!(p.error.is_none() && p.missing().is_none() && p.preview.problems.is_empty(), "{}: {:?} {:?} {:?}", t.name, p.error, p.missing(), p.preview.problems);
         for (s, _, _) in SECTIONS { h.state_mut().section = s; h.run_steps(2) }
         assert!(!h.state().project.as_ref().unwrap().changed(), "{}", t.name);
+    }
+}
+
+/// The first part of the identifier is only typed once, and the box makes Alpaca write the instructions.
+#[test]
+fn an_identifier_is_remembered() {
+    let _ = std::fs::remove_file(own_file().unwrap());
+    let d = folder("mine");
+    let mut h = window(None);
+    click(&mut h, "New");
+    write(&mut h, "Name:", "One");
+    assert_eq!(h.state().new.as_ref().unwrap().0.id, "org.example.one");
+    let id = |h: &mut H, t: &str| { let a = h.state_mut().new.as_mut().unwrap(); a.0.id = t.into(); a.2 = true; h.run_steps(2) };
+    id(&mut h, "com.github.me.one");
+    h.state_mut().new.as_mut().unwrap().1 = Some(d.join("one"));
+    click(&mut h, "Make it");
+    assert!(toml(&h).contains("com.github.me.one") && toml(&h).contains("instructions = true"), "{}", toml(&h));
+    // Also after the program was started again.
+    let mut h = window(None);
+    click(&mut h, "New");
+    write(&mut h, "Name:", "Two");
+    assert_eq!(h.state().new.as_ref().unwrap().0.id, "com.github.me.two");
+    // The Program form: the box, or a text of one's own.
+    let mut h = window(Some(d.join("one/alpaca.toml")));
+    picture(&mut h, "instructions");
+    let own = "Own instructions:";
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::TextInput, own).is_none());
+    h.get_by_label("Add instructions for doing it by hand").click();
+    h.run_steps(4);
+    assert!(!toml(&h).contains("instructions = true") && h.query_by_role_and_label(egui::accesskit::Role::TextInput, own).is_some());
+    write(&mut h, own, "manual.txt");
+    assert!(h.query_by_label("Add instructions for doing it by hand").is_none());
+    let _ = std::fs::remove_file(own_file().unwrap());
+}
+
+/// The tree has a box for every case, which tells about itself and leads to its page.
+#[test]
+fn the_decision_tree() {
+    let d = folder("tree");
+    alpaca::new::new(&d.join("full"), "full").unwrap();
+    let mut h = window(Some(d.join("full/alpaca.toml")));
+    h.set_size(vec2(1400.0, 1150.0));
+    h.run_steps(3);
+    click(&mut h, "Tree");
+    assert!(h.state().viewing && h.state().tree);
+    let levels = h.state().project.as_ref().unwrap().preview.levels.clone();
+    for (n, l) in levels.iter().enumerate() {
+        for c in &l.cases {
+            assert!(!c.about.is_empty() && c.about.ends_with('.'), "{}", c.name);
+            h.get_by_label(&format!("Level {}, {}: {}", n + 1, l.title, c.name));
+        }
+    }
+    picture(&mut h, "tree");
+    let n = levels.iter().position(|l| l.title == "Drawer").unwrap();
+    let i = levels[n].cases.iter().position(|c| c.name == "A copy was found").unwrap();
+    let name = format!("Level {}, Drawer: A copy was found", n + 1);
+    h.get_by_label(&name).hover();
+    for _ in 0..80 { h.step(); std::thread::sleep(Duration::from_millis(10)) }
+    picture(&mut h, "tree-hover");
+    click(&mut h, &name);
+    assert!(h.state().viewing && !h.state().tree && h.state().case == (n, i));
+    h.get_by_label("This page is Drawer: A copy was found");
+    picture(&mut h, "tree-page");
+    h.key_press(egui::Key::F6);
+    h.run_steps(3);
+    assert!(h.state().tree);
+    h.set_size(vec2(640.0, 480.0));
+    h.run_steps(4);
+    for _ in 0..12 { if h.query_by_label("More at the right").is_some_and(|b| !egui_kittest::kittest::NodeT::accesskit_node(&b).is_disabled()) { click(&mut h, "More at the right") } }
+    assert!(h.get_by_label("Level 6, Ready: It can't be installed").rect().right() < 640.0);
+    picture(&mut h, "tree-640");
+    h.key_press(egui::Key::F6);
+    h.run_steps(3);
+    assert!(!h.state().viewing);
+}
+
+/// Each case of each kind of software can be shown.
+#[test]
+fn every_case_can_be_shown() {
+    let d = folder("cases");
+    for t in &alpaca::new::TEMPLATES {
+        alpaca::new::new(&d.join(t.name), t.name).unwrap();
+        let mut h = window(Some(d.join(t.name).join("alpaca.toml")));
+        h.state_mut().viewing = true;
+        let p = &h.state().project.as_ref().unwrap().preview;
+        let levels = p.levels.clone();
+        assert_eq!(levels.len(), p.steps.len());
+        for (n, l) in levels.iter().enumerate() {
+            assert!(l.question.is_empty() == (l.cases.len() == 1), "{}: {}", t.name, l.title);
+            assert!(l.cases[0].shown && l.cases[0].ask.is_none(), "{}: {}", t.name, l.title);
+            for (i, c) in l.cases.iter().enumerate() {
+                h.state_mut().step = n;
+                h.state_mut().case = (n, i);
+                h.run_steps(2);
+                if t.name == "full" && c.ask.is_some() && l.title == "Ready" { picture(&mut h, &format!("case-{i}")) }
+            }
+        }
     }
 }

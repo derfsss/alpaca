@@ -162,7 +162,7 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
         if e.soname.is_none() && crate::actions::version(&f.data, &f.name).is_empty() { notes.push(Finding::Note(format!("{who} has no $VER text, so AmigaOS's Version command can't tell its version"))) }
     }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
-    if s.package.manual.is_none() { notes.push(Finding::Note("there is no text about installing by hand (package.manual), so EXTRACT writes one with the places of the files, but without reasons".into())) }
+    if s.package.manual.is_none() && !s.package.instructions { notes.push(Finding::Note("there is no text about installing by hand (package.manual), so EXTRACT writes a short one. With package.instructions = true Alpaca writes a complete one, also about removing it".into())) }
     for i in &s.ignore {
         if !found.contains(&i.name.to_ascii_lowercase()) { notes.push(Finding::Note(format!("[[ignore]] {} has no effect, unless a test run opens it", i.name))) }
     }

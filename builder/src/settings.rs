@@ -75,6 +75,9 @@ pub struct Package {
     pub uninstall_icon: Option<bool>,
     /// A text about installing by hand. Only who unpacks the installer gets it. No page shows it, and it is never installed.
     pub manual: Option<String>,
+    /// Alpaca writes that text itself, each time the installer is made. It also says how to remove everything by hand.
+    #[serde(default)]
+    pub instructions: bool,
     /// After every installation that changes something, and after uninstalling.
     #[serde(default)]
     pub restart: Restart,
@@ -512,6 +515,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if let Some(n) = e.startup.iter().find(|n| n.trim().is_empty() || n.trim() != n.as_str() || n.len() > 100 || n.as_str() == p.id) { return Err(format!("[earlier] startup \"{n}\": use the name that stands after ;BEGIN")) }
     }
     if matches!(&p.backups, Backups::Word(w) if w != "ask") { return Err("package.backups can be true, false or \"ask\"".into()) }
+    if p.instructions && p.manual.is_some() { return Err("package.instructions lets Alpaca write the text that package.manual has. Use only one of them".into()) }
     if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
     if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
     if let Some(h) = &s.part_of {

@@ -73,7 +73,7 @@ Everything else is optional:
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
 | Updating an installation that was made without Alpaca | `[earlier]` with `program` | [below](#an-installation-without-alpaca) |
-| A text for people who install by hand | `manual = "manual.txt"` in `[package]` | [at the end of "Using it"](#using-it) |
+| A text for people who install by hand | `instructions = true` or `manual = "manual.txt"` in `[package]` | [at the end of "Using it"](#using-it) |
 | A pack that goes into the drawer of another program | `[part_of]` with `id`, `name` and `file` | [below](#a-program-and-its-packs) |
 | An empty drawer | `[[drawer]]` with `path` | [below](#a-program-and-its-packs) |
 | Files that may replace others, and backups of those | `replace` for files, `backups` in `[package]` | [below](#files-that-are-there-already) |
@@ -366,8 +366,10 @@ to get the window. With arguments it works in the Shell:
   program can't be installed on. The program is in its own drawer, files for `LIBS:` are in `System/LIBS`, and those of a component with its own drawer in
   `Components/<id>`. A single file goes straight into the drawer. Bits, dates and comments are kept, and nothing is ever replaced.
   The Uninstall icon is left out, because it only works after an installation.
-- `Manual installation.txt` is then there too. It says where each file belongs and what else the installer would do. Write your own with
-  `manual = "manual.txt"` in `[package]`, because only you know why each file is needed. It isn't shown or installed anywhere else.
+- `Manual installation.txt` is then there too. It says where each file belongs and what else the installer would do. With
+  `instructions = true` in `[package]`, Alpaca writes a complete one each time the installer is made: what the program needs, how to install
+  it step by step, and how to remove it. `alpaca instructions` shows it. Or write your own, with `manual = "manual.txt"`, if people should know
+  why each file is needed. It isn't shown or installed anywhere else.
 - If a program that is replaced or removed is running, the installer says so first.
 - If the Amiga has to be restarted before everything works, the last page offers it. Alpaca finds that out by itself for
   files in `SYS:Kickstart`, for replaced monitors, DOSDrivers and `SYS:WBStartup` programs, and for libraries whose old version
@@ -391,7 +393,10 @@ to get the window. With arguments it works in the Shell:
 - **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
 - **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga. What
   has no form yet is changed in "All settings", which is `alpaca.toml` itself. Your comments stay.
-- **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window.
+- **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window. Above the page is
+  what it is and when it appears. The arrows below it go up and down through the levels (level 1 is the first page), and left
+  and right through everything that can happen on that level, for example that an older copy was found, or that it failed.
+- **Tree** (F6) shows the same as a decision tree. Point at a box to read about it, and click it to see its page.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building

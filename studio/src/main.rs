@@ -2,6 +2,7 @@
 //! The window for making installers. What it does with a package is in the builder's library, so another window can do the same.
 
 mod amiga;
+mod tree;
 mod forms;
 mod project;
 mod react;
@@ -56,8 +57,14 @@ pub struct Studio {
     pub section: Section,
     pub step: usize,
     scroll: f32,
+    /// How the user's identifiers begin, from the last time.
+    pub mine: String,
     /// The installer's pages have the whole window.
     pub viewing: bool,
+    /// Instead of them, everything that can happen.
+    pub tree: bool,
+    /// What happens on the page that is shown: the level, and which of its cases. On another level it is the first.
+    pub case: (usize, usize),
     /// The chosen line of each list.
     pub at: HashMap<String, usize>,
     /// The page whose settings are shown.
@@ -88,7 +95,7 @@ impl Studio {
         react::style(ctx);
         let (send, receive) = channel();
         Studio {
-            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, viewing: false, at: HashMap::new(), page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
+            ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
             progress: (0, 0), stop: Default::default(), look: Default::default(), asked: Vec::new(), searching: false, changed: Instant::now(), focused: true, closing: false, pictures: HashMap::new(), send, receive,
         }
     }
@@ -232,7 +239,7 @@ impl Studio {
         if self.project.as_ref().is_some_and(Project::changed) { self.ask = Some(to); return }
         match to {
             After::Close => { self.closing = true; self.ctx.send_viewport_cmd(egui::ViewportCommand::Close) }
-            After::New => { self.project = None; self.viewing = false; self.said = None; self.new = Some((Answers { version: "1.0".into(), lha: true, ..Default::default() }, None, false)) }
+            After::New => { self.project = None; self.viewing = false; self.said = None; self.new = Some((Answers { version: "1.0".into(), lha: true, instructions: true, ..Default::default() }, None, false)) }
             After::Open(f) => self.open(&f),
         }
     }
@@ -240,6 +247,16 @@ impl Studio {
         let Some(p) = &mut self.project else { return };
         match p.save(false) { Ok(()) => self.said = None, Err(e) => self.said = Some((true, e)) }
         self.outside = p.look_outside();
+        // Somebody else's package doesn't change what is known already.
+        let id = p.doc.as_ref().and_then(|d| d.text("package.id")).unwrap_or_default();
+        if self.mine == "org.example" { self.remember(&id) }
+    }
+    /// The beginning of this identifier is offered for the next program.
+    fn remember(&mut self, id: &str) {
+        let Some((mine, _)) = id.rsplit_once('.').filter(|m| m.0.contains('.') && m.0 != "org.example" && m.0 != self.mine) else { return };
+        self.mine = mine.into();
+        // Only a convenience, so it doesn't matter if it can't be written.
+        if let Some(f) = own_file() { let _ = std::fs::create_dir_all(f.parent().unwrap()).and_then(|_| std::fs::write(f, format!("identifier = \"{mine}\"\n"))); }
     }
     fn questions(&mut self, ui: &mut Ui) {
         if let Some(to) = self.ask.clone() {
@@ -279,7 +296,7 @@ impl Studio {
         let Some((a, folder, own_id)) = &mut self.new else { return };
         let mut pick = None;
         let chosen = |p: &Option<PathBuf>| p.as_ref().map_or(String::new(), |p| p.display().to_string());
-        let r = Self::centre(ui, 640.0, 385.0);
+        let r = Self::centre(ui, 640.0, 425.0);
         let done = react::at(ui, r, "guide", |ui| {
             // The path can't be typed: the button beside it asks for the folder.
             let mut folder_row = |ui: &mut Ui, name: &str, help: &str, now: &Option<PathBuf>, hint: &str, want: Want| forms::row(ui, name, help, |ui, l| {
@@ -300,8 +317,8 @@ impl Studio {
             folder_row(ui, "Program files", "The folder with everything that is installed. The files stay where they are.", &a.files, "none yet: an example file is used", Want::NewFiles);
             forms::row(ui, "Name", "As the user sees it", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.name, "My Program", w, l); });
             forms::row(ui, "Version", "major.minor, for example 1.0", |ui, l| { forms::field(ui, &mut a.version, "1.0", 110.0, l); });
-            if !*own_id { a.id = format!("org.example.{}", a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
-            forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. Use an address of yours backwards, for example io.github.yourname.yourprogram", |ui, l| { let w = ui.available_width(); if forms::field(ui, &mut a.id, "", w, l).changed() { *own_id = true } });
+            if !*own_id { a.id = format!("{}.{}", self.mine, a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
+            forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. It is your own web address, written backwards, and then the program: com.github.yourname.yourprogram", |ui, l| { let w = ui.available_width(); if forms::field(ui, &mut a.id, "", w, l).changed() { *own_id = true } });
             forms::example_id(ui, &a.id);
             forms::row(ui, "Licence", "What people may do with your program", |ui, _| {
                 let known = alpaca::known::all();
@@ -319,6 +336,7 @@ impl Studio {
                 if k.asks_source() { forms::row(ui, "Source code", "Who gets the program can also get its source code. Say where", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.source, "https://...", w, l); }); }
             }
             forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.lha, "Also make an .lha with it, for example for OS4Depot", ""); });
+            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.instructions, "Add instructions for doing it by hand", ""); });
             react::title(ui, "Package");
             folder_row(ui, "Save it in", "A new folder for the settings and the texts of the pages", folder, "a new or empty folder", Want::NewFolder);
             }));
@@ -328,7 +346,7 @@ impl Studio {
         if done == Some(0) {
             let why = if a.name.trim().is_empty() { Some("The program needs a name") } else if folder.is_none() { Some("Choose a folder to save it in") } else { None };
             if let Some(w) = why { self.said = Some((true, w.into())) } else if let Some(w) = unanswered(a) { self.said = Some((true, w)) } else if let Some(f) = folder.clone() {
-                match alpaca::new::make(&f, a) { Ok(t) => { self.open(&t); return } Err(e) => self.said = Some((true, e)) }
+                match alpaca::new::make(&f, a) { Ok(t) => { let id = a.id.clone(); self.remember(&id); self.open(&t); return } Err(e) => self.said = Some((true, e)) }
             }
         }
         if done == Some(1) { self.new = None; self.said = None }
@@ -350,7 +368,8 @@ impl Studio {
             ui.add_space(10.0);
             if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
             if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
-            if react::tool(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open) { self.viewing = !self.viewing }
+            if react::tool(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open) { self.look_at(false) }
+            if react::tool(ui, G::Tree, "Tree", "Everything that can happen in the installer, as a decision tree (F6)", open) { self.look_at(true) }
             ui.add_space(10.0);
             if react::tool(ui, G::Unpack, "Unpack", "Get the files out of a finished installer", free) { self.pick(Want::Unpack) }
         });
@@ -365,13 +384,13 @@ impl Studio {
             ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Save", "Ctrl S", changed), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("Quit", "", true)]),
             ("Edit", vec![("Undo", "", undo), ("Redo", "", redo)]),
             ("Settings", sections),
-            ("Installer", vec![("Preview", "F5", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
+            ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
         ]);
         // Behind a question nothing listens.
         let quiet = self.ask.is_none() && self.outside.is_empty();
         let key = |ui: &Ui, m, k| quiet && ui.input_mut(|i| i.consume_key(m, k));
         use egui::{Key as K, Modifiers as M};
-        let chosen = chosen.or(if key(ui, M::NONE, K::F5) && open { Some("Preview") } else if key(ui, M::COMMAND, K::N) && free { Some("New...") } else if key(ui, M::COMMAND, K::O) && free { Some("Open...") } else if key(ui, M::COMMAND, K::S) && changed { Some("Save") } else { None });
+        let chosen = chosen.or(if key(ui, M::NONE, K::F5) && open { Some("Preview") } else if key(ui, M::NONE, K::F6) && open { Some("Decision tree") } else if key(ui, M::COMMAND, K::N) && free { Some("New...") } else if key(ui, M::COMMAND, K::O) && free { Some("Open...") } else if key(ui, M::COMMAND, K::S) && changed { Some("Save") } else { None });
         match chosen {
             Some("New...") => { self.package = None; self.leave(After::New) }
             Some("Open...") => self.pick(Want::Open),
@@ -380,7 +399,8 @@ impl Studio {
             Some("Quit") => self.leave(After::Close),
             Some("Undo") => if let Some(p) = &mut self.project { p.undo() },
             Some("Redo") => if let Some(p) = &mut self.project { p.redo() },
-            Some("Preview") => self.viewing = !self.viewing,
+            Some("Preview") => self.look_at(false),
+            Some("Decision tree") => self.look_at(true),
             Some("Look for missing files") => { self.viewing = false; self.section = Section::Build; self.check(None) }
             Some("Compare a test run...") => { self.viewing = false; self.section = Section::Build; self.pick(Want::Trace) }
             Some("Make the installer") => { self.viewing = false; self.section = Section::Build; self.build() }
@@ -388,6 +408,8 @@ impl Studio {
             None => {}
         }
     }
+    /// Opens the pages or the tree in the whole window, or closes what is open.
+    fn look_at(&mut self, tree: bool) { if self.viewing && self.tree == tree { self.viewing = false } else { self.viewing = true; self.tree = tree } }
     /// The installer's pages in the whole window: the list of them at the left, and the page as large as it is on an Amiga, or larger.
     fn view(&mut self, ui: &mut Ui) {
         let r = ui.max_rect();
@@ -396,9 +418,8 @@ impl Studio {
         let left = r.left() + 158.0;
         react::at(ui, egui::Rect::from_min_max(r.min, egui::pos2(left, r.bottom())), "view pages", |ui| {
             react::title(ui, "Pages");
-            let h = ui.available_height() - 2.0 * react::HIGH - 12.0;
-            if let Some(i) = react::list(ui, "view", h, &[("", 1.0)], steps.len(), &|i| react::Row { cells: vec![steps[i].clone()], name: format!("Show {}", steps[i]), ..Default::default() }, Some(self.step)) { self.step = i; self.scroll = 0.0 }
-            match react::buttons(ui, &[("^", "Page before".into(), self.step > 0), ("v", "Page after".into(), self.step + 1 < steps.len())]) { Some(0) => { self.step -= 1; self.scroll = 0.0 } Some(_) => { self.step += 1; self.scroll = 0.0 } None => {} }
+            let h = ui.available_height() - react::HIGH - 6.0;
+            if let Some(i) = react::list(ui, "view", h, &[("", 1.0)], steps.len(), &|i| react::Row { cells: vec![steps[i].clone()], name: format!("Show {}", steps[i]), ..Default::default() }, Some(self.step)) { self.step = i; self.scroll = 0.0; self.case = (i, 0) }
             if react::press(ui, vec2(ui.available_width(), react::HIGH), "Close _preview", "", true).clicked() { self.viewing = false }
         });
         react::at(ui, egui::Rect::from_min_max(egui::pos2(left + 5.0, r.top()), r.max), "view", |ui| self.preview(ui));
@@ -426,22 +447,54 @@ impl Studio {
     fn preview(&mut self, ui: &mut Ui) {
         let Some(p) = &mut self.project else { return };
         react::title(ui, "Preview");
+        let count = p.preview.levels.len();
+        self.step = self.step.min(count.saturating_sub(1));
+        let level = p.preview.levels.get(self.step).cloned();
+        let now = if self.case.0 == self.step { self.case.1 } else { 0 };
+        let now = now.min(level.as_ref().map_or(0, |l| l.cases.len() - 1));
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Nearly as on an Amiga with its usual fonts").weak());
             let codes: Vec<String> = p.settings.iter().flat_map(|s| s.languages.iter().map(|l| l.code.clone())).collect();
+            let w = if codes.is_empty() { 0.0 } else { 140.0 };
+            let (r, a) = ui.allocate_exact_size(vec2(ui.available_width() - w - 8.0, react::HIGH), egui::Sense::hover());
+            if let Some(l) = &level {
+                let t = if l.cases.len() > 1 { format!("{}: {}", l.title, l.cases[now].name) } else { l.title.clone() };
+                a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("This page is {t}")));
+                ui.painter().with_clip_rect(r).text(r.left_center(), egui::Align2::LEFT_CENTER, t, egui::FontId::proportional(15.0), react::TEXT);
+            }
+            a.on_hover_text("Nearly as on an Amiga with its usual fonts");
             if !codes.is_empty() {
                 let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::names(c).ok().and_then(|n| n.split('|').next()).unwrap_or(c).to_string() };
                 let all: Vec<String> = std::iter::once(String::new()).chain(codes).collect();
                 let names: Vec<String> = all.iter().map(|c| name(c)).collect();
-                let w = 140.0;
-                ui.add_space((ui.available_width() - w).max(0.0));
                 if let Some(i) = react::chooser(ui, "Language of the preview", &name(&p.code), &names.iter().map(String::as_str).collect::<Vec<_>>(), w) { p.code = all[i].clone(); p.draw() }
             }
         });
+        let Some(level) = level else { return };
+        // Always the same height, so that the picture stays where it is.
+        let all = ui.available_rect_before_wrap();
+        let words = if all.width() < 420.0 { 66.0 } else { 50.0 };
+        react::at(ui, egui::Rect::from_min_size(all.min, vec2(all.width(), words)), "about", |ui| ui.add(egui::Label::new(RichText::new(&level.cases[now].about).weak()).wrap()));
         let (ctx, pictures) = (self.ctx.clone(), &mut self.pictures);
         let mut textures = |f: &Path| picture(&ctx, pictures, f);
         let was = self.step;
-        amiga::show(ui, &p.preview, &mut self.step, &mut self.scroll, &mut textures);
+        let place = egui::Rect::from_min_max(egui::pos2(all.left(), all.top() + words), egui::pos2(all.right(), all.bottom() - react::HIGH - 8.0));
+        let drawn = react::at(ui, place, "installer", |ui| { amiga::show(ui, &p.preview, &mut self.step, now, &mut self.scroll, &mut textures); ui.min_rect() });
+        // Level 1 is at the top, as in the tree. At one level there is everything that can happen there.
+        let n = level.cases.len();
+        let row = egui::Rect::from_min_size(egui::pos2(drawn.left(), drawn.bottom() + 6.0), vec2(drawn.width(), react::HIGH));
+        let mut go = None;
+        react::at(ui, row, "arrows", |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.add_space(((row.width() - 4.0 * 40.0) / 2.0).max(0.0));
+            for (label, name, to) in [("<", "Case before", (now > 0).then(|| (self.step, now - 1))), ("^", "Level above", (was > 0).then(|| (was - 1, 0))), ("v", "Level below", (was + 1 < count).then(|| (was + 1, 0))), (">", "Next case", (now + 1 < n).then(|| (self.step, now + 1)))] {
+                if react::press(ui, vec2(36.0, react::HIGH), label, name, to.is_some()).clicked() { go = to }
+            }
+        }));
+        let place = ui.painter();
+        let font = egui::FontId::proportional(react::SIZE);
+        place.text(row.left_center(), egui::Align2::LEFT_CENTER, format!("Level {} of {count}", was + 1), font.clone(), react::TEXT);
+        place.text(row.right_center(), egui::Align2::RIGHT_CENTER, format!("Case {} of {n}", now + 1), font, react::TEXT);
+        if let Some((s, c)) = go { self.step = s; self.case = (s, c); self.scroll = 0.0 } else if self.step != was { self.case = (self.step, 0) }
         // The settings follow the page that is shown.
         if was != self.step && self.section == Section::Pages && let Some(n) = p.preview.steps.get(self.step).and_then(|s| s.page) { self.page = n }
     }
@@ -449,6 +502,16 @@ impl Studio {
     pub fn show_page(&mut self, n: usize) { if let Some(i) = self.project.as_ref().and_then(|p| p.preview.steps.iter().position(|s| s.page == Some(n))) && i != self.step { self.step = i; self.scroll = 0.0 } }
 }
 
+/// What Alpaca Studio itself remembers.
+fn own_file() -> Option<PathBuf> {
+    if cfg!(test) { return std::thread::current().name().map(|n| std::env::temp_dir().join("alpaca-studio-tests").join(n.replace(':', "-")).join("studio.toml")) }
+    let dir = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
+    Some(dir?.join("Alpaca Studio").join("studio.toml"))
+}
+fn remembered() -> Option<String> {
+    let id = alpaca::edit::Doc::new(&std::fs::read_to_string(own_file()?).ok()?).ok()?.text("identifier")?;
+    (id.contains('.') && id.len() < 80 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-".contains(&b))).then_some(id)
+}
 /// What the chosen licence still asks for.
 fn unanswered(a: &Answers) -> Option<String> {
     if a.known.is_empty() { return None }
@@ -507,6 +570,7 @@ impl eframe::App for Studio {
         if self.package.is_some() { react::at(ui, middle, "unpack", |ui| self.unpacking(ui)) }
         else if self.new.is_some() { react::at(ui, middle, "new", |ui| self.guide(ui)) }
         else if self.project.is_none() { react::at(ui, middle, "none", |ui| self.start(ui)) }
+        else if self.viewing && self.tree { react::at(ui, middle, "tree", |ui| self.tree(ui)) }
         else if self.viewing { react::at(ui, middle, "viewing", |ui| self.view(ui)) }
         else {
             let left = middle.left() + 158.0;

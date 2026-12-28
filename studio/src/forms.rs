@@ -29,7 +29,7 @@ pub fn field(ui: &mut Ui, t: &mut String, hint: &str, wide: f32, label: Id) -> e
 }
 /// A reminder, as long as the identifier is the one that Alpaca made up.
 pub fn example_id(ui: &mut Ui, id: &str) {
-    if id.starts_with("org.example.") { row(ui, "", "", |ui, _| wrong(ui, "Change this to an address of yours before the first release.")); }
+    if id.starts_with("org.example.") { row(ui, "", "", |ui, _| wrong(ui, "Replace org.example with your own web address, written backwards, such as com.github.yourname. Never change it after the first release.")); }
 }
 fn weak(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).weak()).wrap()); }
 fn wrong(ui: &mut Ui, t: impl Into<String>) { ui.add(egui::Label::new(RichText::new(t).color(react::WRONG)).wrap()); }
@@ -208,7 +208,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
     f.text(ui, "package.name", "Name", "As the user sees it", "My Program", true);
     f.text(ui, "package.version", "Version", "major.minor, or with a third number", "1.0", true);
     f.text(ui, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
-    f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "io.github.yourname.yourprogram", true);
+    f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "com.github.yourname.yourprogram", true);
     example_id(ui, &get(f.p, "package.id"));
     if f.p.doc.as_ref().is_some_and(|d| d.has("part_of")) { weak(ui, format!("It goes into the drawer of {}: [part_of] in \"All settings\".", get(f.p, "part_of.name"))) }
     react::title(ui, "Installer");
@@ -227,7 +227,11 @@ fn program(ui: &mut Ui, f: &mut Form) {
         if r.changed() { if t.is_empty() { f.p.set("package.date", None) } else if t.len() >= 10 && t != now { f.p.set("package.date", Some(Val::Date(t.clone()))) } }
         if r.has_focus() { ui.data_mut(|d| { d.insert_temp(id, t); }) } else { ui.data_mut(|d| d.remove::<String>(id)) }
     });
-    f.file(ui, "package.manual", "Manual installation", "A text for people who unpack the installer and install the files themselves. Without it, Alpaca writes one", false);
+    let own = !get(f.p, "package.manual").is_empty();
+    if !own {
+        f.check(ui, "package.instructions", "Add instructions for doing it by hand", "How to install and remove it without the installer. People who unpack the installer get them, as \"Manual installation.txt\". Alpaca writes them each time the installer is made", false);
+    }
+    if own || yes(f.p, "package.instructions") != Some(true) { f.file(ui, "package.manual", "Own instructions", "A text of yours about installing and removing it by hand, in place of the one by Alpaca", false) }
     react::title(ui, "On the user's Amiga");
     f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false);
     f.choice(ui, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);

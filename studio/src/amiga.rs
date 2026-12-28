@@ -132,7 +132,7 @@ impl Pen {
 }
 
 /// Shows it as large as there is room, but not larger than on the Amiga. step: the page that is shown. scroll: how far it is scrolled.
-pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textures: Textures) {
+pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mut f32, textures: Textures) {
     let banner = p.banner.as_ref().map(|b| textures(b));
     let extra = banner.as_ref().and_then(|b| b.as_ref().ok()).map_or(0.0, |t| t.resolution_vec2().y + 4.0);
     let room = ui.available_size();
@@ -171,14 +171,23 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
     let third = (W - 12.0 - 4.0) / 3.0;
     let s = &p.steps[now];
     let last = p.steps.len() - 1;
-    for (i, (t, on)) in [(&p.buttons[0], now > 0 && now < last), (&s.next, true), (&p.buttons[1], now < last)].into_iter().enumerate() {
-        let r = pen.r(6.0 + (third + 2.0) * i as f32, low + 3.0, third, 22.0);
-        pen.button(r, t, on);
-        if on && i == 0 { go(r, "Installer: back".into(), now - 1) }
-        if on && i == 1 { go(r, "Installer: next".into(), if now == last { 0 } else { now + 1 }) }
+    let c = p.levels.get(now).and_then(|l| l.cases.get(case));
+    // The buttons are only a picture: the arrows below it lead to the other pages.
+    let next = c.and_then(|c| c.next.as_ref()).unwrap_or(&s.next);
+    let cancel = c.and_then(|c| c.cancel.as_ref()).unwrap_or(&p.buttons[1]);
+    for (i, (t, on)) in [(&p.buttons[0], now > 0 && now + 1 < last), (if next.is_empty() { &s.next } else { next }, !next.is_empty() && now + 1 != last), (if cancel.is_empty() { &p.buttons[1] } else { cancel }, now < last || c.is_some_and(|c| c.cancel.as_ref().is_some_and(|t| !t.is_empty())))].into_iter().enumerate() {
+        pen.button(pen.r(6.0 + (third + 2.0) * i as f32, low + 3.0, third, 22.0), t, on);
     }
     let (x, right) = (139.0, W - 6.0);
-    match &s.body {
+    if let Some(c) = c.filter(|c| !c.shown) {
+        let page = pen.r(x, top, right - x, low - top);
+        react::well(&pen.painter, page, react::WELL);
+        let t = if c.then == alpaca::flow::Then::End { "No page: the installer ends here" } else { "This page is left out" };
+        let g = pen.painter.layout(t.into(), FontId::proportional(FONTS[1].0 * scale), INK, page.width() - 20.0);
+        pen.painter.galley(page.center() - g.size() / 2.0, g, INK);
+        return;
+    }
+    match c.and_then(|c| c.body.as_ref()).unwrap_or(&s.body) {
         Body::Text(l) => {
             let page = pen.r(x, top, right - 17.0 - x, low - top);
             react::well(&pen.painter, page, Color32::WHITE);
@@ -241,5 +250,22 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, scroll: &mut f32, textur
                 Pen { painter: pen.painter.with_clip_rect(page.shrink(1.0).intersect(pen.painter.clip_rect())), at: pen.at, scale }.lines(l, x + 1.0, right, top + 48.0 + MARGIN, textures);
             }
         }
+    }
+    let Some(a) = c.and_then(|c| c.ask.as_ref()) else { return };
+    let g = pen.painter.layout(a.text.clone(), FontId::proportional(FONTS[0].0 * scale), INK, 430.0 * scale);
+    let w = (a.buttons.iter().map(|t| pen.width(t, 0)).fold(96.0, f32::max) + 24.0) * scale;
+    let wide = (g.size().x / scale + 44.0).max(a.buttons.len() as f32 * (w / scale + 10.0) + 20.0).max(264.0);
+    let high = g.size().y / scale + 116.0;
+    let r = pen.r((W - wide) / 2.0, (H + extra - high) / 2.0, wide, high);
+    pen.fill(r.translate(vec2(4.0, 4.0) * scale), Color32::from_black_alpha(60));
+    let (inside, _) = react::borders(&pen.painter, r, "Alpaca", true, scale, &[]);
+    react::paper(&pen.painter, inside, scale);
+    let text = Rect::from_min_max(inside.min + vec2(4.0, 4.0) * scale, inside.max - vec2(4.0, 31.0) * scale);
+    react::well(&pen.painter, text, react::WELL);
+    pen.painter.galley(text.center() - g.size() / 2.0, g, INK);
+    let n = a.buttons.len() as f32;
+    for (i, t) in a.buttons.iter().enumerate() {
+        let left = if n < 2.0 { inside.center().x - w / 2.0 } else { inside.left() + 4.0 * scale + (inside.width() - 8.0 * scale - w) / (n - 1.0) * i as f32 };
+        pen.button(Rect::from_min_size(pos2(left, inside.bottom() - 26.0 * scale), vec2(w, 22.0 * scale)), t, true);
     }
 }

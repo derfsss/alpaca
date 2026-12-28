@@ -255,7 +255,13 @@ pub fn press(ui: &mut Ui, size: Vec2, label: &str, name: &str, on: bool) -> Resp
     let down = on && a.is_pointer_button_down_on();
     face(ui.painter(), r, if !on { Look::Off } else if down { Look::Down } else { Look::Up }, true);
     match label {
-        "^" | "v" => arrow(ui.painter(), r.center(), 1.0, label == "^"),
+        "^" | "v" if on => arrow(ui.painter(), r.center(), 1.0, label == "^"),
+        "^" | "v" | "<" | ">" => {
+            let c = r.center();
+            let (a, b) = match label { "^" => (vec2(4.0, 3.5), vec2(0.0, -3.5)), "v" => (vec2(4.0, -3.5), vec2(0.0, 3.5)), "<" => (vec2(3.5, 4.0), vec2(-3.5, 0.0)), _ => (vec2(-3.5, 4.0), vec2(3.5, 0.0)) };
+            let other = if a.x.abs() > a.y.abs() { vec2(-a.x, a.y) } else { vec2(a.x, -a.y) };
+            ui.painter().add(Shape::closed_line(vec![c + a, c + other, c + b], Stroke::new(1.0, if on { TEXT } else { OFF })));
+        }
         "drawer" => glyph(ui.painter(), Glyph::Open, r.center(), 0.6, on),
         _ => { words(&ui.painter().with_clip_rect(r.shrink(3.0).intersect(ui.clip_rect())), r.center(), label, if on { TEXT } else { OFF }, Align2::CENTER_CENTER); }
     }
@@ -504,7 +510,7 @@ pub fn list(ui: &mut Ui, salt: &str, height: f32, columns: &[(&str, f32)], n: us
 /* ---- the toolbar ---- */
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Glyph { New, Open, Save, Undo, Redo, Check, Build, Preview, Unpack }
+pub enum Glyph { New, Open, Save, Undo, Redo, Check, Build, Preview, Tree, Unpack }
 fn glyph(p: &Painter, g: Glyph, c: Pos2, s: f32, on: bool) {
     let f = |c: Color32| if on { c } else { c.gamma_multiply(0.35) };
     let q = |x: f32, y: f32| c + vec2(x, y) * s;
@@ -521,6 +527,12 @@ fn glyph(p: &Painter, g: Glyph, c: Pos2, s: f32, on: bool) {
             shape(&[(m * -11.0, 0.0), (m * -9.0, -9.0), (m * -2.0, -1.0)], 0x4a72b8);
         }
         Glyph::Check => { p.line_segment([q(3.0, 3.0), q(10.0, 10.0)], Stroke::new(4.0 * s, f(hex(0xc08040)))); p.circle(q(-2.0, -2.0), 7.0 * s, f(hex(0xd8ecff)), Stroke::new(2.0 * s, f(hex(0x505868)))); }
+        // A box that leads to three others
+        Glyph::Tree => {
+            for x in [-9.0, 0.0, 9.0] { p.line_segment([q(0.0, -3.0), q(x, 4.0)], line); }
+            shape(&[(-6.0, -10.0), (6.0, -10.0), (6.0, -3.0), (-6.0, -3.0)], 0xffe08a);
+            for x in [-9.0, 0.0, 9.0] { shape(&[(x - 3.5, 4.0), (x + 3.5, 4.0), (x + 3.5, 10.0), (x - 3.5, 10.0)], 0x8cb4ea); }
+        }
         // A small window with a list and a text
         Glyph::Preview => {
             shape(&[(-12.0, -9.0), (12.0, -9.0), (12.0, 9.0), (-12.0, 9.0)], 0xffffff);

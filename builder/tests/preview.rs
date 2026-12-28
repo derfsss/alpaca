@@ -24,3 +24,27 @@ fn the_weather_example_looks_as_on_the_amiga() {
     let p = preview(&s, &root, &read, &vec![], "");
     assert_eq!((p.steps[2].title.as_str(), p.steps[0].next.as_str()), ("Drawer", "Next"));
 }
+
+/// What can happen depends on the package.
+#[test]
+fn the_cases_are_those_of_the_package() {
+    let read = |_: &Path| Ok(String::from("text"));
+    let cases = |t: &str| {
+        let s = alpaca::settings::parse(&format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n{t}\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\"TO }}]\n").replace("TO", if t.contains("#libs") { ", to = \"LIBS:\"" } else { "" })).unwrap();
+        preview(&s, Path::new("."), &read, &vec![], "").levels.into_iter().flat_map(|l| l.cases.into_iter().map(move |c| format!("{}/{}", l.title, c.name))).collect::<Vec<_>>()
+    };
+    let has = |l: &[String], t: &str| l.iter().any(|x| x == t);
+    let l = cases("");
+    assert!(has(&l, "Drawer/A copy was found") && has(&l, "Ready/Update") && has(&l, "Finished/It failed") && !l.iter().any(|x| x.contains("estart")), "{l:?}");
+    assert!(has(&cases("#libs"), "Finished/Restart useful"));
+    let l = cases("restart = \"none\" #libs");
+    assert!(!l.iter().any(|x| x.contains("estart")), "{l:?}");
+    let l = cases("restart = \"cold\"");
+    assert!(has(&l, "Finished/Installed, with a restart") && !has(&l, "Finished/Installed"), "{l:?}");
+    let l = cases("place = \"SYS:Documentation\"");
+    assert!(!l.iter().any(|x| x.starts_with("Drawer")), "{l:?}");
+    let l = cases("[part_of]\nid = \"org.g\"\nname = \"Game\"\nfile = \"g\"");
+    assert!(has(&l, "Drawer/Game was found") && !has(&l, "Drawer/A copy was found"), "{l:?}");
+    let l = cases("[[page]]\ntype = \"licence\"\nfile = \"x\"\n[[page]]\ntype = \"licence\"\nfile = \"x\"\nagree = false\ntitle = \"B\"\n[[requires]]\nlibrary = \"x.library\"\nlater = true");
+    assert!(has(&l, "Licence/The user doesn't agree") && has(&l, "B/As usual") && has(&l, "Missing files/Nothing is missing") && !has(&l, "Missing files/They were downloaded"), "{l:?}");
+}

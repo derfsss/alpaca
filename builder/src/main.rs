@@ -8,6 +8,7 @@ const HELP: &str = concat!("Alpaca ", env!("CARGO_PKG_VERSION"), ": makes self-r
   alpaca check [<alpaca.toml>]                which files does the package still need?
          ... --trace <file>                   and what did a test run on an Amiga open?
   alpaca templates                            the kinds of software that \"new\" knows
+  alpaca instructions [alpaca.toml]           the text about installing and removing it by hand
   alpaca licences                             the licences that Alpaca knows, with their texts
   alpaca tracer [-o <file>]                   write AlpacaTrace, the Amiga program for that test run
   alpaca sum <file>                           the checksum and size of a file, for a download
@@ -25,6 +26,8 @@ fn run() -> Result<(), String> {
         ["--version"] => { println!("alpaca {}", env!("CARGO_PKG_VERSION")); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["templates"] => { for t in &alpaca::new::TEMPLATES { println!("{:<12}{}", t.name, t.about) } return Ok(()) }
+        ["instructions"] => { print!("{}", alpaca::instructions(Path::new("alpaca.toml"))?); return Ok(()) }
+        ["instructions", file] => { print!("{}", alpaca::instructions(Path::new(file))?); return Ok(()) }
         ["licences"] => { licences(); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),
