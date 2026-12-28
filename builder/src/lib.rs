@@ -32,6 +32,28 @@ pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]
     lha::pack(&[lha::Member { name: &name, protection: 0, date, data: installer }, lha::Member { name: &info, protection: 2, date, data: &icon::make(&i)? }])
 }
 
+/// Makes the installer and writes it where the settings say, or to this file. Gives the files with their sizes.
+pub fn write(settings_file: &Path, runtime: &[u8], out: Option<&Path>) -> Result<(format::Summary, Vec<(std::path::PathBuf, usize)>), String> {
+    use settings::Kind;
+    let (s, data, sum) = build(settings_file, runtime)?;
+    let name = format!("{}-{}-Install", s.output.name.as_ref().unwrap_or(&s.package.name).replace([' ', '/', ':', '\\'], "-").replace(['"', '<', '>', '|', '?', '*'], ""), s.package.version);
+    let installer = format::installer_name(&s);
+    let folder = folder_of(settings_file);
+    // With a name there is one file, and its name says what it is.
+    let make = match out {
+        Some(o) => vec![(if o.to_string_lossy().to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, o.to_path_buf())],
+        None => s.output.make.iter().map(|k| (*k, folder.join(if *k == Kind::Lha { format!("{name}.lha") } else { installer.clone() }))).collect(),
+    };
+    let mut written = Vec::new();
+    for (kind, file) in make {
+        let archive;
+        let bytes = if kind == Kind::File { &data } else { archive = self::archive(&s, folder, &installer, &data)?; &archive };
+        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        written.push((file, bytes.len()));
+    }
+    Ok((sum, written))
+}
+
 /// The program that records what another one opens. It isn't in any installer.
 pub static TRACER: &[u8] = include_bytes!(env!("ALPACA_TRACER"));
 /// The program that downloads. Only packages with a download have it.

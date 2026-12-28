@@ -1,0 +1,19 @@
+[package]
+name = "alpaca-studio"
+description = "Makes installers for AmigaOS 4 with a window"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "AlpacaStudio"
+path = "src/main.rs"
+
+[dependencies]
+alpaca = { path = "../builder" }
+eframe = "0.38"
+rfd = "0.15"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", features = ["eframe", "wgpu", "snapshot"] }

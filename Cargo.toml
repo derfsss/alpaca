@@ -1,7 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["builder"]
+members = ["builder", "studio"]
 
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# Packing takes minutes without this, also in the tests of the window.
+[profile.dev.package.alpaca]
+opt-level = 2

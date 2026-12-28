@@ -122,3 +122,29 @@ fn a_file_changed_outside_is_not_replaced() {
     assert!(!f.changed());
     assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
 }
+
+#[test]
+fn a_new_package_from_answers_can_be_built_at_once() {
+    use alpaca::new::{Answers, make, way};
+    let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("edit-new");
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("My Program/data")).unwrap();
+    std::fs::write(d.join("My Program/prog"), b"x").unwrap();
+    std::fs::write(d.join("My Program/data/a.txt"), b"y").unwrap();
+    std::fs::write(d.join("My Program/COPYING"), b"free").unwrap();
+    let a = Answers { name: "Über \"Game\" 2".into(), version: "1.0".into(), id: "org.me.game".into(), files: Some(d.join("My Program")), licence: Some(d.join("My Program/COPYING")), lha: true };
+    let toml = make(&d.join("installer/deep"), &a).unwrap();
+    let t = std::fs::read_to_string(&toml).unwrap();
+    assert!(t.contains("from = \"../../My Program/**\"") && !t.contains('@') && t.contains("# major.minor"), "{t}");
+    let (sum, written) = alpaca::write(&toml, alpaca::RUNTIME, None).unwrap();
+    assert_eq!((sum.files, written.len()), (3, 2), "{written:?}");
+    assert!(make(&d.join("installer/deep"), &a).unwrap_err().contains("exists already"));
+    let bad = Answers { version: "1".into(), ..a.clone() };
+    assert!(make(&d.join("other"), &bad).is_err() && !d.join("other").exists());
+    make(&d.join("third"), &Answers { files: None, licence: None, ..a }).and_then(|t| alpaca::write(&t, alpaca::RUNTIME, None)).unwrap();
+    if cfg!(windows) {
+        assert_eq!(way(Path::new("C:\\a\\b"), Path::new("c:\\A\\x y")), "../x y");
+        assert_eq!(way(Path::new("C:\\a"), Path::new("D:\\x")), "D:/x");
+        assert_eq!(way(Path::new("C:\\a"), Path::new("C:\\a\\b")), "b");
+    }
+}

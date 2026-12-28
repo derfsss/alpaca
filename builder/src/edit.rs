@@ -312,6 +312,7 @@ impl TextFile {
         self.text = text;
     }
     pub fn stop_typing(&mut self) { self.typing = None }
+    pub fn undo_steps(&self) -> usize { self.undo.len() }
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
     pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
     pub fn undo(&mut self) { if let Some(t) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.text, t)); self.typing = None } }

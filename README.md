@@ -347,6 +347,15 @@ to get the window. With arguments it works in the Shell:
   means copying them into the program's drawer. What was in `ENVARC:` is in its drawer `ENVARC`. A variable that was there
   before the installation always stays, since it may belong to another program, unless `[[settings]]` names it.
 
+## With a window
+
+`AlpacaStudio.exe` does the same without a command line. It is new and not finished:
+
+- **New installer** asks for the name, the version and the folder with the program's files, and makes a package that can be built.
+- **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga. What
+  has no form yet is changed in "All settings", which is `alpaca.toml` itself. Your comments stay.
+- **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
+
 ## Building
 
 Needs Docker and Rust. In PowerShell:

@@ -490,7 +490,7 @@ files that belong to others, Kickstart modules, the "Installed with Alpaca" wind
 **Next** (the user, 27 December 2026): what was missing when the graphics drivers were packaged, see "Next steps" below. After
 that, the graphics drivers' package gets what had to be left out.
 
-**Later:** links between files, themes, sound, passwords, signing, online updates, preview on Windows, visual editor,
+**Later:** links between files, themes, sound, passwords, signing, online updates,
 AmiUpdate and OS4Depot output, automatic install tests.
 
 **Not planned:** encrypted packages.
@@ -576,3 +576,25 @@ their own.
   projects, and need a tester, before we promise it.
 - **Workbench without an icon.** The bare file works, but not as neatly. The `.lha` avoids this.
 - **Size.** The runtime is part of every installer. The two experiments were 330 KB and 276 KB, so we aim for under 1 MB.
+
+## The program with a window (started 28 December 2026)
+
+"Alpaca Studio" is a working name; the user chooses the final one. The user's decisions: Windows first, a native AmigaOS 4
+version later (and Linux or macOS if wanted); a list of sections, the settings, and the installer's page beside them; forms for
+the common settings first; a program of its own beside `alpaca.exe`. It also unpacks installers, for people without an Amiga.
+
+- **Everything that isn't drawing is in the builder's library** (`edit`, `unpack`, `preview`, `new`, `write`), so that the
+  AmigaOS version only needs another window. `studio/src/project.rs` has no window in it either.
+- **The settings file is the only copy.** A form changes one value in the text of `alpaca.toml`, and everything is read from the
+  text again. Comments, order and settings without a form stay as they are. "All settings" is the text itself.
+- Undo goes through the settings and the pages' texts in the order in which they were changed.
+- **Nothing is written before Save**, Check or Make. A file that another program changed meanwhile is never replaced without a
+  question.
+- **The preview** comes from the same code that packs the pages, drawn with the sizes measured on pictures of AmigaOS 4.1. It
+  shows what an Amiga without the required files shows. A user's Amiga can have other fonts and colours: it is only nearly right.
+- Files are looked for in a thread, 0.3 seconds after the last key, and checking, building and unpacking run in threads too.
+- Its tests press the real buttons without a screen: `cargo test -p alpaca-studio`. With `STUDIO_PICTURES=<folder>` they also
+  write pictures, and `ALPACA_PACKAGES=<file;file>` adds packages, which are only read.
+
+**Still missing:** forms for menus, AmiDock, web addresses, assigns, startup lines, scripts, languages, downloads, restarts of
+single files and `[part_of]`; its own icon; the list of other people's licences, which it needs before anyone else gets it.

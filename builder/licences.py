@@ -1,8 +1,8 @@
 """Writes LICENCES-BUILDER.txt: the licence texts of everything linked into alpaca.exe. Run it after changing Cargo.lock."""
 import json, os, re, subprocess, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-tree = subprocess.run(['cargo', 'tree', '--offline', '-e', 'normal', '--prefix', 'none', '-f', '{p}|{l}|{r}'], cwd=root, capture_output=True, text=True, check=True).stdout
-meta = json.loads(subprocess.run(['cargo', 'metadata', '--offline', '--format-version', '1'], cwd=root, capture_output=True, encoding='utf-8', check=True).stdout)
+tree = subprocess.run(['cargo', 'tree', '--offline', '-p', 'alpaca', '-e', 'normal', '--prefix', 'none', '-f', '{p}|{l}|{r}'], cwd=root, capture_output=True, text=True, check=True).stdout
+meta = json.loads(subprocess.run(['cargo', 'metadata', '--offline', '--format-version', '1', '--filter-platform', 'x86_64-pc-windows-msvc'], cwd=root, capture_output=True, encoding='utf-8', check=True).stdout)
 where = {(p['name'], p['version']): os.path.dirname(p['manifest_path']) for p in meta['packages']}
 texts, missing = {}, []
 for line in sorted(set(re.sub(r' \(\*\)$', '', l) for l in tree.splitlines() if l)):

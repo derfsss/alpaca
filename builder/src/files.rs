@@ -215,6 +215,7 @@ pub fn find(root: &Path, pattern: &str, stop: &dyn Fn() -> bool) -> Result<Vec<(
     let base = root.join(parts[..fixed].join("/"));
     let tail = parts[fixed..].join("/");
     let glob = GlobBuilder::new(&tail).literal_separator(true).build().map_err(|e| e.to_string())?.compile_matcher();
+    if !base.exists() { return Err(format!("from = \"{pattern}\": there is no {}", base.display())) }
     let mut out = Vec::new();
     for e in walkdir::WalkDir::new(&base).sort_by_file_name() {
         if stop() { return Err("stopped".into()) }

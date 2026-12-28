@@ -1,0 +1,114 @@
+//! The package that is open: its settings file, the texts of its pages, and what follows from them.
+use alpaca::edit::{self, Doc, TextFile, Val};
+use alpaca::preview::{Preview, preview};
+use alpaca::settings::Settings;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+/// The files that a pattern finds, with their names below it and their sizes.
+pub type Matches = Result<Vec<(String, u64)>, String>;
+
+pub struct Project {
+    pub root: PathBuf,
+    pub toml: TextFile,
+    pub doc: Option<Doc>,
+    pub settings: Option<Settings>,
+    /// Why no installer can be made from the settings as they are.
+    pub error: Option<String>,
+    pub texts: BTreeMap<PathBuf, TextFile>,
+    pub found: HashMap<String, Matches>,
+    pub preview: Preview,
+    /// The language of the preview, or "" for English.
+    pub code: String,
+    history: Vec<PathBuf>,
+    undone: Vec<PathBuf>,
+}
+
+impl Project {
+    pub fn open(file: &Path) -> Result<Project, String> {
+        let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if !file.is_file() { return Err(format!("{}: there is no such file", file.display())) }
+        let toml = TextFile::open(&file)?;
+        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), undone: Vec::new() };
+        p.refresh();
+        Ok(p)
+    }
+
+    pub fn refresh(&mut self) {
+        match Doc::new(self.toml.text()) {
+            Ok(d) => self.doc = Some(d),
+            Err(e) => { self.doc = None; self.error = Some(e); return }
+        }
+        match alpaca::settings::parse(self.toml.text()) {
+            Ok(s) => { self.error = alpaca::actions::collect(&s).err(); self.settings = Some(s); self.draw() }
+            Err(e) => self.error = Some(e),                      // the preview stays as it was
+        }
+    }
+    pub fn draw(&mut self) {
+        let Some(s) = &self.settings else { return };
+        let read = |p: &Path| match self.texts.get(p) { Some(t) => Ok(t.text().to_string()), None => std::fs::read(p).map(|b| String::from_utf8(b).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect())).map_err(|e| e.to_string()) };
+        let sizes = s.components.iter().map(|c| c.files.iter().filter_map(|f| self.found.get(&f.from)?.as_ref().ok()).fold((0, 0), |(n, b), l| (n + l.len(), b + l.iter().map(|x| x.1).sum::<u64>()))).collect();
+        self.preview = preview(s, &self.root, &read, &sizes, &self.code);
+    }
+    /// The patterns whose files are not known yet.
+    pub fn unknown(&self) -> Vec<String> {
+        let mut l: Vec<String> = self.settings.iter().flat_map(|s| s.components.iter().flat_map(|c| c.files.iter().map(|f| f.from.clone()))).filter(|p| !self.found.contains_key(p)).collect();
+        l.sort();
+        l.dedup();
+        l
+    }
+
+    /// The first files that should be installed and aren't there.
+    pub fn missing(&self) -> Option<String> {
+        self.settings.iter().flat_map(|s| s.components.iter().flat_map(|c| &c.files)).find_map(|f| match self.found.get(&f.from)? { Ok(l) if l.is_empty() => Some(format!("{}: there are no such files", f.from)), Err(e) => Some(e.clone()), _ => None })
+    }
+
+    fn change(&mut self, path: Option<&Path>, what: &str, text: String) {
+        let f = match path { None => &mut self.toml, Some(p) => self.texts.get_mut(p).expect("it is open") };
+        if f.text() == text { return }
+        // Something else came between, so this isn't the same typing any more.
+        if self.history.last() != Some(&f.path) { f.stop_typing() }
+        let before = f.undo_steps();
+        f.change(what, text);
+        if f.undo_steps() > before { self.history.push(f.path.clone()) }
+        self.undone.clear();
+        self.refresh();
+    }
+    pub fn set_all(&mut self, text: String) { self.change(None, "all", text) }
+    pub fn set(&mut self, path: &str, to: Option<Val>) { let r = edit::set(self.toml.text(), path, to.as_ref()); self.done(path, r) }
+    pub fn add(&mut self, list: &str, values: &[(&str, Val)]) { let r = edit::add(self.toml.text(), list, values); self.done("", r) }
+    pub fn remove(&mut self, path: &str) { let r = edit::remove(self.toml.text(), path); self.done("", r) }
+    pub fn swap(&mut self, list: &str, i: usize) { let r = edit::swap(self.toml.text(), list, i); self.done("", r) }
+    fn done(&mut self, what: &str, r: Result<String, String>) { match r { Ok(t) => self.change(None, what, t), Err(e) => self.error = Some(e) } }
+
+    /// The text of a page, to be changed. It is read when it is needed first.
+    pub fn text(&mut self, file: &str) -> Result<&str, String> {
+        let p = self.root.join(file);
+        if !self.texts.contains_key(&p) { let t = TextFile::open(&p)?; self.texts.insert(p.clone(), t); }
+        Ok(self.texts[&p].text())
+    }
+    pub fn set_text(&mut self, file: &str, text: String) { let p = self.root.join(file); if self.texts.contains_key(&p) { self.change(Some(&p), "text", text) } }
+
+    pub fn can_undo(&self) -> bool { !self.history.is_empty() }
+    pub fn can_redo(&self) -> bool { !self.undone.is_empty() }
+    pub fn undo(&mut self) { if let Some(p) = self.history.pop() { self.file(&p, TextFile::undo); self.undone.push(p); self.refresh() } }
+    pub fn redo(&mut self) { if let Some(p) = self.undone.pop() { self.file(&p, TextFile::redo); self.history.push(p); self.refresh() } }
+    fn file(&mut self, p: &Path, f: fn(&mut TextFile)) { if *p == self.toml.path { f(&mut self.toml) } else if let Some(t) = self.texts.get_mut(p) { f(t) } }
+
+    fn all(&mut self) -> impl Iterator<Item = &mut TextFile> { std::iter::once(&mut self.toml).chain(self.texts.values_mut()) }
+    pub fn changed(&self) -> bool { self.toml.changed() || self.texts.values().any(TextFile::changed) }
+    pub fn save(&mut self, over: bool) -> Result<(), String> { for f in self.all().filter(|f| f.changed()) { f.save(over)? } Ok(()) }
+    /// Reads files again that another program changed. Those that were changed here too are returned, and stay as they are.
+    pub fn look_outside(&mut self) -> Vec<PathBuf> {
+        let mut both = Vec::new();
+        for f in self.all().filter(|f| f.changed_outside()) { if f.changed() { both.push(f.path.clone()) } else if f.path.exists() { let _ = f.reload(); } }
+        self.found.clear();
+        self.refresh();
+        both
+    }
+    pub fn take_theirs(&mut self) -> Result<(), String> {
+        for f in self.all().filter(|f| f.changed_outside() && f.path.exists()) { f.reload()? }
+        self.refresh();
+        Ok(())
+    }
+}

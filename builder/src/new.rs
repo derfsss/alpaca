@@ -54,3 +54,54 @@ pub fn new(folder: &Path, template: &str) -> Result<Vec<&'static str>, String> {
     }
     Ok(list.iter().map(|f| f.0).collect())
 }
+
+/// What a window asks for a new package.
+#[derive(Default, Clone)]
+pub struct Answers {
+    pub name: String,
+    pub version: String,
+    pub id: String,
+    /// The folder with the program's files. They stay where they are.
+    pub files: Option<std::path::PathBuf>,
+    pub licence: Option<std::path::PathBuf>,
+    pub lha: bool,
+}
+
+/// The way from this folder to that one, or the complete one if they are on different drives. Both have to be complete.
+pub fn way(from: &Path, to: &Path) -> String {
+    use std::path::Component::Prefix;
+    let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), to.components().collect());
+    let same = |x: &std::path::Component, y: &std::path::Component| x == y || cfg!(windows) && x.as_os_str().eq_ignore_ascii_case(y.as_os_str());
+    let n = a.iter().zip(&b).take_while(|(x, y)| same(x, y)).count();
+    let far = n == 0 || matches!((a.first(), b.first()), (Some(Prefix(_)), Some(Prefix(_)))) && n < 2;
+    let parts: Vec<String> = if far { return to.to_string_lossy().replace('\\', "/") } else {
+        std::iter::repeat_n("..".to_string(), a.len() - n).chain(b[n..].iter().map(|c| c.as_os_str().to_string_lossy().into_owned())).collect()
+    };
+    parts.join("/")
+}
+
+/// Makes the folder with a package for this program. Nothing that exists is replaced. Returns the settings file.
+pub fn make(folder: &Path, a: &Answers) -> Result<std::path::PathBuf, String> {
+    let text = |i: usize| std::str::from_utf8(SIMPLE[i].1).unwrap().replace("\r\n", "\n");
+    let name = a.name.trim();
+    let drawer: String = name.chars().filter(|c| !":/\\\"".contains(*c)).collect();
+    let mut t = text(0).lines().map(|l| if l.contains("change it before the first release") { "id = \"\"                         # never change it after the first release: updating and uninstalling use it" } else { l }).collect::<Vec<_>>().join("\n") + "\n";
+    t = t.replace("# The installer of @NAME@.", &format!("# The installer of {name}.")).replace("@NAME@", "x").replace("@DRAWER@", "x");
+    let mut set = |path: &str, v: &str| -> Result<(), String> { t = crate::edit::set(&t, path, Some(&v.into()))?; Ok(()) };
+    for (path, v) in [("package.id", a.id.trim()), ("package.name", name), ("package.version", a.version.trim()), ("package.drawer", drawer.trim()), ("component.0.name", name)] { set(path, v)? }
+    if let Some(f) = &a.files { set("component.0.files.0.from", &format!("{}/**", way(folder, f)))? }
+    if let Some(l) = &a.licence { set("page.1.file", &way(folder, l))? }
+    if a.lha { t = crate::edit::set(&t, "output.make", Some(&crate::edit::Val::List(vec!["file".into(), "lha".into()])))? }
+    crate::settings::parse(&t)?;
+    let mut files = vec![("alpaca.toml", t), ("welcome.md", text(1).replace("@NAME@", name))];
+    if a.licence.is_none() { files.push(("licence.txt", text(2).replace("@NAME@", name))) }
+    if a.files.is_none() { files.push(("files/ReadMe", text(3).replace("@NAME@", name))) }
+    if let Some(f) = files.iter().find(|f| folder.join(f.0).exists()) { return Err(format!("{} exists already, so nothing was written", folder.join(f.0).display())) }
+    for (to, data) in &files {
+        let path = folder.join(to);
+        let whom = |e: std::io::Error| format!("{}: {e}", path.display());
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(whom)?;
+        std::fs::File::create_new(&path).and_then(|mut f| std::io::Write::write_all(&mut f, data.as_bytes())).map_err(whom)?;
+    }
+    Ok(folder.join("alpaca.toml"))
+}
