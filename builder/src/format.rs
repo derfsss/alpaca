@@ -203,7 +203,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.str(&f.name);
         ix.str(&f.comment);
         // The version decides whether a shared file replaces the one that is there.
-        ix.str(&if f.name.contains(&b':') { crate::actions::version(&f.data) } else { Vec::new() });
+        ix.str(&if f.name.contains(&b':') { crate::actions::version(&f.data, &f.name) } else { Vec::new() });
         ix.n(2, f.component as u64);
         ix.n(8, f.data.len() as u64);
         ix.n(4, f.protection as u64);

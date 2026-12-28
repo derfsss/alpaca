@@ -230,8 +230,9 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     Ok(out)
 }
 
-/// "53.12" from "$VER: some.library 53.12 (1.2.2026)", or nothing.
-pub fn version(data: &[u8]) -> Vec<u8> {
+/// "53.12" from "$VER: some.library 53.12 (1.2.2026)", or without "$VER:" from the text that a library has for exec, which
+/// starts with its name. Or nothing. The runtime's file_version() does the same.
+pub fn version(data: &[u8], path: &[u8]) -> Vec<u8> {
     let mut from = 0;
     while let Some(i) = data[from..].windows(5).position(|w| w == b"$VER:") {
         let text = &data[from + i + 5..];
@@ -243,5 +244,15 @@ pub fn version(data: &[u8]) -> Vec<u8> {
         }
         from += i + 5;
     }
-    Vec::new()
+    let name = path.rsplit(|b| matches!(b, b'/' | b':')).next().unwrap_or(path);
+    let digits = |s: &[u8]| Some(s.iter().take_while(|b| b.is_ascii_digit()).count()).filter(|n| (1..6).contains(n));
+    let at = |s: &[u8]| {                                        // "2.5" from "x.library 2.5 (1.1.2026)"
+        if !s[..name.len()].eq_ignore_ascii_case(name) { return None }
+        let s = s[name.len()..].strip_prefix(b" ")?;
+        let a = digits(s)?;
+        let b = digits(s[a..].strip_prefix(b".")?)?;
+        s[a + 1 + b..].strip_prefix(b" (")?.first()?.is_ascii_digit().then(|| s[..a + 1 + b].to_vec())
+    };
+    if name.is_empty() { return Vec::new() }
+    data.windows(name.len()).enumerate().find_map(|(i, _)| at(&data[i..])).unwrap_or_default()
 }

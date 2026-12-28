@@ -5,6 +5,7 @@ shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
 def put(n, b): open(os.path.join(d, n), 'wb').write(b)
 put('prog', b'program\n'); put('doc', b'our text\n')
 for n in ('older', 'always', 'never', 'forced'): put(n, f'$VER: {n} 2.0 (1.1.2026)\0'.encode())
+for n in ('id', 'idnew'): put(n + '.library', f'ELF {n}.library 2.5 (1.1.2026)\0'.encode())   # no $VER, only what exec reads
 put('new.lua', b"""function start()
   local cards, name, cpu = alpaca.cards(), alpaca.machine()
   if cpu == 22 then alpaca.stop("not on this processor") end
@@ -51,7 +52,7 @@ id = "main"
 name = "Main"
 required = true
 files = [ {{ from = "doc", replace = "always" }}, {{ from = "older", to = "LIBS:alpacatest" }}, {{ from = "forced", to = "LIBS:alpacatest" }},
-  {{ from = "always", to = "LIBS:alpacatest", replace = "always" }}, {{ from = "never", to = "LIBS:alpacatest", replace = "never" }} ]
+  {{ from = "always", to = "LIBS:alpacatest", replace = "always" }}, {{ from = "never", to = "LIBS:alpacatest", replace = "never" }}, {{ from = "*.library", to = "LIBS:alpacatest" }} ]
 [[component]]
 id = "card"
 name = "For the card"

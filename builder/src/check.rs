@@ -159,7 +159,7 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
         for n in e.needed { look(n, true) }
         for n in names(&f.data) { if Some(&n) != e.soname.as_ref() { look(n, false) } }
         if e.debug { notes.push(Finding::Note(format!("{who} contains debug information. ppc-amigaos-strip makes it smaller"))) }
-        if e.soname.is_none() && crate::actions::version(&f.data).is_empty() { notes.push(Finding::Note(format!("{who} has no $VER text, so AmigaOS's Version command can't tell its version"))) }
+        if e.soname.is_none() && crate::actions::version(&f.data, &f.name).is_empty() { notes.push(Finding::Note(format!("{who} has no $VER text, so AmigaOS's Version command can't tell its version"))) }
     }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
     for i in &s.ignore {

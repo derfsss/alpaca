@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 void fill_in(Text *t, const Action *a, const Fill *f)
 {
@@ -154,18 +155,34 @@ int missing_needed(const Package *p)
     return left > 0;
 }
 
+/* The version in "x.library 2.5 (1.1.2026)", which every library has for exec, for those without "$VER:". */
+static int id_version(const char *s, const char *name, char out[16])
+{
+    size_t n = strlen(name), d1, d2;
+    if (!n || strncasecmp(s, name, n) || s[n] != ' ') return 0;
+    s += n + 1;
+    d1 = strspn(s, "0123456789");
+    if (!d1 || d1 > 5 || s[d1] != '.') return 0;
+    d2 = strspn(s + d1 + 1, "0123456789");
+    if (!d2 || d2 > 5 || strncmp(s + d1 + 1 + d2, " (", 2) || !isdigit((unsigned char)s[d1 + d2 + 3])) return 0;
+    snprintf(out, 16, "%.*s", (int)(d1 + 1 + d2), s);
+    return 1;
+}
+
 int file_version(const char *path, char out[16])
 {
+    const char *name = IDOS->FilePart(path);
     enum { SIZE = 64 << 10, OVER = 256 };
     char *b = malloc(SIZE + OVER + 1);
     BPTR fh = b ? IDOS->Open(path, MODE_OLDFILE) : 0;
-    int found = 0;
+    int found = 0, id = 0, first = strlen(name) < 100 ? tolower((unsigned char)*name) : 0;
     int32 keep = 0, n;
     out[0] = 0;
     while (fh && !found && (n = IDOS->Read(fh, b + keep, SIZE)) > 0) {
         int32 len = keep + n, last = n < SIZE;                   /* the text may cross the end of a piece */
         b[len] = 0;
         for (int32 i = 0; !found && i + 5 < (last ? len : len - OVER + 5); i++) {
+            if (first && !id && tolower((unsigned char)b[i]) == first) id = id_version(b + i, name, out);
             if (b[i] != '$' || memcmp(b + i + 1, "VER:", 4)) continue;
             for (const char *s = b + i + 5, *end = s + 200; s < end && (unsigned char)*s >= 32 && !found;) {
                 while (*s == ' ') s++;
@@ -179,7 +196,7 @@ int file_version(const char *path, char out[16])
     }
     if (fh) IDOS->Close(fh);
     free(b);
-    return found;
+    return found || id;
 }
 
 void assign_now(const char *name, const char *path)

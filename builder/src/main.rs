@@ -2,7 +2,7 @@ use alpaca::settings::Kind;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const HELP: &str = "Alpaca 1.3: makes self-running installers for AmigaOS 4
+const HELP: &str = "Alpaca 1.4: makes self-running installers for AmigaOS 4
 
   alpaca new <folder> [<template>]            start a package: simple, choices or full
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon
@@ -21,7 +21,7 @@ fn run() -> Result<(), String> {
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("alpaca 1.3"); return Ok(()) }
+        ["--version"] => { println!("alpaca 1.4"); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),

@@ -95,6 +95,10 @@ Not repeated: the X5000, other file systems, and the installer over 2 GB.
 `noflush:before` went wrong only 3 times out of 5, probably because SFS sometimes writes its buffers by itself just before the cut (not looked into). So one right result of a cut before the
 decision proves less than one from the decision on.
 On the X5000: the eight `.txt` scripts, menu and dock entries, web addresses, choices, log, the window test, and 5,689 cases, none wrong. No downloads or power cuts there.
+
+**Version 1.4** (28 December 2026): only how a file's version is found has changed. On QEMU with SFS: all scripts, the window test, menu and dock entries,
+web addresses, choices, log and downloads, none wrong. Not repeated, as nothing in the plan's order, the journal or the undoing changed: failures and
+crashes at every step, power cuts, the window with downloads, the X5000.
 The graphics drivers' package was updated there, and the CPS-2 games were installed over a drawer without Alpaca.
 
 **Not tried yet:** a system volume that isn't SFS, power cuts with other file systems than SFS, a language whose alphabet the
@@ -353,6 +357,8 @@ a tab, the name, a tab and the protocol. What we found with launch-handler 53.39
   program, and one that is switched off counts as there.
 
 ### Taking over a drawer
+
+The version of a file is that after `$VER:`. Without one, it is that in the text a library has for exec: its own name, the version and a date in brackets (since 1.4; `clib4.library` is such a library, and before that an old one was never replaced).
 
 `replace = "always"` in the program's drawer replaces files of an installation without Alpaca. A file that is the same already is recorded as ours too (since 1.3).
 Without that, the usual case, the same version again, would give an empty record: nothing to check, and nothing to uninstall.

@@ -4,6 +4,8 @@ MakeDir LIBS:alpacatest LIBS:alpacatest/gonedrawer SYS:Documentation/alpacaother
 Echo >LIBS:alpacatest/older "theirs"
 Echo >LIBS:alpacatest/always "theirs"
 Echo >LIBS:alpacatest/never "theirs"
+Echo >LIBS:alpacatest/id.library "x id.library 2.4 (1.1.2025)"
+Echo >LIBS:alpacatest/idnew.library "x idnew.library 2.10 (1.1.2027)"
 Echo >LIBS:alpacatest/gone "theirs"
 Echo >LIBS:alpacatest/gonedrawer/x "theirs"
 Echo >LIBS:alpacatest/wrong "theirs"
@@ -37,6 +39,10 @@ Type LIBS:alpacatest/list
 List LIBS:alpacatest/list
 Search >NIL: LIBS:alpacatest/older "theirs" QUIET
 Test:u/treesum -t "unknown version stays rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/id.library "2.5" QUIET
+Test:u/treesum -t "older library without $VER replaced rc $RC, expected 0"
+Search >NIL: LIBS:alpacatest/idnew.library "2.10" QUIET
+Test:u/treesum -t "newer library without $VER stays rc $RC, expected 0"
 Search >NIL: LIBS:alpacatest/never "theirs" QUIET
 Test:u/treesum -t "never replaced rc $RC, expected 0"
 Search >NIL: LIBS:alpacatest/always "2.0" QUIET

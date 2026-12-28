@@ -24,6 +24,9 @@
 | `cut.py` | Cutting the power | after `crash.py`, on a QEMU machine: see the start of the file |
 | `big.py`, `big.txt` | An installer over 2 GB | see the start of the file |
 
+Start from a clean machine: an interrupted installation from an earlier power cut makes `startup as before` and `drawer with an assign is undone` go wrong.
+If `download.py` was stopped, delete `ENV:ALPACA#?` before the next run. It takes about 6 minutes.
+
 `expect.py <script> <output>` counts the checks of a `.txt` script.
 
 After a change to `journal.c` or `install.c`, all of them have to run again. The cuts that matter most:

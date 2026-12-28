@@ -252,10 +252,13 @@ fn page_texts() {
 
 #[test]
 fn versions() {
-    let v = |t: &[u8]| String::from_utf8(actions::version(t)).unwrap();
+    let v = |t: &[u8]| String::from_utf8(actions::version(t, b"LIBS:x/my.library")).unwrap();
     assert_eq!(v(b"xx$VER: my.library 53.12 (1.2.2026)\0"), "53.12");
     assert_eq!(v(b"$VER: \0 then $VER: tool 1.2.3 4.5\n"), "4.5");
     assert_eq!(v(b"no version 1.2"), "");
+    assert_eq!(v(b"needs my.library 2 my.library 2.4\0My.library 2.5 (23.10.2026)\0"), "2.5");   // as exec has it
+    assert_eq!(v(b"my.library 2.5 (1.1.2026)\0$VER: my.library 3.0 (1.1.2026)\0"), "3.0");
+    assert_eq!(v(b"your.library 2.5 (1.1.2026)\0my.library 2.5 ("), "");
 }
 
 #[test]

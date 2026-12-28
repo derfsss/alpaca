@@ -69,7 +69,8 @@ version in its name. With `name = "MyLevels"` under `[output]` it is `Install_My
 
 Page texts are Markdown (`.md`: headings, bold, italic, lists, numbered lists, links, PNG pictures) or plain text, where lines that
 were only broken because they were full are joined. A file can also go to a
-system place, with for example `to = "LIBS:"`. It replaces only an older version, and stays when the program is uninstalled.
+system place, with for example `to = "LIBS:"`. It replaces only an older version, by the `$VER:` text or a library's
+own version, and stays when the program is uninstalled.
 
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
