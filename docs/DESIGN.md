@@ -444,11 +444,13 @@ appear on a page that the user has to agree to.
 `builder/licences/` has the texts, and `index.toml` says for each where it is from, the day it was read, the date the site gives it, and its SHA-256.
 
 - `python builder/known.py` compares them with the websites, and `known.py write <id>` takes a new text over. It asks one after
-  another: six requests at once to gnu.org got the PC refused for hours. A text never comes from anywhere else than its publisher.
+  another: six requests at once to gnu.org got the PC refused for hours. A text never comes from anywhere else than the site in the index: its publisher's, and for MIT, BSD and ISC, which have none, the Open Source Initiative's.
+- **Missing: GPL 2 and LGPL 2.1**, because gnu.org refused the PC on that day. They are in the index already; after `known.py write GPL-2.0 LGPL-2.1` add them to `texts!` in `known.rs`.
 - MIT, BSD, ISC and zlib have only a web page. The text is taken out of it, with a mark where the year and the name go.
 - The names are those of SPDX. "GPL-3.0" alone is refused, because only the author can say if later versions are allowed.
 - With `agree = false` the builder makes an ordinary page and an entry behind "Licences...". The runtime didn't have to change.
 - LGPL 3 consists of additions to GPL 3, so both texts are shown.
+- Curly quotation marks become straight ones, as in every text: ISO 8859-1 doesn't have them.
 - A test compares every word on the page and in the installed file with the original.
 - `builder/src/known.rs` says which licence asks for what. The window only shows it.
 

@@ -216,6 +216,9 @@ mod tests {
             let n = name(k);
             let text = terms(&n).text(None).unwrap();
             let original = String::from_utf8(crate::pages::simple_lines(k.text).unwrap()).unwrap().replace("@COPYRIGHT@", "2026 Me");
+            // Nothing in it is written in another way, apart from quotation marks that an Amiga doesn't have, and spaces at the end of a line.
+            let same = |t: &str| t.lines().map(|l| l.trim_end().to_string()).collect::<Vec<_>>();
+            for (a, b) in same(&original).iter().zip(same(&k.text.replace("@COPYRIGHT@", "2026 Me").replace(['“', '”'], "\"").replace(['‘', '’'], "'"))) { assert_eq!(*a, b, "{}", k.id) }
             let page = crate::pages::plain(&text).unwrap();
             let page: String = page.split(|c| *c == b'\n').filter(|l| !l.is_empty()).map(|l| String::from_utf8_lossy(&l[1..]).into_owned() + "\n").collect();
             let file = String::from_utf8(crate::pages::simple_lines(&wrapped(&text)).unwrap()).unwrap();

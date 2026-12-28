@@ -657,6 +657,10 @@ fn known_licences() {
     let l = look(&page(&format!("{gpl}agree = false")));
     assert_eq!(l.pages.iter().map(|p| p.kind).collect::<Vec<_>>(), [settings::PageKind::Text, settings::PageKind::Notice]);
     assert_eq!(l.pages[0].text, l.pages[1].text);
+    // The same with other pages around it.
+    let l = look(&format!("[[page]]\ntype = \"text\"\nfile = \"NOTICE\"\n[[page]]\ntype = \"form\"\ntitle = \"Q\"\n[[page.field]]\nid = \"q\"\nlabel = \"Q\"\ntype = \"text\"\n{}[[page]]\ntype = \"finish\"\nfile = \"NOTICE\"\n[[licence]]\nname = \"zlib\"\nknown = \"Zlib\"\ncopyright = \"1995 They\"\n", page(&format!("{gpl}agree = false"))));
+    let notices: Vec<_> = l.pages.iter().filter(|p| p.kind == settings::PageKind::Notice).collect();
+    assert!(notices.len() == 2 && notices[0].title == b"Test" && has(&l, notices[0].text, "END OF TERMS AND CONDITIONS") && has(&l, notices[1].text, "1995 They"));
     let l = look(&page("known = \"Apache-2.0\"\ncopyright = \"2026 Me\"\nnotice = \"NOTICE\""));
     assert!(has(&l, l.pages[0].text, "Made by Them"));
     let l = look(&format!("[[licence]]\nname = \"zlib\"\nknown = \"Zlib\"\ncopyright = \"1995-2026 Jean-loup Gailly and Mark Adler\"\n{files}"));

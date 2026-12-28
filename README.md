@@ -225,7 +225,7 @@ or a drawer.
 
 ### Well-known licences
 
-Alpaca has the official texts of the GNU licences, MPL, Apache, MIT, BSD, ISC, zlib, Boost, Unlicense and Creative Commons.
+Alpaca has the official texts of GPL 3, LGPL 3, AGPL 3, MPL 2, Apache, MIT, BSD, ISC, zlib, Boost, Unlicense and Creative Commons.
 `alpaca licences` lists them, with the version, the publisher, and the day on which the text was read there:
 
 ```toml
@@ -240,7 +240,8 @@ agree = false                   # optional: it is shown, but the user doesn't ha
 
 What a licence asks for has to be there, or `alpaca build` stops: `copyright` for most, and `source` for GPL, LGPL, AGPL and
 MPL. If `source` is a place in the package, there have to be files. The Apache License can have `notice`, the program's NOTICE
-file. All but `agree` work in `[[licence]]` too. The text itself is never changed: what belongs to your program is above it, and only
+file. All but `agree` work in `[[licence]]` too. The text itself is never changed, except that curly quotation marks become straight
+ones, because an Amiga doesn't have them. What belongs to your program is above it, and only
 the short licences, such as MIT, have the year and the name in the place that is meant for them. This helps you to
 keep to a licence, but it isn't legal advice.
 
