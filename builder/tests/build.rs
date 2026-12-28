@@ -652,7 +652,7 @@ fn known_licences() {
     let gpl = "known = \"GPL-3.0-or-later\"\ncopyright = \"2026 Me\"\nsource = \"{drawer}/Source\"\ncopy = \"{drawer}/Docs/LICENCE\"\n";
     let l = look(&page(gpl));
     assert!(l.pages.len() == 1 && l.pages[0].kind == settings::PageKind::Licence);
-    for t in ["Test is free software", "Copyright (C) 2026 Me", "any later version", "The source code: {drawer}/Source", "END OF TERMS AND CONDITIONS"] { assert!(has(&l, l.pages[0].text, t), "{t}") }
+    for t in ["Test is free software", "Copyright (C) 2026 Me", "any later version", "It goes into the program's drawer, as \"Source\".", "END OF TERMS AND CONDITIONS"] { assert!(has(&l, l.pages[0].text, t), "{t}") }
     // Shown without a question, it is a page like others, and still one of the licences.
     let l = look(&page(&format!("{gpl}agree = false")));
     assert_eq!(l.pages.iter().map(|p| p.kind).collect::<Vec<_>>(), [settings::PageKind::Text, settings::PageKind::Notice]);

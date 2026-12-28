@@ -139,7 +139,10 @@ impl Terms<'_> {
             "CC-BY-4.0" | "CC-BY-SA-4.0" => t += &format!("{of} is licensed under {}: {}\n\n", k.title(), k.url.trim_end_matches("legalcode.txt")),
             _ => {}
         }
-        if let Some(s) = full(self.source) { t += &format!("The source code: {s}\n\n") }
+        if let Some(s) = full(self.source) {
+            // Nobody who reads it knows what {drawer} is.
+            t += &match s.strip_prefix("{drawer}/") { Some(p) => format!("The source code is in this package. It goes into the program's drawer, as \"{}\".\n\n", p.trim_end_matches('/')), None => format!("The source code: {s}\n\n") }
+        }
         if let Some(n) = notice { t += n.trim(); t += "\n\n" }
         t += k.text.trim_start_matches('\n');
         // It is made of additions to the GPL, and says that both have to be there.

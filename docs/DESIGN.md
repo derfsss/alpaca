@@ -109,7 +109,7 @@ no script tests them. Not repeated: the X5000, and installers over 2 GB.
 
 **Version 1.5 on the X5000 (28 December 2026):** all suites came right except one check in `choices.py`, "a failure leaves nothing behind"
 (the others are fine). Its log had the right files, so a line of DevHub's own was probably taken for a file name; the script now only accepts
-names inside the drawer. It wasn't repeated there. Crash series: the first round is complete (1,244 put back, 1,561 finished, none
+names inside the drawer. Repeated on QEMU with that, all of it came right; not repeated on the X5000. Crash series: the first round is complete (1,244 put back, 1,561 finished, none
 wrong), and about half of the second (904 and 146, none wrong) before the machine was needed for something else. No power cuts there.
 
 **Open:** a long `intro` on a form page isn't wrapped and makes the window wider. An unpacked or taken over icon doesn't get new tooltypes: icons
@@ -452,6 +452,8 @@ appear on a page that the user has to agree to.
 - LGPL 3 consists of additions to GPL 3, so both texts are shown.
 - Curly quotation marks become straight ones, as in every text: ISO 8859-1 doesn't have them.
 - A test compares every word on the page and in the installed file with the original.
+- Tried on QEMU with the longest text (LGPL 3 and GPL 3): scrolled to the last line, with and without agreeing, "Licences...", `LICENCES`,
+  and the installed file, which has every word and goes away when uninstalling.
 - `builder/src/known.rs` says which licence asks for what. The window only shows it.
 
 ## Problem report
