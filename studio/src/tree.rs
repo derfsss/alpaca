@@ -32,7 +32,7 @@ impl Studio {
         ui.horizontal(|ui| {
             let r = ui.available_rect_before_wrap();
             let side = if hidden > 0.0 { 80.0 } else { 0.0 };
-            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - 128.0 - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(egui::RichText::new("Everything that can happen in the installer. Point at a box to read about it, and click it to see the page.").weak()).truncate()));
+            react::at(ui, Rect::from_min_size(r.min + vec2(0.0, 3.0), vec2(r.width() - 128.0 - side, react::HIGH)), "about the tree", |ui| ui.add(egui::Label::new(egui::RichText::new("What can happen in the installer. Point at a box to read about it, and click it to see the page.").weak()).truncate()));
             react::at(ui, Rect::from_min_size(pos2(r.right() - 118.0, r.top()), vec2(118.0, react::HIGH)), "close the tree", |ui| if react::press(ui, vec2(118.0, react::HIGH), "Close _tree", "", true).clicked() { self.viewing = false });
             if hidden > 0.0 {
                 react::at(ui, Rect::from_min_size(pos2(r.right() - 198.0, r.top()), vec2(76.0, react::HIGH)), "sideways", |ui| ui.horizontal(|ui| {

@@ -140,6 +140,9 @@ fn restarts() {
     assert_eq!(level(make(&d, &one("{ from = \"m/**\" }")).unwrap()), 0);
     assert_eq!(level(make(&d, &kick("none")).unwrap()), 1);
     assert_eq!(level(make(&d, &kick("cold")).unwrap()), 3);
+    // For the whole package: every file without a setting of its own.
+    assert_eq!(level(make(&d, &format!("restart = \"none\"\n{}", one("{ from = \"m/**\" }"))).unwrap()), 1);
+    assert_eq!(level(make(&d, &format!("restart = \"none\"\n{}", kick("cold"))).unwrap()), 3);
     error(&d, &kick("warm"), "only a cold restart");
     error(&d, &kick("hot"), "unknown variant");
 }
@@ -755,7 +758,7 @@ command = "Echo hi"
     assert!(out.windows(t.len()).any(|w| w == t.as_bytes()), "it is in the installer");
     let (install, remove) = t.split_once("REMOVING").unwrap();
     for w in ["mui.library 20.1 or newer", "\"Test\" to\n    a place that you like", "LIBS:x.library", "x.library 3.4", "\"Music\" is optional", "{drawer}/music/m", "Components/sdk", "Work:SDK", "Assign PROG: \"{drawer}\"", "Run {drawer}/p {who}   (only for \"Music\")", "Prog/Mode = fast", "{drawer}/saves", "one\n", "Prog: {drawer}/p", "Echo hi", "Switch the Amiga off"] { assert!(install.contains(w), "{w}\n{t}") }
-    for w in ["Assign PROG", "Run {drawer}/p", "ENV:Prog/Mode", "ENVARC:Prog/Mode", "LIBS:x.library", "ENVARC:x", "ENVARC:Prog.prefs", "context menu", "delete the drawer", "{who}  Your name", "start the\ninstaller again"] { assert!(remove.contains(w), "{w}\n{t}") }
+    for w in ["Assign PROG", "Run {drawer}/p", "ENV:Prog/Mode", "ENVARC:Prog/Mode", "LIBS:x.library", "ENVARC:x", "ENVARC:Prog.prefs", "context menu", "delete the drawer", "{who}  Your name", "the program Alpaca in the drawer SYS:Alpaca"] { assert!(remove.contains(w), "{w}\n{t}") }
     assert!(t.lines().all(|l| l.chars().count() < 100), "{t}");
     // Who unpacks it gets it.
     let to = d.join("out");

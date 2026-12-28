@@ -565,6 +565,7 @@ fn the_decision_tree() {
     assert!(h.state().tree);
     h.set_size(vec2(640.0, 480.0));
     h.run_steps(4);
+    picture(&mut h, "tree-640-left");
     for _ in 0..12 { if h.query_by_label("More at the right").is_some_and(|b| !egui_kittest::kittest::NodeT::accesskit_node(&b).is_disabled()) { click(&mut h, "More at the right") } }
     assert!(h.get_by_label("Level 6, Ready: It can't be installed").rect().right() < 640.0);
     picture(&mut h, "tree-640");
@@ -591,6 +592,18 @@ fn every_case_can_be_shown() {
                 h.state_mut().step = n;
                 h.state_mut().case = (n, i);
                 h.run_steps(2);
+                // The narrowest there is, and beside the settings.
+                if t.name == "full" || t.name == "port" {
+                    for (size, viewing) in [(vec2(640.0, 480.0), true), (vec2(1280.0, 800.0), false)] {
+                        h.set_size(size);
+                        h.state_mut().viewing = viewing;
+                        h.run_steps(2);
+                        if c.name == "It can't be installed" { picture(&mut h, &format!("narrow-{}-{}", t.name, size.x)) }
+                    }
+                    h.set_size(vec2(1400.0, 800.0));
+                    h.state_mut().viewing = true;
+                    h.run_steps(2);
+                }
                 if t.name == "full" && c.ask.is_some() && l.title == "Ready" { picture(&mut h, &format!("case-{i}")) }
             }
         }

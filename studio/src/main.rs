@@ -369,7 +369,7 @@ impl Studio {
             if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
             if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
             if react::tool(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open) { self.look_at(false) }
-            if react::tool(ui, G::Tree, "Tree", "Everything that can happen in the installer, as a decision tree (F6)", open) { self.look_at(true) }
+            if react::tool(ui, G::Tree, "Tree", "What can happen in the installer, as a decision tree (F6)", open) { self.look_at(true) }
             ui.add_space(10.0);
             if react::tool(ui, G::Unpack, "Unpack", "Get the files out of a finished installer", free) { self.pick(Want::Unpack) }
         });
@@ -472,8 +472,11 @@ impl Studio {
         let Some(level) = level else { return };
         // Always the same height, so that the picture stays where it is.
         let all = ui.available_rect_before_wrap();
-        let words = if all.width() < 420.0 { 66.0 } else { 50.0 };
-        react::at(ui, egui::Rect::from_min_size(all.min, vec2(all.width(), words)), "about", |ui| ui.add(egui::Label::new(RichText::new(&level.cases[now].about).weak()).wrap()));
+        let words = p.preview.levels.iter().flat_map(|l| &l.cases).map(|c| ui.painter().layout(c.about.clone(), egui::TextStyle::Body.resolve(ui.style()), react::TEXT, all.width()).size().y).fold(0.0, f32::max) + 6.0;
+        react::at(ui, egui::Rect::from_min_size(all.min, vec2(all.width(), words)), "about", |ui| {
+            ui.add(egui::Label::new(RichText::new(&level.cases[now].about).weak()).wrap());
+            #[cfg(test)] assert!(ui.min_rect().height() <= words, "too long: {}", level.cases[now].about);
+        });
         let (ctx, pictures) = (self.ctx.clone(), &mut self.pictures);
         let mut textures = |f: &Path| picture(&ctx, pictures, f);
         let was = self.step;
@@ -481,7 +484,7 @@ impl Studio {
         let drawn = react::at(ui, place, "installer", |ui| { amiga::show(ui, &p.preview, &mut self.step, now, &mut self.scroll, &mut textures); ui.min_rect() });
         // Level 1 is at the top, as in the tree. At one level there is everything that can happen there.
         let n = level.cases.len();
-        let row = egui::Rect::from_min_size(egui::pos2(drawn.left(), drawn.bottom() + 6.0), vec2(drawn.width(), react::HIGH));
+        let row = egui::Rect::from_min_size(egui::pos2(drawn.left(), drawn.bottom() + 6.0), vec2(drawn.width().max(all.width().min(330.0)), react::HIGH));
         let mut go = None;
         react::at(ui, row, "arrows", |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -492,8 +495,10 @@ impl Studio {
         }));
         let place = ui.painter();
         let font = egui::FontId::proportional(react::SIZE);
-        place.text(row.left_center(), egui::Align2::LEFT_CENTER, format!("Level {} of {count}", was + 1), font.clone(), react::TEXT);
-        place.text(row.right_center(), egui::Align2::RIGHT_CENTER, format!("Case {} of {n}", now + 1), font, react::TEXT);
+        let left = place.text(row.left_center(), egui::Align2::LEFT_CENTER, format!("Level {} of {count}", was + 1), font.clone(), react::TEXT);
+        let right = place.text(row.right_center(), egui::Align2::RIGHT_CENTER, format!("Case {} of {n}", now + 1), font, react::TEXT);
+        let _ = (left, right);
+        #[cfg(test)] assert!(left.right() < row.center().x - 80.0 && right.left() > row.center().x + 80.0, "the arrows have no room: {}", row.width());
         if let Some((s, c)) = go { self.step = s; self.case = (s, c); self.scroll = 0.0 } else if self.step != was { self.case = (self.step, 0) }
         // The settings follow the page that is shown.
         if was != self.step && self.section == Section::Pages && let Some(n) = p.preview.steps.get(self.step).and_then(|s| s.page) { self.page = n }

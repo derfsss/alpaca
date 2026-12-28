@@ -622,7 +622,8 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - **Levels and cases** (`builder/src/flow.rs`, asked for by the user on 2026-12-28): a level is a page of the installer, and its
   cases are everything that can happen there, for this package only. The arrows under the preview go through them, and the
   decision tree draws them, level 1 at the top. It follows `make_steps()`, `walk()` and `plan()` in `runtime/src/window.c`: a new
-  decision there belongs in it too. The user wants to move and edit the boxes in a later version.
+  decision there belongs in it too, and so do the rules in `restart.c`. For a script it looks at the text for `alpaca.stop`, `skip` and `restart`.
+  Left out: failures before the first page such as an unreadable record, and a download that fails (a message, and the same page again). The user wants to move and edit the boxes in a later version.
 - **Instructions for doing it by hand** (`[package] instructions`, `builder/src/instructions.rs`): written from the settings when
   building, for installing and removing. People get them when they unpack the installer.
 - **The identifier's first part** is remembered in `%APPDATA%\Alpaca Studio\studio.toml`, so that it is written only once.

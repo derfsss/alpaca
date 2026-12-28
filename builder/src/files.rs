@@ -129,7 +129,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 };
                 let protection = given.unwrap_or_else(|| default_protection(&name, &data));
                 let key = fold(&name);
-                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: f.restart, replace: f.replace.unwrap_or(Replace::Older), data };
+                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), data };
                 if let Some(old) = all.insert(key, e) {
                     return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.display(), from.display())));
                 }

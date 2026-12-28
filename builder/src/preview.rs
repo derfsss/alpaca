@@ -206,7 +206,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     steps.push(Step { title: last.map(title).unwrap_or_else(|| tr("Finished")), page: last, body: Body::Text(l), next: button("C_lose") });
     p.problems.extend(problems);
     p.problems.extend(extra);
-    p.levels = crate::flow::levels(s, &steps, &tr);
+    p.levels = crate::flow::levels(s, s.scripts.file.as_ref().and_then(|f| read(&root.join(f)).ok()).as_deref(), &steps, &tr);
     p.steps = steps;
     p
 }

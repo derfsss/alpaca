@@ -28,17 +28,32 @@ fn the_weather_example_looks_as_on_the_amiga() {
 /// What can happen depends on the package.
 #[test]
 fn the_cases_are_those_of_the_package() {
-    let read = |_: &Path| Ok(String::from("text"));
+    let script = std::cell::RefCell::new(String::from("text"));
+    let read = |_: &Path| Ok(script.borrow().clone());
     let cases = |t: &str| {
-        let s = alpaca::settings::parse(&format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n{t}\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\"TO }}]\n").replace("TO", if t.contains("#libs") { ", to = \"LIBS:\"" } else { "" })).unwrap();
+        let s = alpaca::settings::parse(&format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n{t}\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = FILE }}]\n").replace("FILE", t.split_once('#').map_or("\"p\"", |x| x.1))).unwrap();
         preview(&s, Path::new("."), &read, &vec![], "").levels.into_iter().flat_map(|l| l.cases.into_iter().map(move |c| format!("{}/{}", l.title, c.name))).collect::<Vec<_>>()
     };
     let has = |l: &[String], t: &str| l.iter().any(|x| x == t);
     let l = cases("");
     assert!(has(&l, "Drawer/A copy was found") && has(&l, "Ready/Update") && has(&l, "Finished/It failed") && !l.iter().any(|x| x.contains("estart")), "{l:?}");
-    assert!(has(&cases("#libs"), "Finished/Restart useful"));
-    let l = cases("restart = \"none\" #libs");
-    assert!(!l.iter().any(|x| x.contains("estart")), "{l:?}");
+    assert!(has(&cases("#\"p.library\", to = \"LIBS:\""), "Finished/Restart useful"));
+    // As in runtime/src/restart.c: some drawers are only read when the Amiga starts, and others don't matter.
+    assert!(has(&cases("#\"p\", to = \"SYS:Kickstart/\""), "Finished/Installed, with a restart"));
+    let l = cases("#\"p\", to = \"DEVS:Monitors/\"");
+    assert!(has(&l, "Finished/Restart needed") && has(&l, "Finished/Installed"), "{l:?}");
+    for t in ["#\"p.library\", to = \"LIBS:\", restart = \"none\"", "#\"p\", to = \"C:\""] { let l = cases(t); assert!(!l.iter().any(|x| x.contains("estart")), "{l:?}") }
+    assert!(!cases("restart = \"none\" #\"p\", to = \"SYS:Kickstart/\"").iter().any(|x| x.contains("estart")));
+    // Only what the script really has, and not what is in a comment.
+    let form = "[scripts]\nfile = \"x.lua\"\n[[page]]\ntype = \"form\"\ntitle = \"F\"\n[[page.field]]\nid = \"q\"\nlabel = \"Q\"\ntype = \"check\"\n";
+    let l = cases(form);
+    assert!(!l.iter().any(|x| x.contains("script")), "{l:?}");
+    *script.borrow_mut() = "function start()\n  alpaca.skip(\"other\")\nend\nfunction check()\n  -- alpaca.stop(\"no\")\nend\n".into();
+    let l = cases(form);
+    assert!(!l.iter().any(|x| x.contains("script")), "{l:?}");
+    *script.borrow_mut() = "function start()\n  if x then alpaca.stop(\"no\") end\n  alpaca.skip(\"q\")\nend\nfunction check()\n  alpaca.stop(\"no\")\nend\nfunction plan()\n  alpaca.restart(\"cold\")\nend\n".into();
+    let l = cases(form);
+    for t in ["F/The script stops it", "F/The script leaves it out", "F/The script refuses an answer", "Finished/The script wants a restart"] { assert!(has(&l, t), "{t}: {l:?}") }
     let l = cases("restart = \"cold\"");
     assert!(has(&l, "Finished/Installed, with a restart") && !has(&l, "Finished/Installed"), "{l:?}");
     let l = cases("place = \"SYS:Documentation\"");

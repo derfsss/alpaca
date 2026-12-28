@@ -115,7 +115,8 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if s.scripts.file.is_some() { t += "The installer also has a script, which can do more, depending on the Amiga. That\ncan't be described here, so use the installer if you can.\n\n" }
     t += "REMOVING\n\n";
     if p.uninstall {
-        t += "Only do this if you installed it by hand. If the installer did it, start the\ninstaller again and choose to uninstall. It knows what it changed.\n\n";
+        let icon = p.uninstall_icon.unwrap_or(!s.icons.is_empty());
+        t += &format!("Only do this if you installed it by hand. If the installer did it, start\n{}.\nIt knows what was changed.\n\n", if icon { "\"Uninstall\" in the program's drawer, or the program Alpaca in SYS:Alpaca" } else { "the program Alpaca in the drawer SYS:Alpaca" });
         t += &numbered(undo);
     } else { t += "This package isn't made to be removed, because the Amiga may need it to start.\nDon't delete its files unless you know what replaces them.\n\n" }
     if t.contains("{drawer}") { t += &format!("{{drawer}} is the place of the program's drawer{}.", if p.place.is_none() && s.part_of.is_none() { format!(", for example Work:{top}") } else { String::new() }) }
