@@ -645,7 +645,12 @@ fn the_decision_tree() {
     h.get_by_label(&name).hover();
     for _ in 0..80 { h.step(); std::thread::sleep(Duration::from_millis(10)) }
     picture(&mut h, "tree-hover");
+    // A click chooses it, and a double click shows its page.
     click(&mut h, &name);
+    assert!(h.state().viewing && h.state().tree && h.state().case == (n, i));
+    let pos = h.get_by_label(&name).rect().center();
+    for pressed in [true, false, true, false] { h.input_mut().events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }) }
+    h.run_steps(4);
     assert!(h.state().viewing && !h.state().tree && h.state().case == (n, i));
     h.get_by_label("This page is Drawer: A copy was found");
     picture(&mut h, "tree-page");
@@ -1082,4 +1087,102 @@ fn packages_for_an_amiga() {
     fill(&mut h, "Its identifier:", "org.alpaca.studiotest");
     fill(&mut h, "A file of it:", "Prog");
     made(&mut h, &d, "addon");
+}
+
+/// Pages are moved, added, removed and edited in the tree, and each of these is one step for Undo.
+#[test]
+fn the_tree_is_changed() {
+    let d = folder("tree-edit");
+    // A page that is shown somewhere else stands between the two that can be moved.
+    std::fs::write(d.join("alpaca.toml"), TOML.replace("[[page]]\ntype = \"form\"", "[[page]]\ntype = \"progress\"\nfile = \"legal.md\"\n\n[[page]]\ntype = \"form\"")).unwrap();
+    std::fs::write(d.join("legal.md"), "Legal.\n").unwrap();
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1150.0));
+    h.run_steps(3);
+    click(&mut h, "Tree");
+    let titles = |h: &H| h.state().project.as_ref().unwrap().preview.levels.iter().map(|l| l.title.clone()).collect::<Vec<_>>();
+    let off = |h: &H, name: &str| egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_role_and_label(egui::accesskit::Role::Button, name)).is_disabled();
+    let was = titles(&h);
+    let first = toml(&h);
+    assert_eq!(was, ["Welcome", "Settings", "Drawer", "Ready", "Installing", "Finished"]);
+    assert!(off(&h, "Move the page up") && !off(&h, "Move the page down") && !off(&h, "Remove page"));
+    click(&mut h, "Move the page down");
+    assert_eq!(titles(&h)[..2], ["Settings", "Welcome"]);
+    // It stays chosen, so it can go on.
+    assert!(h.state().case == (1, 0) && !off(&h, "Move the page up") && off(&h, "Move the page down"));
+    h.state_mut().project.as_mut().unwrap().undo();
+    assert_eq!(toml(&h), first);
+    h.run_steps(3);
+
+    // With the mouse, far below the last place it can go to.
+    let at = |h: &H, name: &str| h.get_by_label(name).rect().center();
+    let from = at(&h, "Level 1, Welcome: As usual");
+    let to = at(&h, "Level 3, Drawer: Not there yet");
+    h.drag_at(from);
+    h.run_steps(2);
+    h.hover_at(from + vec2(30.0, 40.0));
+    h.run_steps(2);
+    h.hover_at(to);
+    h.run_steps(2);
+    picture(&mut h, "tree-drag");
+    h.drop_at(to);
+    h.run_steps(4);
+    assert_eq!(titles(&h)[..3], ["Settings", "Welcome", "Drawer"]);
+    assert!(h.state().tree && h.state().case == (1, 0));
+    let moved = toml(&h);
+    // One that stays where it is changes nothing, and Alpaca's own boxes can't be dragged.
+    for (name, by) in [("Level 2, Welcome: As usual", 10.0), ("Level 3, Drawer: Not there yet", -200.0)] {
+        let from = at(&h, name);
+        h.drag_at(from);
+        h.run_steps(2);
+        h.hover_at(from + vec2(0.0, by));
+        h.run_steps(2);
+        h.drop_at(from + vec2(0.0, by));
+        h.run_steps(4);
+        assert_eq!(toml(&h), moved, "{name}");
+    }
+
+    // A new page comes after the chosen one.
+    h.run_steps(30);
+    click(&mut h, "Level 1, Settings: As usual");
+    choose(&mut h, "Add a page", "Text");
+    assert_eq!(titles(&h).len(), 7);
+    assert!(h.state().case == (1, 0) && titles(&h)[2] == "Welcome", "{:?}", titles(&h));
+    choose(&mut h, "Add a page", "Questions");
+    assert!(titles(&h).len() == 8 && h.state().case == (2, 0));
+    picture(&mut h, "tree-edit");
+    click(&mut h, "Remove page");
+    assert_eq!(titles(&h).len(), 7);
+    h.state_mut().project.as_mut().unwrap().undo();
+    h.state_mut().project.as_mut().unwrap().undo();
+    h.run_steps(3);
+    assert_eq!(titles(&h).len(), 7, "questions and page are one step");
+
+    // Editing goes to what is behind the box, and Alpaca's own have nothing.
+    click(&mut h, "Level 1, Settings: The installer is damaged");
+    assert!(off(&h, "Edit what is behind the box"));
+    let drawer = titles(&h).iter().position(|t| t == "Drawer").unwrap() + 1;
+    click(&mut h, &format!("Level {drawer}, Drawer: A copy was found"));
+    assert!(off(&h, "Remove page") && off(&h, "Move the page up") && off(&h, "Move the page down"));
+    click(&mut h, "Edit what is behind the box");
+    assert!(!h.state().viewing && h.state().section == Section::Earlier);
+    click(&mut h, "Tree");
+    click(&mut h, "Level 1, Settings: As usual");
+    click(&mut h, "Edit what is behind the box");
+    assert!(h.state().section == Section::Pages);
+    h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Question:");
+
+    // A page whose answer is used can be removed, but then it says what is wrong.
+    h.state_mut().project.as_mut().unwrap().add("variable", &[("name", "x".into()), ("value", "{town}".into())]);
+    click(&mut h, "Tree");
+    click(&mut h, "Remove page");
+    let e = h.state().project.as_ref().unwrap().error.clone().expect("an answer is missing");
+    h.get_by_label(&e.replace('\n', " "));
+    h.set_size(vec2(640.0, 480.0));
+    h.run_steps(4);
+    picture(&mut h, "tree-edit-640");
+    // With a mistake in the file itself, the tree is the old one, and can't be changed.
+    h.state_mut().project.as_mut().unwrap().set_all("x = = 1".into());
+    h.run_steps(3);
+    assert!(off(&h, "Remove page") && off(&h, "Move the page down") && h.query_by_label("Add a page").is_none());
 }

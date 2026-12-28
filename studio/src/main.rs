@@ -24,6 +24,7 @@ const NAME: &str = concat!("Alpaca Studio ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, System, Workbench, Languages, Script, Build, Text }
+impl Section { pub fn name(self) -> &'static str { SECTIONS.iter().find(|s| s.0 == self).unwrap().1 } }
 const SECTIONS: [(Section, &str, &str); 13] = [
     (Section::Program, "Program", "Its name, its version and where it goes"),
     (Section::Files, "Files", "What is installed, and the choices the user has"),

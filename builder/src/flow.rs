@@ -22,11 +22,24 @@ pub struct Case {
     pub cancel: Option<String>,
     pub ask: Option<Ask>,
     pub then: Then,
+    /// The setting that it comes from, such as "page.1". None if Alpaca always does it.
+    pub from: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq)]
-pub struct Level { pub title: String, /** What decides between the cases. Empty if there is only one. */ pub question: String, pub cases: Vec<Case> }
+pub struct Level {
+    /// The number of its [[page]], if it is one of those.
+    pub page: Option<usize>,
+    /// Whether the page can be moved. Alpaca decides where the others are.
+    pub moves: bool,
+    pub title: String, /** What decides between the cases. Empty if there is only one. */ pub question: String, pub cases: Vec<Case>,
+}
+/// Where the page of a level goes in the list of [[page]] when it takes the place of another level: from, to.
+pub fn moved(levels: &[Level], from: usize, to: usize) -> Option<(usize, usize)> {
+    let own = |n: usize| levels.get(n).filter(|l| l.moves).and_then(|l| l.page);
+    Some((own(from)?, own(to)?)).filter(|x| x.0 != x.1)
+}
 
-fn case(name: &str, about: &str, then: Then) -> Case { Case { name: name.into(), about: about.into(), shown: true, body: None, next: None, cancel: None, ask: None, then } }
+fn case(name: &str, about: &str, then: Then) -> Case { Case { name: name.into(), about: about.into(), shown: true, body: None, next: None, cancel: None, ask: None, then, from: None } }
 fn plain(t: String) -> Vec<Span> { vec![Span { text: t, ..Default::default() }] }
 
 /// The script without its comments, and the part of it that is one of the functions that Alpaca calls.
@@ -171,15 +184,33 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
         } else {
             cases.push(case("As usual", &format!("{} {quit}", if kind == Some(PageKind::Licence) { "The licence. The user doesn't have to agree to it." } else { "Something to read." }), Next));
         }
+        // The settings behind them. What is left without one, Alpaca always does.
+        for c in &mut cases {
+            let page = || Some(step.page.map_or("page".into(), |n| format!("page.{n}")));
+            c.from = match c.name.as_str() {
+                n if n.starts_with("The script") => Some("scripts.file".into()),
+                "It failed" | "The user stopped it" => None,
+                "Installed" => page(),
+                "Installed, with a restart" if s.package.restart != Restart::Auto => Some("package.restart".into()),
+                _ if i == last => Some("component".into()),
+                _ if i + 1 == last => page(),
+                _ if i + 2 == last => None,
+                _ if matches!(step.body, Body::Parts(..)) => Some("component".into()),
+                n if matches!(step.body, Body::Drawer(_)) => Some(if s.part_of.is_some() { "part_of" } else if s.package.place.is_some() { "package.place" } else { match n { "A copy was found" => "earlier", "Alpaca installed it" => "package.id", _ => "package.drawer" } }.into()),
+                _ if kind.is_none() => Some("requires".into()),
+                "An answer is missing" => step.page.and_then(|n| s.pages[n].fields.iter().position(|f| f.required && f.kind == FieldKind::Text).map(|f| format!("page.{n}.field.{f}"))),
+                _ => page(),
+            };
+        }
         // Before the first page.
         if i == 0 {
             if question.is_empty() { question = "Can the installer start?" }
             cases.push(Case { ask: ask(tr("An earlier installation was interrupted, so it was undone first."), "OK"), ..case("An earlier one was interrupted", "The Amiga crashed or was switched off during an earlier installation. It is undone, and then this one begins.", Next) });
             cases.push(Case { ask: ask(format!("{}: SYS:Alpaca", tr("Another installation is running, or this drawer can't be used")), "Unpack the files|Close"), ..case("Another one is running", "Only one installation at a time. The files can still be unpacked.", End) });
-            if let Some(t) = stops(function(&script, "start")) { cases.push(Case { ask: ask(tr(&t), "Unpack the files|Close"), ..case("The script stops it", "The script looks at the Amiga first: start(). The files can still be unpacked.", End) }) }
+            if let Some(t) = stops(function(&script, "start")) { cases.push(Case { ask: ask(tr(&t), "Unpack the files|Close"), from: Some("scripts.file".into()), ..case("The script stops it", "The script looks at the Amiga first: start(). The files can still be unpacked.", End) }) }
             cases.push(Case { ask: ask(tr("This installer is damaged or incomplete. Please download it again."), "OK"), ..case("The installer is damaged", "For example because its download wasn't complete. Nothing can be installed or unpacked.", End) });
         }
-        out.push(Level { title: step.title.clone(), question: if cases.len() > 1 { question.into() } else { String::new() }, cases });
+        out.push(Level { page: step.page, moves: i + 2 < last && step.page.is_some(), title: step.title.clone(), question: if cases.len() > 1 { question.into() } else { String::new() }, cases });
     }
     out
 }

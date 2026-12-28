@@ -400,8 +400,10 @@ to get the window. With arguments it works in the Shell:
 - **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window. Above the page is
   what it is and when it appears. The arrows below it go up and down through the levels (level 1 is the first page), and left
   and right through everything that can happen on that level, for example that an older copy was found, or that it failed.
-- **Tree** (F6) shows the same as a decision tree. Point at a box to read about it, and click it to see its page.
-  The key at the bottom explains the shapes and colours. Press Tree again to go back.
+- **Tree** (F6) shows the same as a decision tree. Point at a box to read about it, and double-click it to see its page.
+  The key at the bottom explains the shapes and colours. Press Tree again to go back. A click chooses a box for the buttons above
+  the tree: "Edit" opens the settings behind it, and your own pages can be added, removed and moved, also with the mouse. Alpaca
+  decides where its own pages are, such as the one for the drawer.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
 
 ## Building

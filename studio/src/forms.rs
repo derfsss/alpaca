@@ -349,24 +349,29 @@ fn files(ui: &mut Ui, f: &mut Form) {
     }
 }
 
-fn kind_name(k: &str) -> &'static str { match k { "text" => "Text", "licence" => "Licence", "form" => "Questions", "progress" => "Under the progress bar", "finish" => "Last page", _ => "?" } }
-fn new_page(p: &mut Project, kind: &str) {
+pub fn kind_name(k: &str) -> &'static str { match k { "text" => "Text", "licence" => "Licence", "form" => "Questions", "progress" => "Under the progress bar", "finish" => "Last page", _ => "?" } }
+/// A new page as number at in the list, or as the last one.
+pub fn new_page(p: &mut Project, kind: &str, at: Option<usize>) {
+    use alpaca::edit;
+    let n = count(p, "page");
+    let place = |t: String| match at { Some(at) if at < n => edit::shift(&t, "page", n, at), _ => Ok(t) };
     if kind == "form" {
-        p.add("page", &[("type", "form".into()), ("title", "Settings".into())]);
-        let n = count(p, "page") - 1;
-        add_question(p, n);
+        let id = free_id(p);
+        p.several(|t| edit::add(t, "page", &[("type", "form".into()), ("title", "Settings".into())]).and_then(|t| edit::add(&t, &format!("page.{n}.field"), &question(&id))).and_then(place));
         return;
     }
     let (name, start) = match kind { "licence" => ("licence.txt", "Put your licence here.\n"), "progress" => ("legal.md", "All trademarks belong to their owners.\n"), "finish" => ("finish.md", "# Finished\n\nDouble-click the program's icon to start it.\n"), _ => ("page.md", "# A new page\n\nWrite your text here.\n") };
     let (a, b) = name.split_once('.').unwrap();
     let file = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{a}-{n}.{b}") }).find(|f| !p.root.join(f).exists() && !p.texts.contains_key(&p.root.join(f))).unwrap();
-    p.add("page", &[("type", kind.into()), ("file", file.as_str().into())]);
+    p.several(|t| edit::add(t, "page", &[("type", kind.into()), ("file", file.as_str().into())]).and_then(place));
     if p.text(&file).is_ok() { p.set_text(&file, start.into()) }
 }
-fn add_question(p: &mut Project, page: usize) {
+/// The kinds of pages that can still be added: there can be only one of the last two.
+pub fn free_kinds(p: &Project) -> Vec<&'static str> { KINDS.into_iter().filter(|k| !["progress", "finish"].contains(k) || !(0..count(p, "page")).any(|i| get(p, &format!("page.{i}.type")) == *k)).collect() }
+fn question(id: &str) -> [(&'static str, Val); 3] { [("id", id.into()), ("label", "Question".into()), ("type", "text".into())] }
+fn free_id(p: &Project) -> String {
     let taken: Vec<String> = p.settings.iter().flat_map(|s| s.pages.iter().flat_map(|g| g.fields.iter().map(|f| f.id.clone()))).collect();
-    let id = (1..).map(|n| format!("answer{n}")).find(|i| !taken.contains(i)).unwrap();
-    p.add(&format!("page.{page}.field"), &[("id", id.as_str().into()), ("label", "Question".into()), ("type", "text".into())]);
+    (1..).map(|n| format!("answer{n}")).find(|i| !taken.contains(i)).unwrap()
 }
 const KINDS: [&str; 5] = ["text", "licence", "form", "progress", "finish"];
 fn pages(ui: &mut Ui, f: &mut Form) {
@@ -381,10 +386,9 @@ fn pages(ui: &mut Ui, f: &mut Form) {
     *f.page = f.at["page"];
     field_of("page.type");
     row(ui, "Add a page", "Alpaca adds the pages for components, the drawer and the installation by itself", |ui, _| {
-        // There can be only one of the last two.
-        let free: Vec<&str> = KINDS.into_iter().filter(|k| !["progress", "finish"].contains(k) || !(0..count(f.p, "page")).any(|i| get(f.p, &format!("page.{i}.type")) == *k)).collect();
+        let free = free_kinds(f.p);
         let w = ui.available_width();
-        if let Some(i) = react::chooser(ui, "Add a page", "Choose its kind", &free.iter().map(|k| kind_name(k)).collect::<Vec<_>>(), w) { new_page(f.p, free[i]); *f.page = count(f.p, "page") - 1 }
+        if let Some(i) = react::chooser(ui, "Add a page", "Choose its kind", &free.iter().map(|k| kind_name(k)).collect::<Vec<_>>(), w) { new_page(f.p, free[i], None); *f.page = count(f.p, "page") - 1 }
     });
     let Some(at) = at else { return };
     let of = format!("page.{at}");
@@ -418,7 +422,7 @@ fn questions(ui: &mut Ui, f: &mut Form, page: usize) {
     let line = |p: &Project, at: &str| { let k = get(p, &format!("{at}.type")); Row { name: format!("Question {}", get(p, &format!("{at}.label"))), cells: vec![get(p, &format!("{at}.label")), kinds.iter().find(|x| x.0 == k).map_or(k.clone(), |x| x.1.into())], ..Default::default() } };
     let (add, i) = f.list(ui, &list, "question", 95.0, &[("Question", 3.0), ("Answer", 2.0)], &line, &["Add"]);
     // A page can have eight.
-    if add.is_some() && count(f.p, &list) < 8 { add_question(f.p, page) }
+    if add.is_some() && count(f.p, &list) < 8 { let id = free_id(f.p); f.p.add(&list, &question(&id)) }
     let Some(i) = i else { return };
     let of = format!("{list}.{i}");
     f.text(ui, &format!("{of}.label"), "Question", "", "", true);

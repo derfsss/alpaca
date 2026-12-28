@@ -287,6 +287,12 @@ pub fn swap(text: &str, list: &str, i: usize) -> Result<String, String> {
     Ok(doc.to_string())
 }
 
+/// Moves one of a list to another place in it. The others keep their order.
+pub fn shift(text: &str, list: &str, from: usize, to: usize) -> Result<String, String> {
+    let steps: Vec<usize> = if from < to { (from..to).collect() } else { (to..from).rev().collect() };
+    steps.into_iter().try_fold(text.to_string(), |t, i| swap(&t, list, i))
+}
+
 /* ---- text files ---- */
 
 /// A text file that is being changed. In here its lines end with \n, and it is saved as it was.

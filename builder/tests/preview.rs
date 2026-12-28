@@ -63,3 +63,27 @@ fn the_cases_are_those_of_the_package() {
     let l = cases("[[page]]\ntype = \"licence\"\nfile = \"x\"\n[[page]]\ntype = \"licence\"\nfile = \"x\"\nagree = false\ntitle = \"B\"\n[[requires]]\nlibrary = \"x.library\"\nlater = true");
     assert!(has(&l, "Licence/The user doesn't agree") && has(&l, "B/As usual") && has(&l, "Missing files/Nothing is missing") && !has(&l, "Missing files/They were downloaded"), "{l:?}");
 }
+
+/// Only the package's own pages can be moved, also past one that is shown somewhere else.
+#[test]
+fn pages_change_places_and_cases_know_their_setting() {
+    use alpaca::{edit, flow::moved};
+    let page = |kind: &str, file: &str| format!("[[page]]\ntype = \"{kind}\"\nfile = \"{file}\" # {file}\n");
+    let form = "[[page]]\ntype = \"form\"\ntitle = \"F\"\n[[page.field]]\nid = \"q\"\nlabel = \"Q\"\ntype = \"check\"\n[[page.field]]\nid = \"r\"\nlabel = \"R\"\ntype = \"text\"\nrequired = true\n";
+    let t = format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\" }}]\n{}{}{form}{}[[requires]]\nlibrary = \"x.library\"\nlater = true\n", page("text", "one"), page("progress", "legal"), page("finish", "end"));
+    let read = |p: &Path| Ok(format!("# {}\n", p.file_name().unwrap().to_string_lossy()));
+    let levels = |t: &str| preview(&alpaca::settings::parse(t).unwrap(), Path::new("."), &read, &vec![], "").levels;
+    let l = levels(&t);
+    assert_eq!(l.iter().map(|l| (l.page, l.moves)).collect::<Vec<_>>(), [(Some(0), true), (Some(2), true), (None, false), (None, false), (None, false), (Some(1), false), (Some(3), false)]);
+    assert_eq!((moved(&l, 0, 1), moved(&l, 1, 0), moved(&l, 0, 0), moved(&l, 0, 2), moved(&l, 5, 0), moved(&l, 0, 99)), (Some((0, 2)), Some((2, 0)), None, None, None, None));
+    for (a, b) in [(0, 2), (2, 0)] {
+        let new = edit::shift(&t, "page", a, b).unwrap();
+        let now = levels(&new);
+        assert_eq!((now[0].cases[0].name.as_str(), now[0].cases.len() > 4, now[1].moves), ("As usual", true, true), "{new}");
+        assert_eq!(now.iter().map(|l| &l.title).collect::<Vec<_>>()[..2], [&l[1].title, &l[0].title]);
+        assert!(new.contains("file = \"one\" # one\n") && new.contains("[[page.field]]\nid = \"r\""), "{new}");
+    }
+    let from = |level: usize, name: &str| l[level].cases.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name}")).from.clone();
+    for (level, name, of) in [(0, "As usual", "page.0"), (1, "An answer is missing", "page.2.field.1"), (2, "Files are missing", "requires"), (3, "Not there yet", "package.drawer"), (3, "A copy was found", "earlier"), (5, "Installing", "page.1"), (6, "Installed", "page.3")] { assert_eq!(from(level, name).as_deref(), Some(of), "{name}") }
+    for (level, name) in [(0, "The installer is damaged"), (4, "Update"), (6, "It failed")] { assert_eq!(from(level, name), None, "{name}") }
+}

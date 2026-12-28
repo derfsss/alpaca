@@ -623,7 +623,7 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   cases are everything that can happen there, for this package only. The arrows under the preview go through them, and the
   decision tree draws them, level 1 at the top. It follows `make_steps()`, `walk()` and `plan()` in `runtime/src/window.c`: a new
   decision there belongs in it too, and so do the rules in `restart.c`. For a script it looks at the text for `alpaca.stop`, `skip` and `restart`.
-  Left out: failures before the first page such as an unreadable record, and a download that fails (a message, and the same page again). The user wants to move and edit the boxes in a later version.
+  Left out: failures before the first page such as an unreadable record, and a download that fails (a message, and the same page again).
 - **Instructions for doing it by hand** (`[package] instructions`, `builder/src/instructions.rs`): written from the settings when
   building, for installing and removing. People get them when they unpack the installer.
 - **The identifier's first part** is remembered in `%APPDATA%\Alpaca Studio\studio.toml`, so that it is written only once.
@@ -638,4 +638,8 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
   the Shell, with an addon, a download and a batch of 300 files; 40 checks, none wrong. The window was only opened in German.
   It showed that a second entry for the same program in the menu, AmiDock or a protocol never appears. The builder refuses that now.
 
-**Still missing:** moving and changing boxes in the decision tree; its own icon; the list of other people's licences, which it needs before anyone else gets it.
+- **Changing the tree** (2026-12-28; the user chose "a click selects"): `flow.rs` says for each level whether it moves, and for each
+  case which setting it comes from, so an AmigaOS version can have the same. Only the package's own pages have an order. The
+  runtime decides about all others, and about every case, so those have no place that could be changed: "Edit" opens their setting.
+
+**Still missing:** its own icon; the list of other people's licences, which it needs before anyone else gets it.

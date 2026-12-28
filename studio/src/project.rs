@@ -100,6 +100,8 @@ impl Project {
     pub fn add(&mut self, list: &str, values: &[(&str, Val)]) { let r = edit::add(self.toml.text(), list, values); self.done("", r) }
     pub fn remove(&mut self, path: &str) { let r = edit::remove(self.toml.text(), path); self.done("", r) }
     pub fn swap(&mut self, list: &str, i: usize) { let r = edit::swap(self.toml.text(), list, i); self.done("", r) }
+    /// Several changes of the settings as one step for Undo.
+    pub fn several(&mut self, f: impl FnOnce(&str) -> Result<String, String>) { let r = f(self.toml.text()); self.done("", r) }
     fn done(&mut self, what: &str, r: Result<String, String>) { match r { Ok(t) => self.change(None, what, t), Err(e) => self.error = Some(e) } }
 
     /// The text of a page, to be changed. It is read when it is needed first.
