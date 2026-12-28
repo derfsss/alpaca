@@ -3,8 +3,8 @@
 Alpaca makes installers for AmigaOS 4. You describe your program in a text file, and Alpaca turns it into one compressed
 program that installs it. The user needs nothing else.
 
-> **Status:** early development. It is tested on QEMU, and installing and uninstalling also on an X5000. Don't use it for
-> a release.
+> **Status:** version 1.5, ready for releases. Every version is tested on QEMU, and 1.3 was also tested on an X5000. What was tested, and
+> what nobody has tried yet, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
 How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are in [docs/SCRIPTS.md](docs/SCRIPTS.md).
