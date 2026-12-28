@@ -452,7 +452,7 @@ impl eframe::App for Studio {
 fn main() -> eframe::Result {
     let view = egui::ViewportBuilder::default().with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
     let given = std::env::args_os().nth(1).map(PathBuf::from);
-    eframe::run_native(NAME, eframe::NativeOptions { viewport: view, ..Default::default() }, Box::new(move |cc| {
+    eframe::run_native(NAME, eframe::NativeOptions { viewport: view, centered: true, ..Default::default() }, Box::new(move |cc| {
         let mut s = Studio::new(&cc.egui_ctx);
         if let Some(f) = given { s.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         Ok(Box::new(s))
