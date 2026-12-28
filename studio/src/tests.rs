@@ -1223,7 +1223,7 @@ fn undo_works_in_every_section() {
         ("Program", Section::Program, |h| tick(h, "It goes into another program's drawer")),
         ("Program", Section::Program, |h| fill(h, "Date of the files:", "2026-01-01")),
         ("Files", Section::Files, |h| click(h, "Add component")),
-        ("Files", Section::Files, |h| { let f = h.state().project.as_ref().unwrap().root.join("files"); h.state_mut().project.as_mut().unwrap().begin(); h.state_mut().picked(Want::Folder(0), vec![f.join("data"), f]); h.run_steps(3) }),
+        ("Files", Section::Files, |h| { let f = h.state().project.as_ref().unwrap().root.join("files"); h.state().send.send(Done::Picked(Want::Folder(0), vec![f.join("data"), f])).unwrap(); h.run_steps(3) }),
         ("Pages", Section::Pages, |h| choose(h, "Add a page", "Text")),
         ("Pages", Section::Pages, |h| choose(h, "Add a page", "Licence")),
         ("Pages", Section::Pages, |h| { h.state_mut().page = 1; h.run_steps(3); choose(h, "Answer", "One of a list") }),
@@ -1291,6 +1291,29 @@ fn undo_works_in_every_section() {
     h.key_press_modifiers(ctrl, egui::Key::Z);
     h.run_steps(3);
     assert_eq!(toml(&h), TOML);
+    // Another program changed only the ends of the lines: that is no step.
+    fill(&mut h, "Name:", "Three");
+    h.state_mut().project.as_mut().unwrap().save(false).unwrap();
+    let file = d.join("alpaca.toml");
+    let t = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, if t.contains("\r\n") { t.replace("\r\n", "\n") } else { t.replace('\n', "\r\n") }).unwrap();
+    let was = toml(&h);
+    let p = h.state_mut().project.as_mut().unwrap();
+    assert!(p.look_outside().is_empty());
+    p.undo();
+    assert_ne!(p.toml.text(), was, "the step before it");
+    p.redo();
+    p.save(false).unwrap();
+    // Behind a question the keys do nothing, also in a text field.
+    h.run_steps(2);
+    fill(&mut h, "Name:", "Four");
+    let was = toml(&h);
+    h.state_mut().ask = Some(After::Close);
+    h.run_steps(3);
+    for k in [egui::Key::Z, egui::Key::Y] { h.key_press_modifiers(ctrl, k); h.run_steps(3); assert_eq!(toml(&h), was) }
+    h.state_mut().ask = None;
+    h.run_steps(2);
+    h.state_mut().project.as_mut().unwrap().save(false).unwrap();
     // A new installer has nothing to undo yet.
     h.key_press_modifiers(ctrl, egui::Key::Y);
     h.run_steps(3);
