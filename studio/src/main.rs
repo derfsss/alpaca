@@ -128,7 +128,7 @@ impl Studio {
                 Want::UnpackTo => one(d.set_title("Where should the files go?").pick_folder()),
                 Want::NewFolder => one(d.set_title("The folder for the installer's settings").pick_folder()),
                 Want::NewFiles => one(d.set_title("The folder with the program's files").pick_folder()),
-                Want::Folder(_) => one(d.set_title("The folder with the files").pick_folder()),
+                Want::Folder(_) => d.set_title("Batch: choose one or more folders. Everything in them is added").pick_folders().unwrap_or_default(),
                 Want::Files(_) => d.set_title("Choose files").pick_files().unwrap_or_default(),
                 Want::Set(p) if p.ends_with("picture") || p.ends_with("selected") => one(d.set_title("Choose a picture").add_filter("PNG or finished icon", &["png", "info"]).pick_file()),
                 Want::Set(p) if p.starts_with("look.") => one(d.set_title("Choose a picture").add_filter("PNG", &["png"]).pick_file()),
@@ -149,8 +149,13 @@ impl Studio {
             Want::NewFiles => if let Some(n) = &mut self.new { if n.0.name.is_empty() { n.0.name = first.file_name().unwrap_or_default().to_string_lossy().into() } n.0.files = Some(first) },
             Want::NewLicence => if let Some(n) = &mut self.new { n.0.licence = Some(first) },
             Want::Set(path) => if let Some(p) = &mut self.project { let w = way(p, &first); p.set(&path, Some(w.as_str().into())) },
-            Want::Folder(c) => if let Some(p) = &mut self.project { let w = format!("{}/**", way(p, &first)); p.add(&format!("component.{c}.files"), &[("from", w.as_str().into())]) },
-            Want::Files(c) => if let Some(p) = &mut self.project { for f in &l { let w = way(p, f); p.add(&format!("component.{c}.files"), &[("from", w.as_str().into())]) } },
+            Want::Folder(c) | Want::Files(c) => if let Some(p) = &mut self.project {
+                let of = format!("component.{c}.files");
+                let n = crate::forms::count(p, &of);
+                for f in &l { let w = way(p, f) + if matches!(want, Want::Folder(_)) { "/**" } else { "" }; p.add(&of, &[("from", w.as_str().into())]) }
+                // The first new line is chosen, to say where it goes.
+                self.at.insert(of, n);
+            },
             Want::Trace => self.check(Some(first)),
             Want::Sum(of) => {
                 self.busy = Some("Reading the file");

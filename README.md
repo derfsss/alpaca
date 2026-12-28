@@ -266,7 +266,7 @@ name = "MyDocky"
 program = "{drawer}/MyDocky.docky"
 ```
 
-The menu is that of the commodity ContextMenus. Both can have a `component`. Uninstalling takes only these entries out again.
+The menu is that of the commodity ContextMenus. A program can have one entry in each. Both can have a `component`. Uninstalling takes only these entries out again.
 What the user renamed stays, and what the user took out doesn't come back with an update. If there is no place for an entry, the
 rest is installed all the same. AmiDock needs an icon for a program that isn't a `.docky`.
 
@@ -393,6 +393,7 @@ to get the window. With arguments it works in the Shell:
 - **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
 - **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga.
   "All settings" is `alpaca.toml` itself. Your comments stay.
+- **Files** has "Batch", which adds everything in a folder at once, with the folders in it.
 - **Languages** lists the texts that aren't translated yet, and the preview shows your translations before you save them.
 - **Script** adds the functions that Alpaca calls, and says at once if Lua can't read what you wrote.
 - **Preview** (F5, or in the menu "Installer") goes through the installer's pages in the whole window. Above the page is

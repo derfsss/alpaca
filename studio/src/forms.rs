@@ -322,7 +322,8 @@ fn files(ui: &mut Ui, f: &mut Form) {
         Row { name: format!("Files {from}"), cells: vec![from, if to.is_empty() { "{drawer}".into() } else { to }, n], wrong, tick: None }
     };
     let list = format!("{of}.files");
-    let (add, i) = f.list(ui, &list, "files", 95.0, &[("From", 3.0), ("To", 2.0), ("Found", 1.6)], &line, &["Add folder...", "Add files..."]);
+    let (add, i) = f.list(ui, &list, "files", 95.0, &[("From", 3.0), ("To", 2.0), ("Found", 1.6)], &line, &["Batch...", "Add files..."]);
+    weak(ui, "\"Batch\" adds everything in a folder, with the folders in it. Files that you put there later are included, too.");
     if let Some(n) = add { f.pick = Some(if n == 0 { Want::Folder(c) } else { Want::Files(c) }) }
     let Some(i) = i else { return };
     let at = format!("{list}.{i}");
@@ -530,8 +531,12 @@ fn look(ui: &mut Ui, f: &mut Form) {
     if get(f.p, &format!("{of}.picture")).to_ascii_lowercase().ends_with(".info") { weak(ui, "A finished icon stays as it is."); return }
     f.file(ui, &format!("{of}.selected"), "When selected", "Another picture for when it is clicked", false);
     if get(f.p, &format!("{of}.for")) == "{drawer}" { return }
+    let document = |p: &Project| get(p, &format!("{of}.type")) == "project";
+    let was = document(f.p);
     f.choice(ui, &format!("{of}.type"), "Kind", "", &[("tool", "A program"), ("project", "A document"), ("drawer", "A drawer")]);
-    if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", false) }
+    // A document always needs the program that opens it.
+    if !was && document(f.p) && get(f.p, &format!("{of}.tool")).is_empty() { f.p.set(&format!("{of}.tool"), Some("SYS:Utilities/MultiView".into())) }
+    if get(f.p, &format!("{of}.type")) == "project" { f.text(ui, &format!("{of}.tool"), "Opened with", "", "SYS:Utilities/MultiView", true) }
     f.lines(ui, &format!("{of}.tooltypes"), "Tooltypes", "One in each line", "");
     f.number(ui, &format!("{of}.stack"), "Stack", "In bytes, for a program that needs more than usual", "as usual");
 }

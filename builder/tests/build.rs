@@ -626,7 +626,12 @@ fn entries_for_the_menu_and_the_dock_name_programs_of_the_package() {
     error(&d, &body.replace("{drawer}/P", "{drawer}/missing"), "isn't a file of this package");
     error(&d, &body.replace("SYS:Utilities/q.docky", "{drawer}/p"), "needs an icon");
     error(&d, &body.replace("SYS:Utilities/q.docky", "Work:q"), "has to start with");
+    error(&d, &format!("{body}[[menu]]\nname = \"Again\"\nprogram = \"{{drawer}}/p\"\n"), "menu \"Again\": its program has the entry \"Pea\" already");
+    error(&d, &format!("{body}[[dock]]\nname = \"Again\"\nprogram = \"SYS:Utilities/q.docky\"\n"), "dock \"Again\": its program has the entry \"Queue\" already");
     let url = format!("{}[[url]]\nname = \"My Browser\"\nprogram = \"{{drawer}}/p\"\narguments = 'URL=\"{{url}}\" *'\nprotocols = [\"http\", \"www\", \"mailto\", \"file\", \"Gemini\"]\n", one("{ from = \"p\" }"));
+    let again = |protocol: &str| format!("{url}[[url]]\nname = \"Again\"\nprogram = \"{{drawer}}/p\"\nprotocols = [\"{protocol}\"]\n");
+    error(&d, &again("HTTP"), "url \"Again\": \"My Browser\" has the same name or program for the same protocol");
+    make(&d, &again("ftp")).unwrap();
     let made = make(&d, &url).unwrap();
     for line in ["HTTP\nURL=*\"http://%s*\" **\n{drawer}/p", "WWW\nURL=*\"http://www.%s*\"", "MAILTO\nURL=*\"mailto:%s*\"", "FILE\nURL=*\"file:///%s*\"", "GEMINI\nURL=*\"gemini://%s*\""] {
         let line = format!("APPDIR:p\n{line}");

@@ -896,3 +896,182 @@ fn a_translation_without_its_text_is_a_mistake() {
     p.save(false).unwrap();
     assert!(!page.exists() && !d.join("de.toml").exists());
 }
+
+/// The last field of this name: a new entry is the last one, when they are filled from the top.
+fn fill(h: &mut H, name: &str, t: &str) {
+    use egui::accesskit::Role::{MultilineTextInput, TextInput};
+    let find = |h: &H| h.get_all(egui_kittest::kittest::By::new().label(name).predicate(|n| [TextInput, MultilineTextInput].contains(&n.role()))).last().unwrap().focus();
+    find(h);
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.event(egui::Event::Text(t.into()));
+    h.run_steps(4);
+}
+fn pick_last(h: &mut H, name: &str, what: &str) { h.get_all_by_role_and_label(egui::accesskit::Role::ComboBox, name).last().unwrap().click(); h.run_steps(4); click(h, what) }
+fn tick(h: &mut H, name: &str) { h.get_by_label(name).click(); h.run_steps(4) }
+fn made(h: &mut H, d: &Path, name: &str) {
+    h.run_steps(3);
+    assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", toml(h));
+    click(h, "Check and build");
+    click(h, "Make the installer");
+    wait(h, "the installer", |s| s.busy.is_none() && s.built.is_some());
+    if let Some(Err(e)) = &h.state().built { panic!("{e}\n{}", toml(h)) }
+    std::fs::copy(d.join("alpaca.toml"), d.join(format!("{name}.toml"))).unwrap();
+    std::fs::rename(d.join("Install_StudioTest"), d.join(name)).unwrap();
+}
+
+/// Packages made only with the forms, for tests/studio.py, which installs them on an Amiga.
+#[test]
+fn packages_for_an_amiga() {
+    let d = folder("amiga");
+    std::fs::create_dir_all(d.join("more")).unwrap();
+    for n in ["Prog", "Prog2", "Prog3"] { std::fs::write(d.join("files").join(n), "Echo \"prog\"\n").unwrap() }
+    std::fs::write(d.join("more/Extra"), "extra\n").unwrap();
+    for i in 0..300 {
+        let f = d.join(format!("vbios/{}/card{i}.rom", ["old", "new", "new/more"][i % 3]));
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, format!("rom {i}\n").repeat(i + 1)).unwrap();
+    }
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/pages/art/llama.png"), d.join("art.png")).unwrap();
+    // studio.py gives the archive that its server has.
+    let lha = std::env::var("ALPACA_LHA").map(PathBuf::from).unwrap_or_else(|_| { std::fs::write(d.join("x.lha"), b"abc").unwrap(); d.join("x.lha") });
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 2400.0));
+    h.run_steps(3);
+    click(&mut h, "Program");
+    fill(&mut h, "Name:", "Studio Test");
+    fill(&mut h, "Drawer:", "StudioTest");
+    fill(&mut h, "Identifier:", "org.alpaca.studiotest");
+    fill(&mut h, "Date of the files:", "2026-01-01");
+
+    click(&mut h, "Files");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Batch...");
+    h.state_mut().picked(Want::Folder(0), vec![d.join("vbios")]);
+    h.run_steps(4);
+    fill(&mut h, "To:", "{drawer}/vbios");
+    assert!(toml(&h).contains("from = \"vbios/**\"\nto = \"{drawer}/vbios\""), "{}", toml(&h));
+    wait(&mut h, "the files", |s| s.project.as_ref().unwrap().unknown().is_empty());
+    h.run_steps(3);
+    picture(&mut h, "batch");
+    click(&mut h, "Add component");
+    fill(&mut h, "Name:", "Extras");
+    fill(&mut h, "Identifier:", "extra");
+    tick(&mut h, "Chosen at first");
+    h.state_mut().picked(Want::Folder(1), vec![d.join("more")]);
+    h.run_steps(4);
+    fill(&mut h, "To:", "{drawer}/extra");
+    fill(&mut h, "Comment:", "made with the forms");
+    pick_last(&mut h, "Restart", "A warm one");
+
+    click(&mut h, "Pictures and icons");
+    click(&mut h, "Add icon");
+    fill(&mut h, "Icon for:", "{drawer}/Prog");
+    fill(&mut h, "Picture:", "art.png");
+    fill(&mut h, "Tooltypes:", "ONE=1\nTWO");
+    fill(&mut h, "Stack:", "123456");
+    click(&mut h, "Add icon");
+    fill(&mut h, "Icon for:", "{drawer}/extra/Extra");
+    fill(&mut h, "Picture:", "art.png");
+    pick_last(&mut h, "Kind", "A document");
+    pick_last(&mut h, "When", "Only with Extras");
+
+    click(&mut h, "Requirements");
+    click(&mut h, "Add library");
+    fill(&mut h, "Library:", "alpaca-studio/x.library");
+    fill(&mut h, "Version:", "2.24");
+    tick(&mut h, "The installer can download it");
+    h.state_mut().picked(Want::Sum("requires.0.download".into()), vec![lha]);
+    wait(&mut h, "the checksum", |s| s.busy.is_none());
+    fill(&mut h, "Address:", "http://10.0.2.2:8093/good.lha");
+    fill(&mut h, "In the archive:", "Dl/Libs/x.library");
+
+    click(&mut h, "Updating");
+    click(&mut h, "Add file or drawer");
+    fill(&mut h, "File or drawer:", "{drawer}/prefs");
+
+    click(&mut h, "System");
+    click(&mut h, "Add assign");
+    fill(&mut h, "Name:", "ALPSTUDIO");
+    click(&mut h, "Add assign");
+    fill(&mut h, "Name:", "ALPSTUDIOX");
+    fill(&mut h, "Place:", "{drawer}/extra");
+    pick_last(&mut h, "When", "Only with Extras");
+    click(&mut h, "Add startup line");
+    fill(&mut h, "Line:", "Echo >NIL: alpaca-studio {town}");
+    click(&mut h, "Add variable");
+    fill(&mut h, "Name:", "alpacastudio/town");
+    fill(&mut h, "Value:", "{town}");
+    click(&mut h, "Add text file");
+    fill(&mut h, "File:", "{drawer}/settings");
+    fill(&mut h, "Text:", "TOWN={town}\nMORE=1\n");
+    click(&mut h, "Add drawer");
+    fill(&mut h, "Drawer:", "{drawer}/levels");
+    click(&mut h, "Add command");
+    fill(&mut h, "Command:", "Copy \"{drawer}/Prog\" T:alpaca-studio");
+    picture(&mut h, "amiga-system");
+
+    click(&mut h, "Workbench");
+    for (name, program, sub, before) in [("Studio sub", "{drawer}/Prog", "Utilities", ""), ("Studio top", "{drawer}/Prog2", "", ""), ("Studio first", "{drawer}/Prog3", "", "Studio top")] {
+        click(&mut h, "Add menu entry");
+        fill(&mut h, "Name:", name);
+        fill(&mut h, "Program:", program);
+        if !sub.is_empty() { fill(&mut h, "In the submenu:", sub) }
+        if !before.is_empty() { fill(&mut h, "Before:", before) }
+    }
+    click(&mut h, "Add AmiDock entry");
+    fill(&mut h, "Name:", "Studio dock");
+    fill(&mut h, "Program:", "{drawer}/Prog");
+    click(&mut h, "Add program for addresses");
+    fill(&mut h, "Name:", "Studio address");
+    fill(&mut h, "Program:", "{drawer}/Prog");
+    fill(&mut h, "Kinds:", "alpacastudio");
+    fill(&mut h, "Arguments:", "\"{address}\"");
+    picture(&mut h, "amiga-workbench");
+
+    click(&mut h, "Script");
+    click(&mut h, "Add a script");
+    fill(&mut h, "The script", "function plan()\n  alpaca.startup(\"Echo >NIL: alpaca-studio-script\")\n  alpaca.say(\"It is ready.\")\nend\n");
+    h.get_by_label_contains("Lua can read it.");
+
+    click(&mut h, "Languages");
+    choose(&mut h, "Add a language", "Deutsch");
+    for (en, de) in [("Your town", "Ihr Ort"), ("It is ready.", "Es ist fertig.")] { click(&mut h, &format!("Text {en}")); fill(&mut h, "Deutsch:", de) }
+    click(&mut h, "Begin with the English text");
+    fill(&mut h, "The page in Deutsch", "# Willkommen\n\nDiese Seite ist **deutsch**.\n");
+    picture(&mut h, "amiga-languages");
+    made(&mut h, &d, "v1");
+
+    // The next version: without two entries, and its settings have new names.
+    click(&mut h, "Program");
+    fill(&mut h, "Version:", "1.1");
+    click(&mut h, "Workbench");
+    h.state_mut().at.insert("menu".into(), 0);
+    h.run_steps(3);
+    click(&mut h, "Remove menu entry");
+    click(&mut h, "Remove AmiDock entry");
+    click(&mut h, "Updating");
+    click(&mut h, "Add settings file");
+    fill(&mut h, "File:", "{drawer}/prefs");
+    fill(&mut h, "Names:", "speed -> SPEED\nold ->");
+    made(&mut h, &d, "v2");
+    drop(h);
+
+    // Something that goes into its drawer.
+    std::fs::remove_dir_all(d.join("files")).unwrap();
+    std::fs::create_dir_all(d.join("files")).unwrap();
+    std::fs::write(d.join("files/addon"), "addon\n").unwrap();
+    std::fs::write(d.join("alpaca.toml"), TOML).unwrap();
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.set_size(vec2(1400.0, 1500.0));
+    h.run_steps(3);
+    click(&mut h, "Program");
+    fill(&mut h, "Name:", "Studio Addon");
+    fill(&mut h, "Drawer:", "StudioTest");
+    fill(&mut h, "Identifier:", "org.alpaca.studioaddon");
+    tick(&mut h, "It goes into another program's drawer");
+    fill(&mut h, "That program:", "Studio Test");
+    fill(&mut h, "Its identifier:", "org.alpaca.studiotest");
+    fill(&mut h, "A file of it:", "Prog");
+    made(&mut h, &d, "addon");
+}

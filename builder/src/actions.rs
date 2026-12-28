@@ -195,6 +195,14 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         if to.starts_with("ENVARC:") && inner.split('/').next().is_some_and(|p| p.eq_ignore_ascii_case("Sys")) { return wrong("ENVARC:Sys belongs to AmigaOS") }
         out.push(Action { kind: Kind::Settings, component: 0xffff, a: amiga_text(&to)?, b: Vec::new() });
     }
+    // The runtime adds nothing for a program that has an entry already, so a second one would never appear.
+    for (what, l) in [("menu", s.menus.iter().map(|x| (&x.name, &x.program, &x.component)).collect::<Vec<_>>()), ("dock", s.docks.iter().map(|x| (&x.name, &x.program, &x.component)).collect())] {
+        for (i, x) in l.iter().enumerate() {
+            if let Some(y) = l[..i].iter().find(|y| y.1.eq_ignore_ascii_case(x.1) && (x.2 == y.2 || x.2.is_none() || y.2.is_none())) {
+                return Err(format!("{what} \"{}\": its program has the entry \"{}\" already, and it can have only one", x.0, y.0));
+            }
+        }
+    }
     for x in &s.menus {
         entry("menu", &[&x.name, &x.submenu, &x.before])?;
         out.push(Action { kind: Kind::Menu, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&format!("{}\n{}\n{}", x.program, x.submenu, x.before), &[])? });
@@ -203,7 +211,12 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         entry("dock", &[&x.name])?;
         out.push(Action { kind: Kind::Dock, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&x.program, &[])? });
     }
-    for x in &s.urls {
+    for (i, x) in s.urls.iter().enumerate() {
+        let file = |p: &str| p.rsplit(['/', ':']).next().unwrap().to_ascii_lowercase();
+        if let Some(y) = s.urls[..i].iter().find(|y| (y.name.eq_ignore_ascii_case(&x.name) || file(&y.program) == file(&x.program)) && (x.component == y.component || x.component.is_none() || y.component.is_none())
+            && x.protocols.iter().any(|p| y.protocols.iter().any(|q| q.eq_ignore_ascii_case(p)))) {
+            return Err(format!("url \"{}\": \"{}\" has the same name or program for the same protocol, and only one of them can be added", x.name, y.name));
+        }
         entry("url", &[&x.name])?;
         let wrong = |why: &str| Err(format!("url \"{}\": {why}", x.name));
         if x.name.contains(['"', '*', '%', ';']) { return wrong("its name can't have \" * % or ;") }
