@@ -14,12 +14,13 @@ def sources():
     def links(s):
         s = re.sub(r'\]\(docs/SCRIPTS\.md', '](Scripts.md', s); s = re.sub(r'\]\(examples/', '](../Examples/', s)
         return re.sub(r'\[([^\]]+)\]\((?!https?:|#|\{|Scripts\.md|\.\./Examples/)[^)]*\)', r'\1', s)
-    m = re.search(r'## Using it\n(.*?)\n## With a window\n', read('README.md'), re.S)
+    m = re.search(r'## Using alpaca\n(.*?)\n## With a window\n', read('README.md'), re.S)
     if not m: fail('README.md has other parts now')
     settings = ('# The settings file\n\nAlpaca Studio writes the settings of your package into the file `alpaca.toml`. This part is for people who want to edit that file, or work in the Shell. '
-        'You don\'t need it to use Alpaca Studio.\n' + links(m[1]).replace('On Windows, in a folder', 'In a drawer').rstrip() + '\n')
-    guide = read('guide/AlpacaStudio.md').replace('@CREDIT@', CREDIT)
-    return {'AlpacaStudio.md': re.sub(r'(?m)^!\[([^\]]*)\]\((\w+\.png)\)$', r'![\1](Pictures/\2)', guide), 'Settings.md': settings, 'Scripts.md': links(read('docs/SCRIPTS.md'))}
+        'You don\'t need it to use Alpaca Studio.\n' + links(m[1]).replace('On Windows, in a folder', 'In a drawer').replace('folder', 'drawer').rstrip() + '\n')
+    guide = read('guide/AlpacaStudio.md').replace('](../README.md#using-alpaca)', '](Settings.md)').replace('](../docs/SCRIPTS.md)', '](Scripts.md)')
+    if CREDIT not in guide: fail('the line about who made it is another one now')
+    return {'AlpacaStudio.md': re.sub(r'(?m)^(!\[[^\]]*\]\()pictures/', r'\1Pictures/', guide), 'Settings.md': settings, 'Scripts.md': links(read('docs/SCRIPTS.md')).replace('folder', 'drawer')}
 
 # ---- AmigaGuide ----
 def esc(s): return s.replace('\\', '\\\\').replace('@', '\\@')

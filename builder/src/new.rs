@@ -10,12 +10,12 @@ const WELCOME: (&str, &[u8]) = file!("welcome.md", "templates/simple/welcome.md"
 const LICENCE: (&str, &[u8]) = file!("licence.txt", "templates/simple/licence.txt");
 const SIMPLE: Files = &[
     file!("alpaca.toml", "templates/simple/alpaca.toml"), file!("welcome.md", "templates/simple/welcome.md"),
-    file!("licence.txt", "templates/simple/licence.txt"), file!("files/ReadMe", "templates/simple/ReadMe"),
+    file!("licence.txt", "templates/simple/licence.txt"), file!("files/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const CHOICES: Files = &[
     file!("alpaca.toml", "templates/choices/alpaca.toml"), file!("welcome.md", "templates/simple/welcome.md"),
     file!("licence.txt", "templates/simple/licence.txt"), file!("files/program/ReadMe", "templates/simple/ReadMe"),
-    file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("files/extras/ReadMe", "templates/simple/ReadMe"),
+    file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("files/extras/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const FULL: Files = &[
     file!("alpaca.toml", "templates/full/alpaca.toml"), file!("welcome.md", "templates/simple/welcome.md"),
@@ -32,19 +32,19 @@ const GAME: Files = &[
     file!("alpaca.toml", "templates/game/alpaca.toml"), WELCOME, LICENCE, file!("files/game/ReadMe", "templates/simple/ReadMe"), file!("files/music/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const COMMAND: Files = &[
-    file!("alpaca.toml", "templates/command/alpaca.toml"), WELCOME, LICENCE, file!("files/command/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"),
+    file!("alpaca.toml", "templates/command/alpaca.toml"), WELCOME, LICENCE, file!("files/command/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const LIBRARY: Files = &[
-    file!("alpaca.toml", "templates/library/alpaca.toml"), WELCOME, LICENCE, file!("files/libs/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("files/sdk/ReadMe", "templates/simple/ReadMe"),
+    file!("alpaca.toml", "templates/library/alpaca.toml"), WELCOME, LICENCE, file!("files/libs/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/guide/ReadMe", "templates/simple/ReadMe"), file!("files/sdk/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const PORT: Files = &[
-    file!("alpaca.toml", "templates/port/alpaca.toml"), WELCOME, file!("files/program/ReadMe", "templates/simple/ReadMe"), file!("files/source/ReadMe", "templates/simple/ReadMe"),
+    file!("alpaca.toml", "templates/port/alpaca.toml"), WELCOME, file!("files/program/ReadMe", "templates/simple/ReadMe"), file!("files/source/ReadMe", "templates/simple/ReadMe"), file!("art/drawer.png", "art/installer.png"),
 ];
 const ADDON: Files = &[
     file!("alpaca.toml", "templates/addon/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"),
 ];
 const DOCUMENTS: Files = &[
-    file!("alpaca.toml", "templates/documents/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"), file!("finish.md", "templates/documents/finish.md"),
+    file!("alpaca.toml", "templates/documents/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"), file!("finish.md", "templates/documents/finish.md"), file!("art/drawer.png", "art/installer.png"),
 ];
 const SUITE: Files = &[
     file!("alpaca.toml", "templates/suite/alpaca.toml"), WELCOME, LICENCE, file!("finish.md", "templates/suite/finish.md"), file!("files/program/ReadMe", "templates/simple/ReadMe"),

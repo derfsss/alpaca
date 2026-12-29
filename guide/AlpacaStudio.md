@@ -1,6 +1,6 @@
 # Alpaca Studio Guide
 
-@CREDIT@
+A program that creates installers for AmigaOS 4, by Richard Gibbs with help from Claude, Anthropic's AI agent.
 
 Alpaca Studio creates installers for AmigaOS 4 software. Choose your files, design the pages, and build one file that your users can double-click to install your program, and to remove it later.
 
@@ -14,7 +14,7 @@ An **installer** does this work for them. With Alpaca Studio you build one witho
 
 1. You tell Alpaca Studio which files belong to your program.
 2. You write the text of the pages, for example a short welcome.
-3. You press **Build** and get one file, for example `Install_MyProgram`.
+3. You press **Build** and get one file, for example `Install_My_Program`.
 
 You give this file to your users. They double-click it, and your pages guide them through the installation. They don't need Alpaca Studio, and they don't need to install anything else first to run the installer.
 
@@ -54,13 +54,13 @@ Follow these steps once, and you will know the most important parts of Alpaca St
 
 Start Alpaca Studio and press **New installer...**
 
-![The start page of Alpaca Studio](start.png)
+![The start page of Alpaca Studio](pictures/start.png)
 
 A window opens and asks about your program. Your answers become a **package**: a drawer that holds your settings and texts. You work on the package, and Alpaca Studio builds the installer from it.
 
 ### Step 2: Answer the questions
 
-![The questions for a new package](new.png)
+![The questions for a new package](pictures/new.png)
 
 - **Kind:** choose what describes your software best. For now, keep "A single program".
 - **Program files:** the drawer that contains your program. For this first try, leave it empty: Alpaca Studio then uses an example file.
@@ -68,7 +68,9 @@ A window opens and asks about your program. Your answers become a **package**: a
 - **Version:** keep the version that is there.
 - **Identifier:** a unique name that Alpaca uses to recognise your program. For a first try, you can leave it as it is. [Releasing your program](#releasing-your-program) explains how to choose a real one.
 - **Licence:** what other people may do with your program. "My own text" is fine for now.
-- **Save it in:** press the drawer button beside it, and choose a new or empty drawer for the package.
+- **Save it in:** the drawer for your package. Press the button beside it, and choose an empty drawer. For a new drawer, type its place and name into the field "Drawer", for example `Work:MyPackage`, and press **OK**. Alpaca Studio creates it.
+
+![Typing the name of a new drawer](pictures/drawer.png)
 
 Now press **Create**. Your package opens.
 
@@ -76,9 +78,9 @@ Now press **Create**. Your package opens.
 
 1. Click **Pages** in the list on the left.
 2. Choose the page "Welcome".
-3. Change the text in the field "Text of the page". Say in one or two sentences what your program does.
+3. Change the text in the large field. Say in one or two sentences what your program does.
 
-![Writing the welcome page, with the preview beside it](pages.png)
+![Writing the welcome page, with the preview beside it](pictures/pages.png)
 
 The **preview** on the right shows the page as your users will see it. It changes while you type.
 
@@ -90,13 +92,13 @@ Press **Preview** in the toolbar, or the F5 key. Use the arrows below the page t
 
 Press **Build** in the toolbar. Alpaca Studio saves your changes and builds the installer. The result shows where it is.
 
-![The finished installer](build.png)
+![The finished installer](pictures/build.png)
 
 ### Step 6: Try it
 
 Press **Start it**. This starts the real installer, so it really installs the example on your Amiga. Follow the pages to the end.
 
-![An installer that was built with Alpaca Studio](installer.png)
+![An installer that was built with Alpaca Studio](pictures/installer.png)
 
 To remove the example again, open the drawer that it was installed in and double-click the **Uninstall** icon.
 
@@ -104,7 +106,7 @@ That's all. For your own program, start again with **New...** and choose the dra
 
 ## The window
 
-![The window of Alpaca Studio](window.png)
+![The window of Alpaca Studio](pictures/window.png)
 
 - **The toolbar** at the top has the actions that you need most: New, Open, Save, Undo, Redo, Check, Build, Preview, Tree and Unpack. If you point at a button, a short help text appears.
 - **The settings** on the left are the chapters of your package. Click one to see its settings in the middle.
@@ -135,14 +137,14 @@ These are the settings. A simple program only needs the first three.
 
 Open **Files** in the list on the left.
 
-![The files of a package](files.png)
+![The files of a package](pictures/files.png)
 
 ### Adding files and drawers
 
 - **Add files...** adds single files.
 - **Batch...** adds a whole drawer and everything in it. This is the easiest way for most programs. If you add files to that drawer later, the next installer has them, too.
 
-The files in your own drawer are never changed.
+Alpaca Studio only reads your files. It never changes them.
 
 ### Where files go
 
@@ -192,7 +194,7 @@ A page can have headings, bold text, lists, links and pictures. You type them li
 
 An installation doesn't always go the same way: a library may be missing, or an older version may be there. **Tree** in the toolbar shows all of these cases in one picture. Point at a box to read about it, and double-click a box to see its page.
 
-![The decision tree](tree.png)
+![The decision tree](pictures/tree.png)
 
 You don't have to do anything for these cases, because Alpaca handles them. The tree helps you to see what your users will see.
 
@@ -229,7 +231,7 @@ If an installation fails, everything is put back as it was. The installer then w
 
 | File | What it is for |
 |---|---|
-| `Install_MyProgram` | The installer. It is complete, and this one file is enough |
+| `Install_My_Program` | The installer. It is complete, and this one file is enough |
 | `My-Program-1.0-Install.lha` | An archive with the installer and its icon. Use this for downloads, and for OS4Depot |
 
 A file that comes from the internet without an archive can lose its icon and its protection bits, so users can't always double-click it. The archive avoids this. You choose what is built in **Program**.
@@ -248,7 +250,7 @@ The new installer finds the old version by its identifier and updates it. Files 
 - **Installing:** a double-click starts the installer. Your users read your pages, choose a drawer, and press **Install**. Nothing is changed before that.
 - **Updating:** they start the new installer. It finds the installed program and suggests an update.
 - **Repairing:** they start the same installer again. If installed files were changed or damaged, it offers to put them back.
-- **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer, or start `SYS:Alpaca/Alpaca`, which lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
+- **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer. It is there if your package has an icon for the drawer, as in the templates. They can also start `SYS:Alpaca/Alpaca`. It lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
 - **Unpacking:** the button **Unpack...** gets the files out without installing them. A text file, `Manual installation.txt`, then explains where each file belongs.
 
 The first installer creates the drawer `SYS:Alpaca`. It contains the records that are needed for updating and uninstalling.
@@ -328,7 +330,7 @@ Your installers can be used from the Shell, too. An installer that puts files in
 
     Install_MyGame TO Work:Games/MyGame AGREE
 
-[The settings file](Settings.md) explains every line of `alpaca.toml`, and [Scripts](Scripts.md) explains how to add your own steps to an installation.
+[The settings file](../README.md#using-alpaca) explains every line of `alpaca.toml`, and [Scripts](../docs/SCRIPTS.md) explains how to add your own steps to an installation.
 
 ## Removing Alpaca Studio
 

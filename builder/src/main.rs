@@ -57,7 +57,7 @@ fn run() -> Result<(), String> {
         _ => return Err(format!("I don't understand that.\n\n{HELP}")),
     };
     let (sum, written) = alpaca::write(&os::path(settings), runtime.as_deref().unwrap_or(alpaca::RUNTIME), out.map(os::path).as_deref())?;
-    for (file, size) in written { println!("{}: {} files, {} bytes, packed into {size}", file.show(), sum.files, sum.unpacked) }
+    for (file, size) in written { println!("{}: {} file{}, {} bytes, packed into {size}", file.show(), sum.files, if sum.files == 1 { "" } else { "s" }, sum.unpacked) }
     Ok(())
 }
 

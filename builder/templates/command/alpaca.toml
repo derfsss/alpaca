@@ -1,4 +1,4 @@
-# The installer of @NAME@. Build it in this folder with: alpaca build
+# The installer of @NAME@. Build it in Alpaca Studio, or in this drawer with: alpaca build
 # This is a command that is used in the Shell. README.md explains every setting.
 [package]
 id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
@@ -31,3 +31,7 @@ files = [
 
 # [[startup]]                   # a line for S:User-Startup, between marks, so that uninstalling finds it
 # line = "@NAME@ QUIET"
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"

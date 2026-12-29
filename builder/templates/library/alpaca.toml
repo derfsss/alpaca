@@ -1,4 +1,4 @@
-# The installer of @NAME@. Build it in this folder with: alpaca build
+# The installer of @NAME@. Build it in Alpaca Studio, or in this drawer with: alpaca build
 # This is a library for LIBS:, with a component for programmers. README.md explains every setting.
 [package]
 id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
@@ -38,3 +38,7 @@ description = "Include files and examples"
 selected = false                # not chosen at first
 drawer = "Work:@DRAWER@ SDK"
 files = [{ from = "files/sdk/**", to = "{component}" }]
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"

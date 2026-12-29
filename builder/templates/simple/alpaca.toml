@@ -1,4 +1,4 @@
-# The installer of @NAME@. Build it in this folder with: alpaca build
+# The installer of @NAME@. Build it in Alpaca Studio, or in this drawer with: alpaca build
 [package]
 id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
 name = "@NAME@"
@@ -25,5 +25,9 @@ id = "program"
 name = "@NAME@"
 required = true
 files = [
-  { from = "files/**" },        # ** goes into folders too
+  { from = "files/**" },        # ** includes the drawers inside, too
 ]
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"

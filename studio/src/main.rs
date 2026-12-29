@@ -145,12 +145,13 @@ impl Studio {
     /// Lets the user choose a file or a folder. The window goes on meanwhile.
     pub fn pick(&mut self, want: Want) {
         if self.busy.is_some() { return }
-        let from = self.project.as_ref().map(|p| p.root.clone());
+        // Without a package, the drawer in which Studio's own one is: with nothing given, AmigaOS shows an empty requester.
+        let from = self.project.as_ref().map(|p| p.root.clone()).or_else(|| templates::program_folder().filter(|_| cfg!(target_os = "amigaos"))?.parent().map(Path::to_path_buf));
         self.busy = Some("Waiting for your choice");
         self.beside(move |_| {
             let mut d = rfd::FileDialog::new();
             if matches!(want, Want::Open) && let Some(f) = templates::program_folder() { d = d.set_directory(f) }
-            if let Some(f) = from.filter(|_| !matches!(want, Want::Open | Want::Unpack | Want::UnpackTo)) { d = d.set_directory(f) }
+            if let Some(f) = from.filter(|_| !matches!(want, Want::Open) && (cfg!(target_os = "amigaos") || !matches!(want, Want::Unpack | Want::UnpackTo))) { d = d.set_directory(f) }
             let one = |p: Option<PathBuf>| p.into_iter().collect();
             let l = match &want {
                 Want::Open => one(d.set_title("Open a package").add_filter("Alpaca settings", &["toml"]).pick_file()),
@@ -230,7 +231,7 @@ impl Studio {
         let stop = self.stop.clone();
         self.job(move |_| { alpaca::os::listen(Some(stop)); Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
             let installer = l.iter().map(|(f, _)| f).find(|f| !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lha"))).cloned();
-            (std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect(), installer)
+            (std::iter::once(format!("{} file{}, {}", sum.files, if sum.files == 1 { "" } else { "s" }, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect(), installer)
         })) });
     }
     fn unpack_to(&mut self, folder: PathBuf) {
@@ -264,7 +265,7 @@ impl Studio {
                     if self.look.load(Relaxed) == n { self.searching = false; if let Some(p) = &mut self.project { p.found.extend(l); p.draw() } }
                 }
                 Done::Checked(r) => self.checked = Some(r),
-                Done::Built(Err(e)) if e == "stopped" => self.said = Some((false, "Stopped. No installer was made.".into())),
+                Done::Built(Err(e)) if e == "stopped" => self.said = Some((false, "Stopped. No installer was built.".into())),
                 Done::Built(r) => self.built = Some(r),
                 Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
                 Done::Summed(_, Err(e)) => self.said = Some((true, e)),

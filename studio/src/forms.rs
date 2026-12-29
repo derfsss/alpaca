@@ -269,7 +269,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
     example_id(ui, &get(f.p, "package.id"));
     react::title(ui, "Installer");
     field_of("output.make");
-    row(ui, "Make", "The .lha holds the installer and its icon", |ui, _| {
+    row(ui, "Build", "The .lha holds the installer and its icon", |ui, _| {
         let was = f.p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
         let (mut one, mut lha) = (was.iter().any(|k| k == "file"), was.iter().any(|k| k == "lha"));
         let changed = react::check(ui, &mut one, "The installer", "").changed() | react::check(ui, &mut lha, "An .lha archive", "").changed();

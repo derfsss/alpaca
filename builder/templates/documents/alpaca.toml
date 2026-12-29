@@ -1,4 +1,4 @@
-# The installer of @NAME@. Build it in this folder with: alpaca build
+# The installer of @NAME@. Build it in Alpaca Studio, or in this drawer with: alpaca build
 # This is a manual or other documents. They always go to the same place, so the user is asked less. README.md explains every setting.
 [package]
 id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
@@ -30,3 +30,7 @@ files = [{ from = "files/**" }] # .guide, .pdf, .html, .txt and so on
 [[page]]                        # the last page. It can open a document
 type = "finish"
 file = "finish.md"
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/drawer.png"

@@ -16,7 +16,7 @@ There are two programs, for Windows and for AmigaOS 4, and both make the same in
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
 How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are in [docs/SCRIPTS.md](docs/SCRIPTS.md).
 
-## Using it
+## Using alpaca
 
     alpaca new MyGame            start with a folder that can be built at once
     alpaca new MyGame game       the same for a game
