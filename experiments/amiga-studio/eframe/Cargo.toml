@@ -1,6 +1,0 @@
-[package]
-name = "eframe"
-version = "0.38.1"
-edition = "2024"
-[dependencies]
-egui = "0.38"

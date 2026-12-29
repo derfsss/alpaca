@@ -1,6 +1,0 @@
-print(_VERSION, "free from script: " .. memory_free())
-assert(io == nil and os == nil and dofile == nil, "file functions are reachable")
-assert(3 // 2 == 1 and 0.5 + 0.25 == 0.75 and (1 << 40) == 1099511627776)
-assert(string.format("%.2f %d", 1.5, 42) == "1.50 42")
-assert(select("#", pcall(error, "x")) == 2)
-print("lua checks ok")

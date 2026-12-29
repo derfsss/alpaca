@@ -4,7 +4,7 @@ Plan of 29 December 2026, after the user approved the Windows versions (1.96). H
 
 ## What the trial showed
 
-On QEMU's AmigaOne with clib4.library 2.6, with the sources of 1.96 (`experiments/amiga-studio`):
+On QEMU's AmigaOne with clib4.library 2.6, with the sources of 1.96 (this trial isn't in the repository):
 
 | Question | Result |
 |---|---|

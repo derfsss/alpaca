@@ -2,6 +2,9 @@
 
 It needs Linux or WSL with Docker, rustup with a nightly toolchain (for cargo), and `rsync`.
 
+The Rust fork with the branch named below isn't public yet, so for now only its owner can build the AmigaOS programs. The Windows programs,
+and the installers that they build, need nothing of it.
+
 1. `amiga/toolchain.sh <Rust fork>`: once, and after a change in the fork. It becomes the rustup toolchain `amigaos-alpaca`.
 2. The runtime: see the main README.
 3. `python release.py --amiga` on Windows builds the programs of both systems from a clean tree into `releases/<version>`. By hand:

@@ -31,7 +31,7 @@ one compressed program. The user runs that program. It shows the pages, installs
 
 ## What has been proved
 
-On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. Sources are in `experiments/`.
+On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. These trials aren't in the repository.
 
 | Question | Result |
 |---|---|
