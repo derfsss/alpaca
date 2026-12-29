@@ -1718,5 +1718,28 @@ fn only_changes_are_drawn_on_amigaos() {
     for e in [vec![E::PointerMoved(at)], vec![button(true)], vec![button(false)], vec![E::Text("abc".into())], vec![E::Key { key: Key::Backspace, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::default() }], vec![E::PointerMoved(pos2(1000.0, 400.0))]] { show(&mut s, e, size); }
     for x in 0..30 { show(&mut s, vec![E::PointerMoved(pos2(20.0 + 45.0 * x as f32, 30.0 + 25.0 * x as f32))], size); }
     for size in [(900, 600), (1000, 700), (1400, 800)] { for _ in 0..3 { show(&mut s, vec![], size); } }
+    // About has the icon, and an empty picture is no reason to fail.
+    s.about = Some(0);
+    for _ in 0..3 { show(&mut s, vec![], (1400, 800)); }
     assert!(small > 60, "too much is drawn: only {small} small pictures");
+    let none = ctx.load_texture("none", egui::ColorImage::new([0, 0], vec![]), Default::default());
+    let full = ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(300.0, 200.0))), ..Default::default() }, |ui| egui::Image::new(&none).paint_at(ui, egui::Rect::from_min_size(pos2(9.0, 9.0), vec2(84.0, 84.0))));
+    let mut p = paint::Painter::default();
+    p.size(300, 200);
+    p.draw(&ctx, full);
+}
+
+#[test]
+fn the_icon_is_there_in_each_size() {
+    let i = crate::about::icon();
+    assert!((i.width, i.height) == (256, 256));
+    // The front of the box is brown, and the corner is empty.
+    assert_eq!((&i.rgba[(213 * 256 + 128) * 4..][..4], i.rgba[3]), (&[204, 150, 88, 255][..], 0));
+    let i = egui::ColorImage::from_rgba_unmultiplied([256, 256], &i.rgba);
+    for n in [84, 96, 256] {
+        let s = crate::about::smaller(&i, n);
+        let sum = |i: &egui::ColorImage| i.pixels().iter().map(|c| c.a() as f32).sum::<f32>() / i.pixels().len() as f32;
+        assert!(s.resolution() == [n, n] && (sum(&s) - sum(&i)).abs() < 1.5 && s.pixels().iter().all(|c| c.r() <= c.a() && c.g() <= c.a() && c.b() <= c.a()));
+    }
+    assert_eq!(crate::about::smaller(&i, 256).pixels(), i.pixels());
 }

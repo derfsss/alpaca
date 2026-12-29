@@ -326,6 +326,51 @@ unsafe extern "C" { fn signal(number: i32, handler: extern "C" fn(i32)) -> usize
 struct Shared;
 impl Drop for Shared { fn drop(&mut self) { unsafe { IIntuition = null_mut() } } }
 
+/// What has to be closed if the program fails: the window and where it takes dropped files.
+static OURS: Mutex<Option<Ours>> = Mutex::new(None);
+#[derive(Clone, Copy)]
+struct Ours { i: *mut IntuitionIFace, wb: *mut WorkbenchIFace, w: *mut sys::Window, app: *mut sys::AppWindow, main: SignalTarget }
+// SAFETY: only the main program uses the pointers. The others only signal it.
+unsafe impl Send for Ours {}
+/// A thread has failed, with this message.
+static FAILED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Rust ends a program that fails at once here. Its window would stay open for ever with a title that is no longer in memory, and
+/// the next program that lists the windows would crash.
+fn when_it_fails() {
+    let main = std::thread::current().id();
+    let shell = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |e| {
+        let said = e.payload().downcast_ref::<&str>().map(|t| t.to_string()).or(e.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let said = format!("{said}\n({})", e.location().map(|l| l.to_string()).unwrap_or_default());
+        let ours = OURS.try_lock().ok().and_then(|mut o| if std::thread::current().id() == main { o.take() } else { *o });
+        let Some(o) = ours else { return shell(e) };
+        if std::thread::current().id() != main {
+            // The window belongs to the main program, which ends in the usual way.
+            if let Ok(mut f) = FAILED.try_lock() { *f = Some(said) }
+            // SAFETY: the main program is there until it has seen this.
+            unsafe { o.main.send() }
+            loop { std::thread::sleep(Duration::from_secs(1)) }
+        }
+        // SAFETY: the libraries stay open, because nothing is given back any more, and nothing else uses the window from now on.
+        unsafe {
+            if !o.app.is_null() { ((*o.wb).RemoveAppWindow)(o.wb, o.app); }
+            // A requester in a thread still belongs to the window. Then it stays, but without its title.
+            if rfd::OPEN.load(SeqCst) == 0 { ((*o.i).ClearMenuStrip)(o.i, o.w); ((*o.i).CloseWindow)(o.i, o.w) } else { ((*o.i).SetWindowTitles)(o.i, o.w, null(), usize::MAX as _) }
+        }
+        tell(o.i, &said);
+        shell(e)
+    }));
+}
+fn tell(i: *mut IntuitionIFace, said: &str) {
+    let text = |t: &str| { let mut t = latin(&t.replace('%', "%%")); t.push(0); t };
+    let (title, body, button) = (text("Alpaca Studio"), text(&format!("Alpaca Studio has a fault and has to end.\nChanges since the last time you saved are lost.\n\n{said}")), text("OK"));
+    // struct EasyStruct: size, flags, title, text, buttons, screen, tags
+    let r = [28, 0, title.as_ptr() as u32, body.as_ptr() as u32, button.as_ptr() as u32, 0, 0];
+    // SAFETY: the texts stay until it is answered, and have no places to fill in.
+    unsafe { ((*i).EasyRequestArgs)(i, null_mut(), r.as_ptr().cast(), null_mut(), null_mut()); }
+}
+
 /// When the next picture is due, because the program or one of its threads wants one.
 struct Wake { target: Mutex<SignalTarget>, main: std::thread::ThreadId, due: Mutex<Option<Instant>> }
 
@@ -377,6 +422,8 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     // SAFETY: our window and port. The AppWindow is removed before the window is closed.
     let app_window = unsafe { ((*system.wb).AddAppWindowA)(system.wb, 1, 0, w.w, port.as_ptr(), null()) };
     rfd::PARENT.store(w.w, SeqCst);
+    *OURS.lock().unwrap() = Some(Ours { i: i.as_ptr(), wb: wb.as_ptr(), w: w.w, app: app_window, main: signal.target() });
+    when_it_fails();
     let ctx = egui::Context::default();
     let wake = Arc::new(Wake { target: Mutex::new(signal.target()), main: std::thread::current().id(), due: Mutex::new(None) });
     let for_threads = wake.clone();
@@ -404,6 +451,7 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         while let Some((_, files)) = system.message() { dropped.extend(files) }
         if std::mem::take(&mut input.iconify) { dropped.extend(system.iconify(&w)); input.sized = true }
         if STOP.swap(false, SeqCst) { input.close = true }
+        if FAILED.lock().unwrap().is_some() && rfd::OPEN.load(SeqCst) == 0 { break }
         if let Some(t) = wake.due.lock().unwrap().take() { due = Some(due.map_or(t, |d| d.min(t))) }
         let now = Instant::now();
         if input.events.is_empty() && !input.close && !input.sized && input.chosen.is_empty() && dropped.is_empty() && due.is_none_or(|d| d > now) {
@@ -452,9 +500,11 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     // The threads may still want to signal a program that has ended.
     ctx.set_request_repaint_callback(|_| {});
     rfd::PARENT.store(null_mut(), SeqCst);
+    *OURS.lock().unwrap() = None;
     // SAFETY: ours, and nothing else uses it.
     if !app_window.is_null() { unsafe { ((*system.wb).RemoveAppWindow)(system.wb, app_window); } }
     while system.message().is_some() {}
+    if let Some(said) = FAILED.lock().unwrap().take() { drop(w); tell(i.as_ptr(), &said) }
     Ok(())
 }
 /// Studio's window has priority 0. A thread gets that of the one that starts it.

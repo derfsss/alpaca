@@ -128,7 +128,7 @@ impl Painter {
             for y in p.y0..p.y1 { self.pixels[y * self.w + p.x0..y * self.w + p.x1].fill(0xff000000) }
             for c in ctx.tessellate(some, 1.0) {
                 let Primitive::Mesh(m) = &c.primitive else { continue };
-                let Some(t) = self.textures.get(&m.texture_id) else { continue };
+                let Some(t) = self.textures.get(&m.texture_id).filter(|t| !t.pixels.is_empty()) else { continue };
                 let c = c.clip_rect;
                 let clip = Place { x0: (c.min.x.round().max(0.0) as usize).max(p.x0), y0: (c.min.y.round().max(0.0) as usize).max(p.y0), x1: (c.max.x.round().max(0.0) as usize).min(p.x1), y1: (c.max.y.round().max(0.0) as usize).min(p.y1) };
                 if clip.x0 >= clip.x1 || clip.y0 >= clip.y1 { continue }

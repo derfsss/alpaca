@@ -22,6 +22,9 @@ Studio's own source is the same on all systems. In place of two crates it gets a
 
 - `window` for `eframe`: the window with AmigaOS's border and menus, mouse, keys, clipboard, dropped files, iconify, and a renderer that
   draws only what has changed (`paint.rs`, which is also tested on Windows). With `SetEnv STUDIO_TIMES RAM:times` Studio writes there how long each picture took.
+  Rust ends a program that fails at once here, without cleaning up. So `window` closes the window itself and shows the reason: a window
+  that stays has a title in memory that is gone, and the next program that lists the windows crashes. To see it, build with `STUDIO_FAILS=1`:
+  then About fails in the main program, and each background job in its thread.
 - `requesters` for `rfd`: the file requesters of asl.library.
 
 The two commits in Rust's standard library:

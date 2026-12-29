@@ -124,7 +124,8 @@ try:
         check('it is built', until(lambda: '=Install_Large=' in listed(AT + '/large'), 600, 8)); print(f'     after about {time.time() - start:.0f} seconds')
         subprocess.run([alpaca, 'build', 'alpaca.toml', '-o', d + '/Install_Large'], cwd=d + '/large', stdout=subprocess.DEVNULL)
         time.sleep(1); check('the same as from Windows', get(f'{AT}/large/Install_Large') == open(d + '/Install_Large', 'rb').read()); picture()
-    menu(40, 180); time.sleep(.5); picture(); key('esc')       # Project, About...: only to look at
+    n = len(times()); menu(40, 180); time.sleep(1); picture(); opened = len(times()); key('esc'); time.sleep(.5)       # Project, About...
+    check('"About" opens and closes', window() and n < opened < len(times()), (n, opened, len(times()), window()))
     click(*CLOSE); check('it ends with its close gadget', ended(), window())
     # In the middle of a build: 8 MB that can't be made smaller take long.
     os.makedirs(d + '/half'); open(d + '/half/data', 'wb').write(random.Random(2).randbytes(8 << 20))

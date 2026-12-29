@@ -31,8 +31,6 @@ pub trait App {
     fn logic(&mut self, _: &egui::Context, _: &mut Frame) {}
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut Frame);
 }
-/// The window has no icon on AmigaOS.
-pub mod icon_data { pub fn from_png_bytes(_: &[u8]) -> Result<egui::IconData, String> { Ok(Default::default()) } }
 pub struct CreationContext { pub egui_ctx: egui::Context }
 #[derive(Default)]
 pub struct NativeOptions { pub viewport: egui::ViewportBuilder, pub centered: bool }

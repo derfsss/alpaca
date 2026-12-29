@@ -133,6 +133,8 @@ impl Studio {
         self.beside(move |send| {
             // On an Amiga with one core everything else would wait for it.
             #[cfg(target_os = "amigaos")] eframe::background();
+            // For a test of what happens then: amiga/build.sh with STUDIO_FAILS=1.
+            if option_env!("STUDIO_FAILS").is_some() { panic!("100% on purpose, in a thread") }
             work(send)
         });
     }
@@ -375,7 +377,7 @@ impl Studio {
     fn centre(ui: &Ui, w: f32, h: f32) -> egui::Rect { let r = ui.max_rect(); egui::Rect::from_center_size(r.center(), vec2(w.min(r.width()), h.min(r.height()))) }
     fn start(&mut self, ui: &mut Ui) {
         react::at(ui, Self::centre(ui, 440.0, 340.0), "start", |ui| {
-            ui.vertical_centered(|ui| { ui.add(egui::Image::new(&about::picture(ui.ctx())).alt_text("The icon of Alpaca Studio").fit_to_exact_size(vec2(96.0, 96.0))); ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
+            ui.vertical_centered(|ui| { ui.add(egui::Image::new(&about::picture(ui.ctx(), 96)).alt_text("The icon of Alpaca Studio").fit_to_exact_size(vec2(96.0, 96.0))); ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
             ui.add_space(10.0);
             for (t, about, want) in [("_New installer...", "A few questions, and it can be built", 0), ("_Open a package...", "Its alpaca.toml", 1), ("_Unpack an installer...", "Gets the files out of a finished installer", 2)] {
                 react::title(ui, about);
@@ -498,7 +500,7 @@ impl Studio {
             Some("Save") => self.save(),
             Some("Save as template...") => self.save_template(),
             Some("Unpack an installer...") => self.pick(Want::Unpack),
-            Some("About...") => self.about = Some(0),
+            Some("About...") => { if option_env!("STUDIO_FAILS").is_some() { panic!("on purpose") } self.about = Some(0) }
             Some("Quit") => self.leave(After::Close),
             Some("Undo") => self.back(false),
             Some("Redo") => self.back(true),
