@@ -59,6 +59,9 @@ Files that are not as they were installed: %lu. They may be damaged, or you chan
 MSG_0741AE65 (121744997//)
 Could not read
 ;
+MSG_0759A4B5 (123315381//)
+Nothing was changed. Add AGREE if you agree to install files in these drawers.
+;
 MSG_076A606F (124412015//)
 There is not enough free space on
 ;
@@ -131,6 +134,9 @@ Uninstalling %s %s
 MSG_1205F1D5 (302379477//)
 A file name is too long.
 ;
+MSG_1315D399 (320197529//)
+Files for a special drawer: %.1000s
+;
 MSG_1321BFF1 (320978929//)
 EXTRACT only unpacks the files. It can't be used together with TO or UNINSTALL.
 ;
@@ -142,6 +148,12 @@ This program is not installed any more.
 ;
 MSG_14CCE954 (348973396//)
 Don't keep them
+;
+MSG_14FEAD60 (352234848//)
+%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?
+;
+MSG_15108239 (353403449//)
+ (replaces the one that is there)
 ;
 MSG_15558940 (357927232//)
 Stopped.
@@ -683,6 +695,9 @@ Repair|Keep them
 MSG_5A9F2ED3 (1520381651//)
 A copy of each file that is replaced stays beside it, with .bak and the date in its name.
 ;
+MSG_5B3A25B2 (1530537394//)
+AmigaOS and all programs use the files in this drawer. A wrong one can keep them from working.
+;
 MSG_5B8B9835 (1535875125//)
 These files have been removed too:
 ;
@@ -779,6 +794,9 @@ Could not make the file
 MSG_655E4773 (1700677491//)
 Ready to update to %s %s
 ;
+MSG_65A5F961 (1705376097//)
+AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga from starting.
+;
 MSG_66124BE8 (1712475112//)
 "%.100s" can't be used for %.60s.
 ;
@@ -808,6 +826,9 @@ _Install
 ;
 MSG_69B7AE2F (1773645359//)
 Could not remove the old file
+;
+MSG_69C60872 (1774585970//)
+I agree|Cancel
 ;
 MSG_69D979D8 (1775860184//)
 Afterwards the Amiga has to be restarted.
@@ -878,6 +899,9 @@ This Amiga may still use the old version of: %.600s. After a restart it uses the
 MSG_791A069B (2031748763//)
 It needs these files, which are not in the installer:
 ;
+MSG_7939612C (2033803564//)
+ (is changed)
+;
 MSG_79EE08A9 (2045642921//)
 This exists already, and unpacking never replaces anything
 ;
@@ -889,6 +913,9 @@ Keeping the files that are replaced
 ;
 MSG_7B2EC90B (2066663691//)
 It needs %s. %s has only %s free.
+;
+MSG_7C708D7F (2087751039//)
+and %lu more
 ;
 MSG_7CE9A04E (2095685710//)
 Where should the copy go?

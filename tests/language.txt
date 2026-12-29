@@ -12,7 +12,7 @@ Test:l/alpaca INSTALLED LANGUAGE dutch >RAM:o
 Type RAM:o
 Search >NIL: RAM:o "NL niets" QUIET
 Test:u/treesum -t "catalog by name rc $RC, expected 0"
-Test:u/v1 TO Test:out QUIET
+Test:u/v1 AGREE TO Test:out QUIET
 Test:u/v1 UNINSTALL org.alpaca.undo LANGUAGE dutch >RAM:o
 Type RAM:o
 Search >NIL: RAM:o "NL lade" QUIET

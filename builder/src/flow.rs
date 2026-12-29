@@ -128,6 +128,17 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
             if let Some(n) = newer[0].parse::<u32>().ok() { newer[0] = (n + 1).to_string() }
             cases.push(Case { ask: ask(fill(&tr("Version %.40s is installed, and it is newer.\nThis installer has version %.40s."), &[&newer.join("."), &s.package.version]), "Install the older version|Cancel"), ..case("A newer version is there", "The user decides whether the older one replaces it. \"Cancel\" ends the installer.", Next) });
             cases.push(Case { ask: ask(fill(&tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), &["1"]), "Repair|Keep them"), ..case("Installed files were changed", "The same or an older version is there, and some of its files are different now. The user decides whether they are repaired.", Next) });
+            let mut asked: Vec<(String, &str, Vec<&str>)> = Vec::new();
+            let files = s.components.iter().flat_map(|c| &c.files).map(|f| (f.to.as_str(), f.from.rsplit('/').next().unwrap()));
+            let startup = format!("User-Startup{}", tr(" (is changed)"));
+            let written = s.write.iter().map(|w| w.file.split_at(w.file.rfind(['/', ':']).map_or(0, |i| i + 1)));
+            for (to, file) in files.chain(written).chain((!s.startup.is_empty() || !s.assigns.is_empty()).then_some(("S:", &*startup))) {
+                let Some((at, why)) = crate::places::special(to) else { continue };
+                match asked.iter_mut().find(|a| a.0 == at) { Some(a) => a.2.push(file), None => asked.push((at, why, vec![file])) }
+            }
+            for (at, why, l) in &asked {
+                cases.push(Case { ask: ask(fill(&tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), &[name, at, &l.join("\n"), &tr(why)]), "I agree|Cancel"), ..case(&format!("Files for {at}"), "After \"Install\". AmigaOS or all programs use this drawer, so the user has to agree. Alpaca asks this by itself, once for each such drawer that gets files. \"Cancel\" goes back, and nothing has been changed.", Next) });
+            }
             cases.push(Case { ask: ask(fill(&tr("These programs are running, and should be ended first:\n%.500s"), &[name]), "They are ended|Go on anyway|Cancel"), ..case("The program is running", "After \"Install\", if a program is running that would be replaced or removed.", Next) });
             cases.push(Case { body: page(&tr("This can't be installed"), vec![format!("{}: Work:", tr("There is not enough free space on"))]), next: Some(String::new()), ..case("It can't be installed", &format!("The page says why, for example too little space{}{}. The user can go back and choose something else, or cancel.", if s.requires.iter().any(|r| !r.later) { ", or a library or memory that is missing" } else { "" }, if script.contains("alpaca.stop(") { ", or what the script found" } else { "" }), Back) });
         } else if matches!(step.body, Body::Parts(..)) {

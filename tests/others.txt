@@ -19,20 +19,20 @@ Echo >ENVARC:alpacaothers "theirs"
 Protect LIBS:alpacatest/list rw
 SetEnv ALPACA_CPU 22
 Test:u/treesum -t "setenv rc $RC, expected 0"
-Test:o/keep DRYRUN
+Test:o/keep AGREE DRYRUN
 Test:u/treesum -t "refused on a processor rc $RC, expected 20"
 UnSetEnv ALPACA_CPU
 SetEnv ALPACA_CARDS "1af4:1050"
-Test:o/keep COMPONENTS card DRYRUN
+Test:o/keep AGREE COMPONENTS card DRYRUN
 Test:u/treesum -t "locked component rc $RC, expected 20"
-Test:o/keep TO Test:elsewhere DRYRUN
+Test:o/keep AGREE TO Test:elsewhere DRYRUN
 Test:u/treesum -t "fixed place rc $RC, expected 20"
-Test:o/twice DRYRUN
+Test:o/twice AGREE DRYRUN
 Test:u/treesum -t "changed twice rc $RC, expected 20"
-Test:o/keep DRYRUN
+Test:o/keep AGREE DRYRUN
 Test:u/treesum -t "dry run rc $RC, expected 0"
 Test:u/treesum -v LIBS:alpacatest SYS:Documentation/alpacaothers
-Test:o/keep QUIET
+Test:o/keep AGREE QUIET
 Test:u/treesum -t "install rc $RC, expected 0"
 List LIBS:alpacatest ALL LFORMAT "%n"
 Type LIBS:alpacatest/list
@@ -84,7 +84,7 @@ Test:u/treesum -t "backup of the drawer rc $RC, expected 0"
 Search >NIL: SYS:Documentation/alpacaothers/doc.bak-#? "before" QUIET
 Test:u/treesum -t "backup in the drawer rc $RC, expected 0"
 Protect LIBS:alpacatest/always r
-Test:o/keep QUIET
+Test:o/keep AGREE QUIET
 Test:u/treesum -t "the same again rc $RC, expected 0"
 List >T:alpacabits LIBS:alpacatest/always LFORMAT "%a"
 Search >NIL: T:alpacabits "rw" QUIET
@@ -94,7 +94,7 @@ List LIBS:alpacatest LFORMAT "%n"
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.others
 Test:u/treesum -t "not uninstalled rc $RC, expected 20"
 SetEnv ALPACA_CARDS "1af4:1050 1002:67ef"
-Test:o/keep QUIET
+Test:o/keep AGREE QUIET
 Test:u/treesum -t "with the card rc $RC, expected 0"
 List >NIL: LIBS:alpacatest/card/prog
 Test:u/treesum -t "component on rc $RC, expected 0"
@@ -105,7 +105,7 @@ Echo >LIBS:alpacatest/always "x"
 Echo >LIBS:alpacatest/list "driver"
 Delete >NIL: ENVARC:alpacaothers#? FORCE QUIET
 Echo >ENVARC:alpacaothers "theirs"
-Test:o/plain SET "off=no"
+Test:o/plain AGREE SET "off=no"
 Test:u/treesum -t "without backups rc $RC, expected 0"
 List >T:alpaca-n LIBS:alpacatest PAT #?.bak#? LFORMAT "%n"
 Test:u/treesum -t "list rc $RC, expected 0"

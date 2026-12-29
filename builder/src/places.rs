@@ -10,7 +10,7 @@ pub struct Place {
 }
 const fn at(at: &'static str, what: &'static str, ending: &'static str) -> Place { Place { at, what, ending } }
 
-pub const COMMON: [Place; 31] = [
+pub const COMMON: [Place; 33] = [
     at("C:", "Shell commands", ""),
     at("LIBS:", "Libraries", ".library"),
     at("SOBJS:", "Shared objects (.so)", ".so"),
@@ -33,6 +33,8 @@ pub const COMMON: [Place; 31] = [
     at("FONTS:_TrueType", "TrueType files of fonts", ""),
     at("LOCALE:Catalogs", "Translations: a drawer for each language", ".catalog"),
     at("LOCALE:Help", "Help: a drawer for each language", ""),
+    at("MUI:Libs/mui", "MUI classes", ".mcc"),
+    at("S:", "Shell scripts", ""),
     at("REXX:", "ARexx scripts", ""),
     at("ENVARC:", "Settings", ""),
     at("SYS:Prefs", "Programs for settings", ""),
@@ -43,6 +45,21 @@ pub const COMMON: [Place; 31] = [
     at("SYS:Kickstart", "Kickstart modules", ".kmod"),
     at("SYS:", "Other places on the system volume", ""),
 ];
+
+/// Drawers that AmigaOS and all programs use, with everything in them. The installer asks the user about each of them before it
+/// puts files there. runtime/src/special.c decides on the Amiga, where the names may lead elsewhere.
+pub const SPECIAL: [&str; 16] = ["SYS:S", "S:", "SYS:Kickstart", "SYS:Devs", "DEVS:", "SYS:L", "L:", "SYS:Libs", "LIBS:", "SYS:C", "C:", "SYS:Classes", "CLASSES:", "SYS:SObjs", "SOBJS:", "SYS:System"];
+/// The drawer of `to` as the user sees it, and why it is special. None if it isn't.
+pub fn special(to: &str) -> Option<(String, &'static str)> {
+    const STARTS: &str = "AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga from starting.";
+    const SHARES: &str = "AmigaOS and all programs use the files in this drawer. A wrong one can keep them from working.";
+    let to = to.trim_end_matches('/');
+    if to.eq_ignore_ascii_case("SYS:") { return Some((to.into(), SHARES)) }
+    let at = SPECIAL.iter().find(|s| to.get(..s.len()).is_some_and(|t| t.eq_ignore_ascii_case(s)) && (s.ends_with(':') || matches!(to.as_bytes().get(s.len()), None | Some(b'/'))))?;
+    let rest = to[at.len()..].trim_start_matches('/');
+    let home = if at.ends_with(':') { SPECIAL.iter().find(|s| s.strip_prefix("SYS:") .is_some_and(|s| s.eq_ignore_ascii_case(at.trim_end_matches(':')))).unwrap() } else { at };
+    Some((if rest.is_empty() { home.to_string() } else { format!("{home}/{rest}") }, if home.contains("lasses") || home.contains("SObjs") || home.contains("System") { SHARES } else { STARTS }))
+}
 
 /// Where AmigaOS looks for the files that `from` names, and what they are. None if the name doesn't tell it.
 pub fn usual(from: &str) -> Option<(String, &'static Place)> {
@@ -65,6 +82,27 @@ mod tests {
             assert!(crate::actions::PLACES.iter().any(|q| p.at.starts_with(q)), "{}", p.at);
             assert!(!p.at.ends_with('/') && !COMMON[..i].iter().any(|q| q.at == p.at), "{}", p.at);
         }
+    }
+    #[test]
+    fn the_runtime_allows_the_same_places() {
+        let c = include_str!("../../runtime/src/package.c");
+        let l = c.split("places[] = {").nth(1).unwrap().split('}').next().unwrap();
+        assert_eq!(l.split(", ").map(|p| p.trim_matches('"')).collect::<Vec<_>>(), crate::actions::PLACES);
+    }
+    #[test]
+    fn special_drawers_are_those_of_the_runtime() {
+        let c = include_str!("../../runtime/src/special.c");
+        let table = c.split("special[] = {").nth(1).unwrap().split("};").next().unwrap();
+        let there: Vec<(&str, bool)> = table.split("{\"").skip(1).map(|l| { let (at, rest) = l.split_once("\", ").unwrap(); (at, rest.starts_with("STARTS")) }).collect();
+        assert_eq!(there.iter().map(|t| t.0).collect::<Vec<_>>(), SPECIAL);
+        for (at, starts) in there {
+            let (shown, why) = special(at).unwrap();
+            assert!(shown.starts_with("SYS:") && c.contains(why) && why.contains("to start") == starts, "{at} {shown}");
+        }
+        let at = |t| special(t).map(|s| s.0);
+        assert_eq!(at("libs:Warp3D/").as_deref(), Some("SYS:Libs/Warp3D"));
+        assert_eq!(at("SYS:").as_deref(), Some("SYS:"));
+        for t in ["{drawer}", "{drawer}/Libs", "SYS:Storage", "SYS:Utilities", "SYS:Prefs", "FONTS:", "LOCALE:Catalogs", "MUI:Libs/mui", "ENVARC:", ""] { assert_eq!(at(t), None, "{t}") }
     }
     #[test]
     fn the_name_tells_the_place() {

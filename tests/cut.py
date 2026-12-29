@@ -68,10 +68,10 @@ def one(case):
         sums = re.findall(r'(\w{16})$', '\n'.join(l for l in out.splitlines() if l.startswith(('Test:t/kept ', 'Test:u/v1 '))), re.M)
         return len(sums) == 2 and sums[0] == sums[1], out
     if what == 'random':
-        before = trees(script([KEEP, OFF, CLEAN, 'Test:s/good TO Test:t/S QUIET', SUM, CLEAN, SAVE, SUM]))
+        before = trees(script([KEEP, OFF, CLEAN, 'Test:s/good TO Test:t/S AGREE QUIET', SUM, CLEAN, SAVE, SUM]))
         after, before = before[:N], before[N:]
         start = os.path.getsize(LOG)
-        script([U + 'treesum -s started', 'Test:s/good TO Test:t/S QUIET', U + 'treesum -s ended'], wait=False)
+        script([U + 'treesum -s started', 'Test:s/good TO Test:t/S AGREE QUIET', U + 'treesum -s ended'], wait=False)
         if not wait_for(b'alpaca-test: started', start): return False, 'it did not start'
         time.sleep(int(n) / 1000)
         cut()

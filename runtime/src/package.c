@@ -69,7 +69,7 @@ static int safe_settings(const char *s)
 /* Names inside the chosen drawer, without a leading or double slash, or in one of a few system places. */
 static int safe_name(const char *s)
 {
-    static const char *const places[] = {"C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "L:", "LIBS:", "LOCALE:", "REXX:", "SDK:", "SOBJS:", "SYS:"};
+    static const char *const places[] = {"C:", "CLASSES:", "DEVS:", "ENVARC:", "FONTS:", "HELP:", "KEYMAPS:", "L:", "LIBS:", "LOCALE:", "MUI:", "PRINTERS:", "REXX:", "S:", "SDK:", "SOBJS:", "SYS:"};
     for (unsigned i = 0; strchr(s, ':') && i < sizeof places / sizeof *places; i++)
         if (!strncmp(s, places[i], strlen(places[i]))) { s += strlen(places[i]); break; }
     if (!*s || *s == '/') return 0;

@@ -8,6 +8,7 @@
 #include "language.h"
 #include "notices.h"
 #include "script.h"
+#include "special.h"
 #include "report.h"
 #include "restart.h"
 #include "view.h"
@@ -1027,6 +1028,20 @@ static int nothing_runs(void)
     }
 }
 
+/* Each drawer of AmigaOS that gets files has a question of its own. */
+static int agrees(const char *drawer, const char *why, const char *files)
+{
+    static char t[PATHLEN + 4400];
+    snprintf(t, sizeof t, tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), pkg->name, drawer, files, tr(why));
+    return ask(t, "I agree|Cancel") == 1;
+}
+static int agrees_to_all(void)
+{
+    const int r = special_ask(&job, agrees);
+    if (r < 0) window_message(NO_MEMORY);
+    return r > 0;
+}
+
 /* The last page. If the installation can't work without a restart, there is no Later. The user still chooses the moment. */
 static void finish(void)
 {
@@ -1088,7 +1103,7 @@ static int walk(int update)
             if (s->kind == S_PARTS) read_parts();
             if (s->kind == S_DRAWER) read_drawers();
             if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
-            if (s->kind == S_READY && !nothing_runs()) break;
+            if (s->kind == S_READY && (!agrees_to_all() || !nothing_runs())) break;
             now++;
             break;
         case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;

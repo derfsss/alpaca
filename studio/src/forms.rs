@@ -5,7 +5,7 @@ use crate::react::{self, Row};
 use crate::{Section, Studio, Want, size};
 use alpaca::check::{Finding, report};
 use alpaca::edit::Val;
-use alpaca::places::{COMMON, usual};
+use alpaca::places::{COMMON, special, usual};
 use eframe::egui::{self, Id, RichText, TextEdit, Ui, vec2};
 use std::collections::HashMap;
 
@@ -357,6 +357,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
         });
         weak(ui, format!("That is where AmigaOS looks for these. {}: {}.", p.at, p.what));
     }
+    if let Some((drawer, _)) = special(&get(f.p, &format!("{at}.to"))) { weak(ui, format!("{drawer} is a special drawer, so the installer asks the user to agree to these files.")) }
     f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
     f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Alpaca finds out if it is needed"), ("none", "Not because of these files"), ("warm", "A warm one"), ("cold", "A cold one: for files in SYS:Kickstart")]);

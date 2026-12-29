@@ -10,6 +10,7 @@
 #include "language.h"
 #include "notices.h"
 #include "script.h"
+#include "special.h"
 #include "record.h"
 #include "report.h"
 #include "restart.h"
@@ -71,8 +72,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -98,6 +99,15 @@ static const char *choose(const Package *p, const char *list, uint8_t *selected)
         list += n + (list[n] != 0);
     }
     return NULL;
+}
+
+static int specials;
+static int special_found(const char *drawer, const char *why, const char *files)
+{
+    tell("Files for a special drawer: %.1000s", drawer);
+    say(files);
+    say(why);
+    return ++specials;
 }
 
 static const char *work(Package *p, LONG *a)
@@ -179,6 +189,12 @@ static const char *work(Package *p, LONG *a)
         }
         text_free(&missing);
         if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
+    }
+    /* There is no question in the Shell, because a script may have started it. */
+    if (!err && !a[UNINSTALL] && !a[AGREE]) {
+        const int r = special_ask(&job, special_found);
+        if (r < 0) err = NO_MEMORY;
+        else if (specials && !a[DRYRUN]) err = "Nothing was changed. Add AGREE if you agree to install files in these drawers.";
     }
     Text busy = {0};
     if (!err && !a[RUNNING] && job_running(&job, &busy)) {

@@ -349,6 +349,13 @@ Each installation leaves a record: its files with their checksums, assigns, star
   told what speaks against it. Then it is their decision. Keeping is the default. The record has `shared` for ours and `found` for one
   that was there before and was the same. That is also how a file is known again that the user kept once. In the Shell they stay, or
   `SHARED REMOVE` removes those that are unchanged, ours, and in no other record. Files in `SYS:Kickstart` always stay.
+- **Special drawers** (decided by the user, 29 December 2026): files may go anywhere on `SYS:`, but for each special drawer the user has to
+  agree to the files that go there. `special.c` has the list: the drawers that AmigaOS needs to start or that all programs use, and the top of
+  `SYS:`. The builder has the same one for the preview. What counts is where a file really goes, so `LIBS:`, `SYS:Libs` and a program's drawer
+  in one of them are treated alike, and so are files that a script copies or edits, and the startup lines. It asks after everything is
+  worked out and before anything is changed, once for each drawer, and only about files that will be written. Without the user's agreement
+  nothing is installed at all, because a program without its library is of no use. In the Shell `AGREE` says it for all of them, and without
+  it the installer names them and stops: a script can't answer a question. The package has no setting for any of this.
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 

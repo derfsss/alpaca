@@ -117,6 +117,8 @@ suggests the place when a file's name tells its kind (marked *):
 | TrueType files of fonts | `FONTS:_TrueType` |
 | Translations: a drawer for each language * | `LOCALE:Catalogs` |
 | Help: a drawer for each language | `LOCALE:Help` |
+| MUI classes * | `MUI:Libs/mui` |
+| Shell scripts | `S:` |
 | ARexx scripts | `REXX:` |
 | Settings | `ENVARC:` |
 | Programs for settings | `SYS:Prefs` |
@@ -128,6 +130,12 @@ suggests the place when a file's name tells its kind (marked *):
 | Other places on the system volume | `SYS:` |
 
 A library or a shared object that only your program uses can stay in your program's drawer.
+
+Files can go anywhere on `SYS:`. Some drawers there are special, because AmigaOS needs them to start or all programs use them:
+`C`, `Classes`, `Devs`, `Kickstart`, `L`, `Libs`, `S`, `SObjs` and `System`, with everything in them, and the top of `SYS:` itself. Before
+the installer writes to one of these, it says which files go there and what can go wrong, and the user has to agree. It asks once for each
+drawer, also about files that a script copies or changes, and about `S:User-Startup`. If the user doesn't agree, nothing is changed. You don't
+have to do anything for this, and a package can't turn it off. In the Shell, the user has to add `AGREE`.
 
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
@@ -409,6 +417,7 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame CHECK                   check the installer itself
     Install_MyGame EXTRACT Work:Files      only unpack the files, into a new or empty drawer
     Install_MyGame EXTRACT RAM: FILES x.library       only this one, or a pattern such as "#?.library"
+    Install_MyGame AGREE                   agree to files in special drawers, such as LIBS: (DRYRUN shows them)
     Install_MyGame RUNNING                 update it although the program is running
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?

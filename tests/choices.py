@@ -54,7 +54,7 @@ make('nowhere', '1.1', own='AlpacaNoSuch:AlpacaChoicesSDK')
 make('own', '1.1', never=', replace = "never"', script=f'function plan() alpaca.backup("{LIBS}/shared") end\n')
 
 def go(what, expected=0):
-    r = run(what + ' QUIET')
+    r = run(what + ' AGREE QUIET')
     check(f'{what.split("/", 1)[-1]}: result {expected}', f'exit code {expected},' in r and 'unfreed' not in r, r)
     return r
 def fresh():

@@ -77,11 +77,11 @@ try:
     check('and closes', 'studio/v1' not in run('Status'))
     check('nothing was changed', not there(TO) and not there('SYS:Alpaca'))
 
-    r = alpaca_run(f'{AT}/v1 TO {TO} SET "town=Bath" LANGUAGE deutsch DRYRUN DOWNLOAD')
+    r = alpaca_run(f'{AT}/v1 TO {TO} AGREE SET "town=Bath" LANGUAGE deutsch DRYRUN DOWNLOAD')
     check('the script speaks German', 'Es ist fertig.' in r and 'It is ready.' not in r, r)
-    r = alpaca_run(f'{AT}/v1 TO {TO} SET "town=Bath"', 20)
+    r = alpaca_run(f'{AT}/v1 TO {TO} AGREE SET "town=Bath"', 20)
     check('the missing library is offered', 'Add DOWNLOAD' in r, r)
-    r = alpaca_run(f'{AT}/v1 TO {TO} SET "town=Bath" DOWNLOAD')
+    r = alpaca_run(f'{AT}/v1 TO {TO} AGREE SET "town=Bath" DOWNLOAD')
     check('it is downloaded and unpacked', get(f'{LIBS}/x.library') == LIB)
     check('the text file has the answer', get(f'{TO}/settings') == b'TOWN=Bath\nMORE=1\n', get(f'{TO}/settings'))
     r = run(f'List {TO}/vbios FILES ALL LFORMAT "in %p%n %l"')
@@ -104,7 +104,7 @@ try:
     check('the program for addresses', b'ClientName="Studio address"' in u and b'APPDIR:Prog' in u and b'%s' in u, u)
 
     put(f'{TO}/prefs', b'speed=5\nold=1\nother=2\n')
-    r = alpaca_run(f'{AT}/v2 COMPONENTS extra')
+    r = alpaca_run(f'{AT}/v2 AGREE COMPONENTS extra')
     check('the update knows the answer', get(f'{TO}/settings') == b'TOWN=Bath\nMORE=1\n', r)
     check('the user\'s settings have the new names', get(f'{TO}/prefs') == b'SPEED=5\nother=2\n', get(f'{TO}/prefs'))
     check('the files of the component wish a restart, and it is only said', 'restarted' in r, r)
@@ -114,7 +114,7 @@ try:
     m, k = get('ENVARC:' + MENU), get('ENVARC:' + DOCK)
     check('the removed entries are gone, the others stay', b'Studio sub' not in m and b'Studio top' in m and b'Studio first' in m and b'Test:StudioTest' not in k)
 
-    r = alpaca_run(f'{AT}/addon SET "town=Bath"')
+    r = alpaca_run(f'{AT}/addon AGREE SET "town=Bath"')
     check('the addon finds the drawer by itself', get(f'{TO}/addon') == b'addon\n', r)
     alpaca_run('SYS:Alpaca/Alpaca UNINSTALL org.alpaca.studioaddon')
     check('only the addon is gone', not there(f'{TO}/addon') and there(f'{TO}/Prog'))

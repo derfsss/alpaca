@@ -936,6 +936,12 @@ fn the_usual_place_is_suggested() {
     click(&mut h, "Use LIBS:");
     assert!(toml(&h).contains("from = \"files/my.library\"\nto = \"LIBS:\""), "{}", toml(&h));
     assert!(h.query_by_role_and_label(Button, "Use LIBS:").is_none());
+    h.get_by_label_contains("SYS:Libs is a special drawer");
+    wait(&mut h, "the preview", |s| s.project.as_ref().unwrap().preview.levels.iter().flat_map(|l| &l.cases).any(|c| c.name.starts_with("Files for ")));
+    let cases: Vec<_> = h.state().project.as_ref().unwrap().preview.levels.iter().flat_map(|l| &l.cases).filter(|c| c.name.starts_with("Files for ")).collect();
+    assert!(cases.len() == 1 && cases[0].name == "Files for SYS:Libs");
+    let ask = cases[0].ask.as_ref().unwrap();
+    assert!(ask.text.contains("my.library") && ask.text.contains("to start") && ask.buttons == ["I agree", "Cancel"], "{}", ask.text);
     h.state_mut().picked(Want::Files(0), vec![d.join("catalogs/german/my.catalog")]);
     h.run_steps(4);
     click(&mut h, "Use LOCALE:Catalogs/german");
@@ -954,7 +960,7 @@ fn the_usual_place_is_suggested() {
         for p in &alpaca::places::COMMON {
             let name = format!("{}   {}", p.at, p.what);
             h.get_by_role_and_label(Button, &name).focus();
-            h.run_steps(if size.y < 600.0 { 12 } else { 1 });
+            h.run_steps(if size.y < 700.0 { 12 } else { 1 });
             let r = h.get_by_role_and_label(Button, &name).rect();
             assert!(r.min.y >= 0.0 && r.max.y <= size.y && r.min.x >= 0.0 && r.max.x <= size.x, "{} {r:?}", p.at);
         }

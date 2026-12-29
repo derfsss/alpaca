@@ -43,7 +43,7 @@ required = true
 files = [{{ from = "prog" }}''' + ''.join(f', {{ from = "{src[k]}", to = "{where[k]}" }}' for k in files) + ']\n')
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 def clean(): run(f'Delete {" ".join(FILES.values())} SYS:Libs/alpaca-shared SYS:Kickstart/alpaca-shared {AT}/x {AT}/y SYS:Alpaca ALL FORCE QUIET')
-def install(name): go(f'{AT}/{name} TO {AT}/{"x" if name == "one" else "y"} QUIET')
+def install(name): go(f'{AT}/{name} TO {AT}/{"x" if name == "one" else "y"} AGREE QUIET')
 UN = f'{OWN} UNINSTALL org.alpaca.shared.'
 
 make('one', FILES); make('two', ['tool'])
@@ -85,5 +85,6 @@ def window():
 
 if part != 'window': shell()
 if part != 'shell': window()
+clean(); run(f'Delete {AT} SYS:C/alpaca-old-#? ALL QUIET FORCE')       # those are left when SYS:Alpaca is deleted after a failure on purpose
 print('wrong:', wrong)
 sys.exit(wrong != 0)

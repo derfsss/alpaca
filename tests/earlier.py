@@ -79,7 +79,7 @@ try:
 
     # unpacking
     before = files('SYS:S') + files('LIBS:')
-    go(f'{AT}/stops TO RAM:ae/no QUIET', 20)
+    go(f'{AT}/stops AGREE TO RAM:ae/no QUIET', 20)
     go(f'{AT}/stops EXTRACT RAM:ae/all')
     got = files('RAM:ae/all')
     want = ['Manual installation.txt', 'Script.lua', 'System/LIBS/alpacaearlier/x.library', *(f'alpaca earlier/{n}' for n in (PROG, 'big', 'data/level', 'data/same', 'readme'))]
@@ -110,7 +110,7 @@ try:
     check('a wrong pattern', 'not a valid pattern' in go(f'{AT}/plain EXTRACT RAM:ae/x FILES "(a"', 20))
 
     # the same as an installation makes, with icons
-    script(clean); go(f'{AT}/icons TO "{BASE}" COMPONENTS all QUIET'); go(f'{AT}/icons EXTRACT RAM:ae/i QUIET')
+    script(clean); go(f'{AT}/icons AGREE TO "{BASE}" COMPONENTS all QUIET'); go(f'{AT}/icons EXTRACT RAM:ae/i QUIET')
     def tree(where): return {l[3:].split('|')[0]: l for l in script(f'CD "{where}"', 'List ALL FILES LFORMAT "in %P%n|%l|%a|%d %t|%c"').splitlines() if l.startswith('in ')}
     there, ours = tree(BASE), tree('RAM:ae/i/alpaca earlier')
     check('names, sizes, bits, dates and comments are the same, icons too', ours and there == {**ours, **{n: there.get(n) for n in ('Uninstall', 'Uninstall.info')}} and f'{PROG}.info' in ours and None not in there.values(), [there, ours])
@@ -134,20 +134,20 @@ try:
     # an earlier installation
     script(clean)
     old(f'{BASE} moved'); old(BASE, '2', used=False)
-    r = go(f'{AT}/new QUIET', 20)
+    r = go(f'{AT}/new AGREE QUIET', 20)
     check('it is found where it was started, but QUIET only names it', f'{BASE} moved' in r and not files('SYS:Alpaca'), r)
-    r = go(f'{AT}/plain QUIET', 20)
+    r = go(f'{AT}/plain AGREE QUIET', 20)
     check('without [earlier] nothing is looked for', 'Say where' in r, r)
     script(f'Rename "{BASE} moved/data/level" "{BASE} moved/data/other"')
-    check('another program of this name is not taken', 'Say where' in go(f'{AT}/new QUIET', 20))
-    go(f'{AT}/new TO "{BASE} moved" QUIET', 20)
+    check('another program of this name is not taken', 'Say where' in go(f'{AT}/new AGREE QUIET', 20))
+    go(f'{AT}/new AGREE TO "{BASE} moved" QUIET', 20)
     script(f'Rename "{BASE} moved/data/other" "{BASE} moved/data/level"')
     check('the entry in APPDIR: is still the same', b'alpaca earlier moved' in (get(f'ENVARC:AppDir/{PROG}') or b''))
     run(f'Copy SYS:S/User-Startup RAM:ae-startup'); script('Echo ";BEGIN Old Earlier*NAssign OLDE: SYS:*N;END Old Earlier" >>SYS:S/User-Startup')
     old_startup = get('SYS:S/User-Startup')
-    run('SetEnv ALPACA_TEST "fail 9"'); go(f'{AT}/new TO "{BASE} moved" QUIET', 20); run('UnSetEnv ALPACA_TEST')
+    run('SetEnv ALPACA_TEST "fail 9"'); go(f'{AT}/new AGREE TO "{BASE} moved" QUIET', 20); run('UnSetEnv ALPACA_TEST')
     check('after a failure it is as before', get(f'{BASE} moved/data/level') == b'old level\n' and get(f'{BASE} moved/oldtool') == b'tool\n' and get('SYS:S/User-Startup') == old_startup)
-    r = go(f'{AT}/new TO "{BASE} moved"')
+    r = go(f'{AT}/new AGREE TO "{BASE} moved"')
     check('its version is named', 'Version 1.0 is in this drawer' in r, r)
     now = files(f'{BASE} moved')
     check('it is updated, with copies', get(f'{BASE} moved/data/level') == b'new level\n' and sum('.bak-' in f for f in now) == 5 and get(f'{BASE} moved/mine') == b'mine\n', now)
@@ -155,28 +155,28 @@ try:
     s = get('SYS:S/User-Startup')
     check('and the old startup lines', b'Old Earlier' not in s and s.replace(b'\r', b'') == get('RAM:ae-startup').replace(b'\r', b''), s)
     check('all files are ours now', get(f'SYS:Alpaca/records/{ID}').count(b'\nfile ') == 4)
-    go(f'{AT}/new QUIET'); go(f'SYS:Alpaca/Alpaca VERIFY {ID}')
+    go(f'{AT}/new AGREE QUIET'); go(f'SYS:Alpaca/Alpaca VERIFY {ID}')
 
     # a program that is running
     devhub('run', '--no-wait', machine, f'"{BASE} moved/{PROG}" 25')
-    r = go(f'{AT}/next QUIET', 20)
+    r = go(f'{AT}/next AGREE QUIET', 20)
     check('a running program is named', PROG in r and 'Nothing was changed' in r, r)
-    go(f'{AT}/next RUNNING QUIET')
+    go(f'{AT}/next AGREE RUNNING QUIET')
     check('with RUNNING it is replaced anyway', b' 3.0 (' in get(f'{BASE} moved/{PROG}'))
     script('Wait 25')
     script(f'MakeDir RAM:ae', f'Copy {AT}/w1 RAM:ae/{PROG}'); devhub('run', '--no-wait', machine, f'RAM:ae/{PROG} 15')
-    go(f'{AT}/new OLDER QUIET'); script('Wait 15')
+    go(f'{AT}/new AGREE OLDER QUIET'); script('Wait 15')
 
     # its drawer is moved
     script(f'Rename "{BASE}" "{BASE} third"', f'Rename "{BASE} moved" "{BASE}"', f'"{BASE}/{PROG}"', 'Wait 3')
-    r = go(f'{AT}/next QUIET', 20)
+    r = go(f'{AT}/next AGREE QUIET', 20)
     check('a moved drawer is found by its files', 'where it was' in r and BASE in r, r)
-    run('SetEnv ALPACA_TEST "fail 7"'); go(f'{AT}/next TO "{BASE}" QUIET', 20); run('UnSetEnv ALPACA_TEST')
+    run('SetEnv ALPACA_TEST "fail 7"'); go(f'{AT}/next AGREE TO "{BASE}" QUIET', 20); run('UnSetEnv ALPACA_TEST')
     check('after a failure the record is the old one', b'alpaca earlier moved\n' in get(f'SYS:Alpaca/records/{ID}'))
-    go(f'{AT}/next TO "{BASE}" QUIET')
+    go(f'{AT}/next AGREE TO "{BASE}" QUIET')
     rec = get(f'SYS:Alpaca/records/{ID}')
     check('it is updated in its new place', b'alpaca earlier\n' in rec and b'moved' not in rec and b' 3.0 (' in get(f'{BASE}/{PROG}') and not files(f'{BASE} moved'), rec)
-    go(f'{AT}/next TO "{BASE} third" QUIET', 20)
+    go(f'{AT}/next AGREE TO "{BASE} third" QUIET', 20)
     script(f'Rename "{BASE}" "{BASE} moved"', f'"{BASE} moved/{PROG}"', 'Wait 3')
     r = go(f'SYS:Alpaca/Alpaca UNINSTALL {ID}')
     check('uninstalling says where the moved files are', f'{BASE} moved' in r and get(f'{BASE} moved/{PROG}'), r)
@@ -185,10 +185,10 @@ try:
     script(clean); old(BASE)
     script('Echo ";BEGIN Old Earlier*NAssign OLDE: SYS:*N;END Old Earlier" >>SYS:S/User-Startup')
     before = files(BASE)
-    go(f'{AT}/new TO "{BASE} third" QUIET'); go(f'SYS:Alpaca/Alpaca VERIFY {ID}')
+    go(f'{AT}/new AGREE TO "{BASE} third" QUIET'); go(f'SYS:Alpaca/Alpaca VERIFY {ID}')
     now = files(f'{BASE} third')
     check('a new drawer has only our files', not any('.bak-' in f for f in now) and len(now) == 6, now)
-    go(f'{AT}/next QUIET'); go(f'{AT}/older2 OLDER QUIET')
+    go(f'{AT}/next AGREE QUIET'); go(f'{AT}/older2 AGREE OLDER QUIET')
     s = get('SYS:S/User-Startup')
     check('installing and updating leave the old one and its startup lines', files(BASE) == before and b';BEGIN Old Earlier' in s and b'Echo >NIL: earlier' in s, s)
     go(f'SYS:Alpaca/Alpaca UNINSTALL {ID}')
@@ -196,7 +196,7 @@ try:
     check('so does uninstalling. Only the written text and the library stay', files(BASE) == before and b';BEGIN Old Earlier' in s and b'Echo >NIL: earlier' not in s and files(f'{BASE} third') == [f'{BASE} third/mine'] and files('LIBS:alpacaearlier') == ['LIBS:alpacaearlier/x.library'] and not files('SYS:Alpaca'), [files(BASE), before, files(f'{BASE} third'), files('LIBS:alpacaearlier'), files('SYS:Alpaca'), s[-200:]])
 
     # uninstalling after a takeover
-    script(f'Echo "old icon" TO "{BASE}/user.info"'); go(f'{AT}/older2 TO "{BASE}" QUIET')
+    script(f'Echo "old icon" TO "{BASE}/user.info"'); go(f'{AT}/older2 AGREE TO "{BASE}" QUIET')
     s = get('SYS:S/User-Startup')
     check('taking over with startup lines of our own', b'Old Earlier' not in s and b'Echo >NIL: earlier' in s, s)
     devhub('run', '--no-wait', machine, f'"{BASE}/{PROG}" 15')
@@ -209,9 +209,9 @@ try:
 
     # a newer version that Alpaca didn't install
     script(clean); old(BASE, '3')
-    r = go(f'{AT}/new TO "{BASE}" QUIET', 20)
+    r = go(f'{AT}/new AGREE TO "{BASE}" QUIET', 20)
     check('a newer one is not replaced', 'OLDER' in r and b' 3.0 (' in get(f'{BASE}/{PROG}'), r)
-    go(f'{AT}/new TO "{BASE}" OLDER QUIET')
+    go(f'{AT}/new AGREE TO "{BASE}" OLDER QUIET')
     check('with OLDER it is', b' 2.0 (' in get(f'{BASE}/{PROG}'))
 finally:
     script('UnSetEnv ALPACA_TEST', clean, f'Delete {AT} RAM:ae-startup ALL QUIET FORCE')

@@ -2,27 +2,27 @@ FailAt 100
 UnSetEnv >NIL: ALPACA_TEST
 Delete >NIL: Test:out Test:out2 SYS:Alpaca RAM:o ALL FORCE QUIET
 Version Test:p/game FILE
-Test:p/one QUIET
+Test:p/one AGREE QUIET
 Test:u/treesum -t "a pack without its program and without TO rc $RC, expected 20"
-Test:p/one TO Test:out
+Test:p/one AGREE TO Test:out
 Test:u/treesum -t "a pack without its program rc $RC, expected 20"
 Test:u/treesum Test:out
-Test:p/game TO Test:out QUIET
+Test:p/game AGREE TO Test:out QUIET
 Test:u/treesum -t "the program rc $RC, expected 0"
 List Test:out/roms >NIL:
 Test:u/treesum -t "it has an empty drawer rc $RC, expected 0"
-Test:p/one TO Test:out2
+Test:p/one AGREE TO Test:out2
 Test:u/treesum -t "a pack somewhere else rc $RC, expected 20"
-Test:p/one DRYRUN
+Test:p/one AGREE DRYRUN
 Test:u/treesum -t "a pack shows its plan rc $RC, expected 0"
-Test:p/one QUIET
+Test:p/one AGREE QUIET
 Test:u/treesum -t "a pack finds the drawer rc $RC, expected 0"
-Test:p/two TO Test:out QUIET
+Test:p/two AGREE TO Test:out QUIET
 Test:u/treesum -t "the other pack with TO rc $RC, expected 0"
 Test:u/treesum -v Test:out
-Test:p/game2 QUIET
+Test:p/game2 AGREE QUIET
 Test:u/treesum -t "an update of the program, third number rc $RC, expected 0"
-Test:p/game QUIET
+Test:p/game AGREE QUIET
 Test:u/treesum -t "and not back again rc $RC, expected 20"
 List Test:out/roms >NIL:
 Test:u/treesum -t "the empty drawer stays when updating rc $RC, expected 0"
@@ -43,7 +43,7 @@ Test:u/treesum -v Test:out SYS:Alpaca
 Delete >NIL: Test:out SYS:Alpaca ALL FORCE QUIET
 MakeDir Test:out
 Copy Test:p/launcher Test:out CLONE QUIET
-Test:p/one TO Test:out QUIET
+Test:p/one AGREE TO Test:out QUIET
 Test:u/treesum -t "a program that Alpaca did not install rc $RC, expected 0"
 Test:p/one UNINSTALL org.alpaca.parts.one QUIET
 Test:u/treesum -v Test:out SYS:Alpaca

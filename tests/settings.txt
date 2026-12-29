@@ -4,8 +4,8 @@ If NOT EXISTS Test:u/keep
 Copy S:User-Startup Test:u/keep CLONE QUIET
 EndIf
 Delete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
-Test:u/v1 TO Test:t/App QUIET
-Test:u/v1 TO Test:t/App SETTINGS REMOVE QUIET
+Test:u/v1 AGREE TO Test:t/App QUIET
+Test:u/v1 AGREE TO Test:t/App SETTINGS REMOVE QUIET
 Test:u/treesum -t "SETTINGS without UNINSTALL rc $RC, expected 20"
 MakeDir Test:t/App/own
 MakeDir Test:t/App/own/deep
@@ -35,19 +35,19 @@ List >NIL: Test:t/App/settings
 Test:u/treesum -t "settings kept rc $RC, expected 0"
 List >NIL: Test:t/App/prog
 Test:u/treesum -t "program gone rc $RC, expected 20"
-Test:u/v2 TO Test:t/App QUIET
+Test:u/v2 AGREE TO Test:t/App QUIET
 Test:u/treesum -t "install again rc $RC, expected 0"
 Search >NIL: Test:t/App/own/conv "FORMAT=2" QUIET
 Test:u/treesum -t "old settings converted rc $RC, expected 0"
 List >NIL: Test:t/App/own/conv.old
 Test:u/treesum -t "the old file is there too rc $RC, expected 0"
-Test:u/v2 TO Test:t/App QUIET
+Test:u/v2 AGREE TO Test:t/App QUIET
 Test:u/treesum -t "the same version again rc $RC, expected 0"
 Search >NIL: Test:t/App/own/conv "FORMAT=2" QUIET
 Test:u/treesum -t "still converted rc $RC, expected 0"
 List >NIL: Test:t/App/own/conv.old
 Test:u/treesum -t "the old file stays when the same version comes again rc $RC, expected 0"
-Test:u/v1 OLDER QUIET
+Test:u/v1 AGREE OLDER QUIET
 Test:u/treesum -t "another version rc $RC, expected 0"
 List >NIL: Test:t/App/own/conv.old
 Test:u/treesum -t "the old file is gone with another version rc $RC, expected 20"
@@ -70,7 +70,7 @@ Delete >NIL: Test:t/App/own/link FORCE QUIET
 List >NIL: ENVARC:alpacatest/both
 Test:u/treesum -t "a variable that was there before stays rc $RC, expected 0"
 Delete >NIL: Test:t/App ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
-Test:u/v1 TO Test:t/App QUIET
+Test:u/v1 AGREE TO Test:t/App QUIET
 MakeLink Test:t/App/own Test:t/elsewhere SOFT
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.undo SETTINGS REMOVE
 Test:u/treesum -t "uninstall with a link for the settings drawer rc $RC, expected 0"
@@ -78,7 +78,7 @@ List >NIL: Test:t/elsewhere/other
 Test:u/treesum -t "what it leads to stays rc $RC, expected 0"
 Delete >NIL: Test:t/App/own FORCE QUIET
 Delete >NIL: Test:t/App ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
-Test:u/v1 TO Test:t/App QUIET
+Test:u/v1 AGREE TO Test:t/App QUIET
 Copy Test:u/user Test:t/App/settings CLONE QUIET
 Copy Test:u/user ENVARC:alpacatest/mine CLONE QUIET
 Copy Test:u/user ENVARC:alpacatest/both CLONE QUIET

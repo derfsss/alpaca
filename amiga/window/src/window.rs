@@ -30,7 +30,7 @@ const CLUT: usize = 1;
 /// `p` is a live structure that has a T at this offset.
 unsafe fn at<T: Copy>(p: *const u8, offset: usize) -> T { unsafe { p.add(offset).cast::<T>().read_unaligned() } }
 
-struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree>, pens: Option<Pens> }
+struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_before: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree>, pens: Option<Pens> }
 impl Window {
     fn open(i: *mut IntuitionIFace, g: *mut GraphicsIFace, title: &str, size: egui::Vec2, least: egui::Vec2) -> Result<Window> {
         let mut own = latin(title);
@@ -52,7 +52,7 @@ impl Window {
             let w = ((*i).OpenWindowTagList)(i, null(), tags.as_ptr());
             ((*i).UnlockPubScreen)(i, null(), s);
             if w.is_null() { return Err("The window can't be opened".into()) }
-            Ok(Window { i, g, w, title: own, title_now: title.into(), menus: Menus(Vec::new()), tree: None, pens: Pens::new(g, w) })
+            Ok(Window { i, g, w, title: own, title_before: Vec::new(), title_now: title.into(), menus: Menus(Vec::new()), tree: None, pens: Pens::new(g, w) })
         }
     }
     /// The borders left and above, and the size inside.
@@ -69,7 +69,8 @@ impl Window {
         own.push(0);
         // SAFETY: Intuition doesn't copy the title, so the old one is only given up afterwards. -1 leaves the screen's title.
         unsafe { ((*self.i).SetWindowTitles)(self.i, self.w, own.as_ptr(), usize::MAX as _) }
-        self.title = own;
+        // Programs that list the windows may still be reading the one before.
+        self.title_before = std::mem::replace(&mut self.title, own);
         self.title_now = t.into();
     }
     /// The same menus with other lines switched off stay as they are, because the user may have them open.

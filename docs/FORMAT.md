@@ -74,7 +74,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
    date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; what happens to a file of somebody else (1): 0 replace an older version, 1 replace it always, 2 never; SHA-256 of the contents (32).
 
 Names use `/` between drawers. They are inside the chosen drawer, or start with one of `C:` `CLASSES:` `DEVS:` `ENVARC:`
-`FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SDK:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
+`FONTS:` `HELP:` `KEYMAPS:` `L:` `LIBS:` `LOCALE:` `MUI:` `PRINTERS:` `REXX:` `S:` `SDK:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
 there already is not replaced, unless the file says so, and uninstalling asks the user about them.
 
 ## Blocks

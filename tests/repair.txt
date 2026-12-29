@@ -12,9 +12,9 @@ Search T:lic "Zlib test"
 Test:u/treesum -t "it is named rc $RC, expected 0"
 Search T:lic "Words of the zlib test licence"
 Test:u/treesum -t "and shown rc $RC, expected 0"
-Test:u/v1 REPAIR QUIET
+Test:u/v1 AGREE REPAIR QUIET
 Test:u/treesum -t "repair what isn't there rc $RC, expected 20"
-Test:u/v1 TO Test:t/App QUIET
+Test:u/v1 AGREE TO Test:t/App QUIET
 Test:u/treesum -t "install rc $RC, expected 0"
 SYS:Alpaca/Alpaca VERIFY org.alpaca.undo
 Test:u/treesum -t "verify a good one rc $RC, expected 0"
@@ -25,21 +25,21 @@ Copy Test:u/user Test:t/App/prog CLONE QUIET
 Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET
 SYS:Alpaca/Alpaca VERIFY org.alpaca.undo
 Test:u/treesum -t "verify a damaged one rc $RC, expected 20"
-Test:u/v1 REPAIR DRYRUN
+Test:u/v1 AGREE REPAIR DRYRUN
 Test:u/treesum -t "repair dryrun rc $RC, expected 0"
 List >NIL: Test:t/App/docs/guide
 Test:u/treesum -t "dryrun changed nothing rc $RC, expected 20"
-Test:u/v2 REPAIR QUIET
+Test:u/v2 AGREE REPAIR QUIET
 Test:u/treesum -t "repair with another version rc $RC, expected 20"
-Test:u/v1 REPAIR TO Test:t/App QUIET
+Test:u/v1 AGREE REPAIR TO Test:t/App QUIET
 Test:u/treesum -t "repair with TO rc $RC, expected 20"
-Test:u/v1 QUIET
+Test:u/v1 AGREE QUIET
 Test:u/treesum -t "install again rc $RC, expected 0"
 List >NIL: Test:t/App/docs/guide
 Test:u/treesum -t "missing file is back rc $RC, expected 0"
 Search >NIL: Test:t/App/prog "the user wrote" QUIET
 Test:u/treesum -t "changed file is kept rc $RC, expected 0"
-Test:u/v1 REPAIR
+Test:u/v1 AGREE REPAIR
 Test:u/treesum -t "repair rc $RC, expected 0"
 Search >NIL: Test:t/App/prog "the user wrote" QUIET
 Test:u/treesum -t "changed file is repaired rc $RC, expected 5"
@@ -50,9 +50,9 @@ Test:u/treesum -t "verify after repair rc $RC, expected 0"
 Protect Test:t/App/same -r
 Test:u/v1 VERIFY org.alpaca.undo
 Test:u/treesum -t "verify an unreadable file rc $RC, expected 20"
-Test:u/v1 QUIET
+Test:u/v1 AGREE QUIET
 Test:u/treesum -t "install over an unreadable file rc $RC, expected 20"
-Test:u/v1 REPAIR QUIET
+Test:u/v1 AGREE REPAIR QUIET
 Test:u/treesum -t "repair an unreadable file rc $RC, expected 0"
 Search >NIL: Test:t/App/same "same in both" QUIET
 Test:u/treesum -t "it is back rc $RC, expected 0"
@@ -71,7 +71,7 @@ Test:s/bad-index LICENCES >T:lic
 Test:u/treesum -t "licences of a damaged installer rc $RC, expected 20"
 Search >NIL: T:lic "Lua.org" QUIET
 Test:u/treesum -t "they are shown all the same rc $RC, expected 0"
-Test:r/full TO Test:rf SET "name=Me;size=Large;start=yes" LANGUAGE deutsch
+Test:r/full AGREE TO Test:rf SET "name=Me;size=Large;start=yes" LANGUAGE deutsch
 Test:u/treesum -t "template rc $RC, expected 0"
 Type Test:rf/settings
 Search >NIL: SYS:S/User-Startup "Full is ready" QUIET

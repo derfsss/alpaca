@@ -27,3 +27,6 @@ The builder with everything above, egui, wgpu, winit, rfd, and what they use, an
 
 `alpaca` and `AlpacaStudio` have the same parts without wgpu and winit, and also the crate amigaos4 and the start of clib4. The full list is
 [LICENCES-AMIGA.txt](LICENCES-AMIGA.txt), written by `builder/licences.py amiga`. It has to go with them. Studio has it in Project, About.
+
+All programs for AmigaOS, also the runtime in each installer, have small parts of GCC's own library `libgcc` in them. It is under the GPL 3 with
+the GCC Runtime Library Exception, which allows this under any licence and asks for no notice in the program.

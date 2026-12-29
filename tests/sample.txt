@@ -2,72 +2,72 @@ FailAt 100
 UnSetEnv >NIL: ALPACA_TEST
 Delete >NIL: Test:out Test:out2 RAM:out SYS:Alpaca ALL FORCE QUIET
 Test:s/good LIST
-Test:s/good TO Test:out
+Test:s/good AGREE TO Test:out
 Test:u/treesum -t "install rc $RC, expected 0"
 Test:u/treesum -v Test:out SYS:Alpaca
 Test:out/prog
 Execute Test:out/start hello
-Test:s/good QUIET
+Test:s/good AGREE QUIET
 Test:u/treesum -t "again rc $RC, expected 0"
-Test:s/newer DRYRUN
-Test:s/newer QUIET
+Test:s/newer AGREE DRYRUN
+Test:s/newer AGREE QUIET
 Test:u/treesum -t "update rc $RC, expected 0"
 Test:u/treesum -v Test:out
 Type Test:out/set/locked
-Test:s/good QUIET
+Test:s/good AGREE QUIET
 Test:u/treesum -t "older rc $RC, expected 20"
-Test:s/good OLDER QUIET
+Test:s/good AGREE OLDER QUIET
 Test:u/treesum -t "older allowed rc $RC, expected 0"
 Type Test:out/set/locked
 Test:s/bad-runtime CHECK QUIET
 Test:u/treesum -t "runtime rc $RC, expected 20"
-Test:s/bad-block TO Test:out2 QUIET
+Test:s/bad-block AGREE TO Test:out2 QUIET
 Test:u/treesum -t "block rc $RC, expected 20"
-Test:s/bad-index TO Test:out2 QUIET
+Test:s/bad-index AGREE TO Test:out2 QUIET
 Test:u/treesum -t "index rc $RC, expected 20"
-Test:s/bad-trailer TO Test:out2 QUIET
+Test:s/bad-trailer AGREE TO Test:out2 QUIET
 Test:u/treesum -t "trailer rc $RC, expected 20"
-Test:s/cut TO Test:out2 QUIET
+Test:s/cut AGREE TO Test:out2 QUIET
 Test:u/treesum -t "cut rc $RC, expected 20"
 SYS:Alpaca/Alpaca INSTALLED
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.sample DRYRUN
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.sample
 Test:u/treesum -t "shared copy uninstalls rc $RC, expected 0"
 Test:u/treesum -v Test:out Test:out2 SYS:Alpaca
-Test:s/good TO RAM:out QUIET
+Test:s/good AGREE TO RAM:out QUIET
 Test:u/treesum -t "RAM rc $RC, expected 0"
 Test:s/good UNINSTALL org.alpaca.sample QUIET
 Test:u/treesum -t "RAM uninstall rc $RC, expected 0"
 Test:u/treesum RAM:out SYS:Alpaca
 MakeDir Test:out
 Echo >Test:out/prog "someone else's"
-Test:s/good TO Test:out QUIET
+Test:s/good AGREE TO Test:out QUIET
 Test:u/treesum -t "stranger's file rc $RC, expected 20"
 Type Test:out/prog
 Delete Test:out ALL FORCE QUIET
 Test:u/treesum SYS:Alpaca
 MakeDir ALL SYS:Alpaca/journals
 Copy Test:u/lost.undo SYS:Alpaca/journals/7.undo
-Test:s/good TO RAM:out QUIET
+Test:s/good AGREE TO RAM:out QUIET
 Test:u/treesum -t "missing disk rc $RC, expected 20"
-Test:s/good TO RAM:out FORGET QUIET
+Test:s/good AGREE TO RAM:out FORGET QUIET
 Test:u/treesum -t "missing disk given up rc $RC, expected 0"
 MakeDir ALL SYS:Alpaca/journals
 Copy Test:u/future.undo SYS:Alpaca/journals/7.undo
-Test:s/good QUIET
+Test:s/good AGREE QUIET
 Test:u/treesum -t "newer plan rc $RC, expected 20"
 Test:s/good FORGET QUIET
 Test:u/treesum -t "newer plan given up rc $RC, expected 0"
 MakeDir ALL SYS:Alpaca/journals
 Copy Test:u/half.undo SYS:Alpaca/journals/7.undo
-Test:s/good QUIET
+Test:s/good AGREE QUIET
 Test:u/treesum -t "unfinished plan rc $RC, expected 0"
 List Test:u/user LFORMAT "unfinished plan touched nothing rc 0, expected 0"
 Test:s/good UNINSTALL org.alpaca.sample QUIET
 Test:u/treesum RAM:out SYS:Alpaca
 Delete >NIL: Test:t ALL FORCE QUIET
 SetEnv ALPACA_TEST "crash 40"
-Test:u/v1 TO Test:t/App QUIET
+Test:u/v1 AGREE TO Test:t/App QUIET
 UnSetEnv ALPACA_TEST
 Assign ALPTEST: Test:t/App/old
 Assign ALPSTAYS: Test:u
