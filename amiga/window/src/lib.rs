@@ -22,6 +22,10 @@ pub fn show_drawer(f: &std::path::Path) { window::show_drawer(f) }
 #[cfg(target_os = "amigaos")]
 pub fn start(f: &std::path::Path) -> bool { window::start(f) }
 
+/// This thread, and those that it starts, only get the time that others don't want.
+#[cfg(target_os = "amigaos")]
+pub fn background() { window::background() }
+
 pub struct Frame;
 pub trait App {
     fn logic(&mut self, _: &egui::Context, _: &mut Frame) {}

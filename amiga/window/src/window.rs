@@ -456,3 +456,8 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     while system.message().is_some() {}
     Ok(())
 }
+/// Studio's window has priority 0. A thread gets that of the one that starts it.
+pub fn background() {
+    // SAFETY: a task may always change its own priority.
+    unsafe { sys::exec_set_task_pri(sys::exec_find_task(null()), -3); }
+}

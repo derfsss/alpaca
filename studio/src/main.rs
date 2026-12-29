@@ -130,6 +130,13 @@ impl Studio {
     /* ---- work that takes time ---- */
 
     fn job(&self, work: impl FnOnce(&Sender<Done>) -> Done + Send + 'static) {
+        self.beside(move |send| {
+            // On an Amiga with one core everything else would wait for it.
+            #[cfg(target_os = "amigaos")] eframe::background();
+            work(send)
+        });
+    }
+    fn beside(&self, work: impl FnOnce(&Sender<Done>) -> Done + Send + 'static) {
         let (send, ctx) = (self.send.clone(), self.ctx.clone());
         std::thread::spawn(move || { let d = work(&send); let _ = send.send(d); ctx.request_repaint(); });
     }
@@ -138,7 +145,7 @@ impl Studio {
         if self.busy.is_some() { return }
         let from = self.project.as_ref().map(|p| p.root.clone());
         self.busy = Some("Waiting for your choice");
-        self.job(move |_| {
+        self.beside(move |_| {
             let mut d = rfd::FileDialog::new();
             if matches!(want, Want::Open) && let Some(f) = templates::program_folder() { d = d.set_directory(f) }
             if let Some(f) = from.filter(|_| !matches!(want, Want::Open | Want::Unpack | Want::UnpackTo)) { d = d.set_directory(f) }

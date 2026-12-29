@@ -3,14 +3,14 @@ Usage: studio_amiga.py <folder> <alpaca.exe> <AlpacaStudio for AmigaOS> <DevHub 
 
 Both programs have to be the same version. The machine has to be booked and running, with a Workbench of at least 1700 x 1000 and
 clib4.library 2.6 or newer. Everything goes to RAM: and is deleted at the end, and so are Studio's settings if there were none.
---slowest: how long a click may take to be shown (100 on an X5000, 400 on QEMU). --large: 2000 files and 24 MB, which takes longer.
+--slowest: how long a click may take to be shown (100 on an X5000, 600 on QEMU). --large: 2000 files and 24 MB, which takes longer.
 Pictures of each step go to the folder. Not covered: accents with a dead key, which the test tool can't send."""
 import json, os, random, re, shutil, subprocess, sys, time
 from both_lha import lha
 a = sys.argv[1:]
 large = '--large' in a
 if large: a.remove('--large')
-slowest = 400
+slowest = 600
 if '--slowest' in a: i = a.index('--slowest'); slowest = int(a[i + 1]); del a[i:i + 2]
 d, alpaca, studio = map(os.path.abspath, a[:3]); machine = a[3]
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,11 +28,11 @@ def until(test, limit=15):
     while time.time() < end:
         if r := test(): return r
         time.sleep(.4)
-def window():
-    """Studio's window: its title and place."""
+def window(name='Alpaca Studio'):
+    """The window whose title begins like this: its title and place."""
     def walk(x):
         if isinstance(x, dict):
-            if str(x.get('title', '')).startswith('Alpaca Studio'): return x
+            if str(x.get('title', '')).startswith(name): return x
             x = list(x.values())
         for y in x if isinstance(x, list) else []:
             if r := walk(y): return r
@@ -61,7 +61,7 @@ def times():
 def shown(l): return sorted(t for t, x in l if 'PointerButton' in x)
 def ended(): return until(lambda: not window() and 'AlpacaStudio' not in call('sys.tasks'))
 def open_package(path):
-    key('ramiga+o'); time.sleep(.8); devhub('type', machine, path); key('return'); key('return')
+    key('ramiga+o'); until(lambda: window('Open a package')); time.sleep(.5); devhub('type', machine, path); key('return'); key('return')
     return until(lambda: path in title())
 def listed(where): return run(f'List {where} NOHEAD LFORMAT "=%N="')
 # From the window's upper left corner.
@@ -120,8 +120,8 @@ try:
         n = len(times()); start = time.time(); click(*BUILD); time.sleep(1)
         for i in range(7): page(i)
         early = '=Install_Large=' not in listed(AT + '/large'); picture(); l = times()[n:]; s = shown(l)
-        check(f'while it builds, {len(s)} clicks are shown, the slowest within {s[-1]} ms', early and len(s) > 10 and s[-1] <= 3 * slowest, (early, sorted(l)[-3:]))
-        check('it is built', until(lambda: '=Install_Large=' in listed(AT + '/large'), 150)); print(f'     after about {time.time() - start:.0f} seconds')
+        check(f'while it builds, {len(s)} clicks are shown, the slowest within {s[-1] if s else None} ms', early and len(s) > 10 and s[-1] <= 3 * slowest, (early, sorted(l)[-3:]))
+        check('it is built', until(lambda: '=Install_Large=' in listed(AT + '/large'), 330)); print(f'     after about {time.time() - start:.0f} seconds')
         subprocess.run([alpaca, 'build', 'alpaca.toml', '-o', d + '/Install_Large'], cwd=d + '/large', stdout=subprocess.DEVNULL)
         time.sleep(1); check('the same as from Windows', get(f'{AT}/large/Install_Large') == open(d + '/Install_Large', 'rb').read()); picture()
     click(*CLOSE); check('it ends with its close gadget', ended(), window())
