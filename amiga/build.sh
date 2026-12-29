@@ -13,8 +13,9 @@ rsync -a --delete --exclude /.git --exclude /target --exclude /releases --exclud
 # The crate libc with AmigaOS in it, as Rust's standard library uses it, under the version that Cargo.lock asks for.
 LIBC=$(ls -d "$HOME"/.cargo/git/checkouts/libc-*/4982c2d | head -1)
 WANT=$(grep -A1 '^name = "libc"' "$REPO/Cargo.lock" | tr -d '\r' | sed -n 's/^version = "\(.*\)"/\1/p')
-# The bindings for AmigaOS, from their own repository beside this one.
-rsync -a --delete --exclude .git --exclude target "${AMIGAOS4_CRATE:-$REPO/../rust-amigaos4-crate}/" "$W/rust-amigaos4-crate/"
+# The bindings for AmigaOS, from their own repository beside this one. A changed file gets the time of now: cargo compiles only
+# what is newer than its last result, and another version of the crate can have older files.
+rsync -a --no-times --checksum --delete --exclude .git --exclude target "${AMIGAOS4_CRATE:-$REPO/../rust-amigaos4-crate}/" "$W/rust-amigaos4-crate/"
 mkdir -p "$W/src/patches/libc"; rsync -a --exclude .git --exclude .cargo-ok "$LIBC/" "$W/src/patches/libc/"
 sed -i "0,/^version = .*/s//version = \"$WANT\"/" "$W/src/patches/libc/Cargo.toml"
 { sed 's/^members = .*/members = ["builder", "studio"]/' "$REPO/Cargo.toml"; printf '\n[patch.crates-io]\nlibc = { path = "patches/libc" }\neframe = { path = "amiga/window" }\nrfd = { path = "amiga/requesters" }\n\n[profile.release]\n# Never all symbols: AmigaOS does not start such a program.\nstrip = "debuginfo"\n'; } > "$W/src/Cargo.toml"

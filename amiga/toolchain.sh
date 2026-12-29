@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the Rust toolchain for the AmigaOS versions, in Linux or WSL. It takes long the first time.
-#   amiga/toolchain.sh <folder of the Rust fork, on the branch amigaos-volumes-in-paths>
+#   amiga/toolchain.sh <folder of the Rust fork, on the branch amigaos-port>
 # It becomes the rustup toolchain "amigaos-alpaca". Other toolchains stay as they are.
 set -euo pipefail
 SRC=$(readlink -f "$1"); HOST=x86_64-unknown-linux-gnu

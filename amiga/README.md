@@ -2,8 +2,8 @@
 
 It needs Linux or WSL with Docker, rustup with a nightly toolchain (for cargo), and `rsync`.
 
-The Rust fork with the branch named below isn't public yet, so for now only its owner can build the AmigaOS programs. The Windows programs,
-and the installers that they build, need nothing of it.
+All sources are public. The Docker image named below isn't: make your own with gcc 15 for AmigaOS 4 and the SDK of clib4 2.6, and put its name
+in `AMIGA_GCC_IMAGE`. The Windows programs, and the installers that they build, need nothing of this.
 
 1. `amiga/toolchain.sh <Rust fork>`: once, and after a change in the fork. It becomes the rustup toolchain `amigaos-alpaca`.
 2. The runtime: see the main README.
@@ -17,8 +17,9 @@ The program needs clib4.library 2.6 or newer. Finished installers need nothing.
 
 | Part | Version |
 |---|---|
-| Rust | the fork `derfsss/rust`, branch `amigaos-volumes-in-paths` (2c7ab70af2), which is `amigaos-port` (e4c914f72a) with two more commits |
-| Crate libc | `AmigaLabs/libc`, 4982c2d, under the version number that Cargo.lock asks for |
+| Rust | the fork [derfsss/rust](https://github.com/derfsss/rust/tree/amigaos-port), branch `amigaos-port` (2c7ab70af2), which is the one of AmigaLabs (e4c914f72a) with two more commits |
+| Crate amigaos4 | [derfsss/rust-amigaos4-crate](https://github.com/derfsss/rust-amigaos4-crate), 3a9b015 |
+| Crate libc | [AmigaLabs/libc](https://github.com/AmigaLabs/libc), 4982c2d, under the version number that Cargo.lock asks for |
 | gcc and SDK | gcc 15.3.0 with the SDK of clib4 2.6, Docker image `clib4-dev:os4-gcc15` |
 
 Studio's own source is the same on all systems. In place of two crates it gets a folder from here:
