@@ -342,6 +342,8 @@ Double-click the **Uninstall** icon in its drawer. It asks whether to keep your 
 
 Copyright (c) 2026 Richard Gibbs. Alpaca Studio is under the MIT licence. The text is in the file `LICENSE`. Alpaca Studio contains software by other people. The file `LICENCES-AMIGA.txt` lists it with its licences, and so does **About...** in the menu "Project".
 
+The source code is on GitHub: [github.com/derfsss/alpaca](https://github.com/derfsss/alpaca).
+
 ## Gifts
 
 Alpaca Studio is free. If you would like to send a gift, please use [paypal.me/derfsss](https://paypal.me/derfsss).
