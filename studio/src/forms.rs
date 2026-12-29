@@ -470,6 +470,7 @@ fn terms(ui: &mut Ui, f: &mut Form, of: &str, copy: &str) -> bool {
         if i == 0 {
             for x in ["known", "copyright", "source", "notice", "copy"] { f.p.set(&at(x), None) }
             f.p.set(&at("file"), Some("licence.txt".into()));
+            if of.starts_with("licence") { f.p.set(&at("copy"), Some(copy.into())) }
         } else {
             let k = &known::all()[i - 1];
             // A new text that was never saved isn't needed any more.
@@ -511,7 +512,7 @@ fn licences(ui: &mut Ui, f: &mut Form) {
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.file")) + &get(p, &format!("{at}.known"))], ..Default::default() };
     let (add, i) = f.list(ui, "licence", "licence", 180.0, &[("For", 1.0), ("File", 1.0)], &line, &["Add"]);
     let of_name = |n: &str| format!("{{drawer}}/Licences/{}", n.replace([':', '/', '\\'], "-"));
-    if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into()), ("copy", of_name("").into())]) }
+    if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into()), ("copy", of_name("").as_str().into())]) }
     let Some(i) = i else { return };
     let of = format!("licence.{i}");
     let before = of_name(&get(f.p, &format!("{of}.name")));

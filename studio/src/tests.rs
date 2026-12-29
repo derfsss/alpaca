@@ -488,8 +488,8 @@ fn a_known_licence_asks_for_what_it_needs() {
     picture(&mut h, "licence-others");
     assert!(toml(&h).contains("known = \"Zlib\"") && toml(&h).contains("copy = \"{drawer}/Licences/zlib\""), "{}", toml(&h));
     choose(&mut h, "Licence", "A text of your own");
-    write(&mut h, "Install it as:", "{drawer}/Licences/zlib");
-    write(&mut h, "What it is for:", "zlib 1.3");
+    assert!(toml(&h).contains("copy = \"{drawer}/Licences/zlib\""), "{}", toml(&h));
+    write(&mut h, "What it is for:", " 1.3");             // it is added to what is there
     assert!(toml(&h).contains("copy = \"{drawer}/Licences/zlib 1.3\""), "{}", toml(&h));
 }
 
