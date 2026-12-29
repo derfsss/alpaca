@@ -43,10 +43,12 @@ The user decided all three on 29 December 2026.
 3. **Studio's window.** An AmigaOS window that gives mouse, keys, size, the menus and dropped files to Studio and shows its picture. File
    requesters from asl.library. Clipboard. Screens with 256 colours. Iconify.
    *Done on 29 December 2026, tried by hand on QEMU: menus and their keys, requesters, copy and paste, undo, dropped files, the wheel, iconify,
-   the question about unsaved changes, 256 colours, and an installer built there. It ends with nothing left open, also after Ctrl-C.
+   the question about unsaved changes, 256 colours, and an installer built there. The same started from Workbench. It ends with nothing left open, also after Ctrl-C.
    Not tried: accents typed with a dead key (the test tool can't send them), the History submenu, and a real Amiga.*
 4. **Speed.** Draw only what has changed, and nothing while nothing happens. Measured on the X5000. Goal: a click or a key shows its
    result within 100 ms. This is the largest risk, so a simple version of it comes together with stage 3, before the details.
+   *On QEMU, 29 December 2026, started from Workbench: 0.6 seconds for the first picture; of 40 presses of the mouse half were shown within 18 ms and
+   the slowest took 214 ms (the first visit of a page). The X5000 isn't measured yet.*
 5. **What only the Amiga can do.** Start the finished installer from Studio; open a drawer in Workbench; `PROGDIR:Templates`; settings in `ENVARC:`;
    fonts and `LOCALE:` as they belong.
    *Done so far: "Start it" and "Open its folder" after a build, and the settings in `ENVARC:AlpacaStudio`.*

@@ -2,9 +2,10 @@
 include!("../builder/version.rs");
 use std::time::{SystemTime, UNIX_EPOCH};
 fn main() {
-    for f in ["build.rs", "src", "fonts", "art", "Cargo.toml", "../builder/src", "../builder/version.rs", "../builder/licences", "../builder/build.rs", "../builder/templates", "../amiga", "../build/runtime", "../Cargo.lock", "../LICENCES-STUDIO.txt", "../.git/logs/HEAD"] {
+    for f in ["build.rs", "src", "fonts", "art", "Cargo.toml", "../builder/src", "../builder/version.rs", "../builder/licences", "../builder/build.rs", "../builder/templates", "../build/runtime", "../Cargo.lock", "../LICENCES-STUDIO.txt", "../.git/logs/HEAD"] {
         if std::path::Path::new(f).exists() { println!("cargo:rerun-if-changed={f}") }
     }
+    if std::env::var_os("ALPACA_VERSION").is_none() { println!("cargo:rerun-if-changed=../amiga") }
     let s = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
     let (mut year, mut day) = (1970, s / 86400);
     let leap = |y: u64| y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
@@ -17,6 +18,7 @@ fn main() {
     println!("cargo:rustc-env=STUDIO_MADE={} {} {year}, {:02}:{:02} UTC{from}", day + 1, names[month], s / 3600 % 24, s / 60 % 60);
     let v = version();
     println!("cargo:rustc-env=STUDIO_VERSION={v}");
+    println!("cargo:rustc-env=STUDIO_DATE={}", date());
     if std::env::var("TARGET").is_ok_and(|t| t.ends_with("windows-msvc")) {
         let to = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("studio.res");
         std::fs::write(&to, resources(&std::fs::read("art/studio.ico").unwrap(), &v)).unwrap();

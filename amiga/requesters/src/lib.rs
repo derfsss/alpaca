@@ -12,7 +12,7 @@ pub static OPEN: AtomicUsize = AtomicUsize::new(0);
 /// Tags of libraries/asl.h.
 mod tag {
     const D: u32 = 0x8008_0000;
-    pub const TITLE: u32 = D + 1; pub const WINDOW: u32 = D + 2; pub const OWN_PORT: u32 = D + 42; pub const SLEEP: u32 = D + 43; pub const DRAWER: u32 = D + 9; pub const PATTERN: u32 = D + 10; pub const SEVERAL: u32 = D + 45; pub const PATTERNS: u32 = D + 46;
+    pub const TITLE: u32 = D + 1; pub const WINDOW: u32 = D + 2; pub const OWN_PORT: u32 = D + 42; pub const SLEEP: u32 = D + 43; pub const ON_TOP: u32 = D + 142; pub const DRAWER: u32 = D + 9; pub const PATTERN: u32 = D + 10; pub const SEVERAL: u32 = D + 45; pub const PATTERNS: u32 = D + 46;
     pub const DRAWERS_ONLY: u32 = D + 47; pub const NO_ICONS: u32 = D + 60; pub const TO_FRONT: u32 = D + 131; pub const ACTIVATE: u32 = D + 132;
 }
 
@@ -39,6 +39,8 @@ impl FileDialog {
         // Another task waits at the window's own port.
         let parent = PARENT.load(SeqCst);
         if !parent.is_null() { tags.extend([(tag::WINDOW, parent as u32), (tag::OWN_PORT, 1), (tag::SLEEP, 1)]) }
+        // Behind the window that waits for it nobody would find it.
+        tags.push((tag::ON_TOP, 1));
         if several { tags.push((tag::SEVERAL, 1)) }
         tags.push((0, 0));
         let tags: Vec<TagItem> = tags.into_iter().map(|(t, d)| TagItem { ti_Tag: t, ti_Data: d }).collect();

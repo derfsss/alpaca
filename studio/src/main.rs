@@ -23,6 +23,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}, mpsc::{Receiver, Sender, channel}};
 use std::time::{Duration, Instant};
 
+// AmigaOS takes the first of these in the file, for the stack and for "version AlpacaStudio". The runtime in here has its own.
+#[cfg(target_os = "amigaos")]
+const TEXT: &str = concat!("\0$STACK: 1000000\0$VER: AlpacaStudio ", env!("STUDIO_VERSION"), env!("STUDIO_DATE"), "\0");
+#[cfg(target_os = "amigaos")]
+#[unsafe(link_section = ".text.alpaca_version")]
+static VERSION: [u8; TEXT.len()] = *TEXT.as_bytes().first_chunk().unwrap();
 const NAME: &str = concat!("Alpaca Studio ", env!("STUDIO_VERSION"));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -725,6 +731,8 @@ impl Studio {
 }
 
 fn main() -> eframe::Result {
+    #[cfg(target_os = "amigaos")]
+    std::hint::black_box(&VERSION);
     let view = egui::ViewportBuilder::default().with_icon(about::icon()).with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
     let given = std::env::args_os().nth(1).map(PathBuf::from);
     eframe::run_native(NAME, eframe::NativeOptions { viewport: view, centered: true, ..Default::default() }, Box::new(move |cc| {

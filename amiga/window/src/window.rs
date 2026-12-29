@@ -2,7 +2,7 @@
 use crate::{Chosen, CreationContext, Frame, Make, Menus, NativeOptions, Result, paint::{Painter, Place}};
 use amigaos4::{library::Library, menu::{Item, Menu, MenuTree, Strip}, port::AmigaMsgPort, signal::{Signal, SignalTarget}, sys::{self, APTR, DOSIFace, GraphicsIFace, IconIFace, IntuitionIFace, KeymapIFace, TagItem, TextClipIFace, WorkbenchIFace}, timer::{TimerVal, Waited, Waiter}};
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, ViewportCommand, ViewportEvent, ViewportId, pos2, vec2};
-use std::{ffi::{CStr, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
+use std::{io::Write, ffi::{CStr, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
 
 /// Tags of intuition/intuition.h.
 mod wa {
@@ -392,7 +392,8 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     // Each step of an animation would be a picture of its own.
     ctx.all_styles_mut(|s| { s.animation_time = 0.0; s.visuals.text_cursor.blink = false });
 
-    let measure = std::env::var_os("STUDIO_TIMES").is_some();
+    // How long each picture takes, for SetEnv STUDIO_TIMES <file>.
+    let mut measure = std::env::var_os("STUDIO_TIMES").and_then(|f| std::fs::File::create(f).ok());
     let (start, mut painter) = (Instant::now(), Painter::default());
     let mut input = Input { events: Vec::new(), modifiers: Modifiers::default(), focused: true, close: false, sized: false, iconify: false, chosen: Vec::new(), mouse: None, down: false };
     let mut due = Some(Instant::now());
@@ -415,7 +416,7 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         let (_, _, wide, high) = w.inside();
         painter.size(wide, high);
         let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, high as f32))), time: Some(start.elapsed().as_secs_f64()), focused: input.focused, events: std::mem::take(&mut input.events), max_texture_side: Some(4096), dropped_files: std::mem::take(&mut dropped).into_iter().map(|f| Arc::new(Dropped(f)) as egui::DroppedFileHandle).collect(), ..Default::default() };
-        let what = if measure { format!("{:?}", raw.events).chars().take(60).collect() } else { String::new() };
+        let what = if measure.is_some() { format!("{:?}", raw.events).chars().take(60).collect() } else { String::new() };
         let info = raw.viewports.entry(ViewportId::ROOT).or_default();
         info.native_pixels_per_point = Some(1.0);
         info.focused = Some(input.focused);
@@ -444,7 +445,7 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         let l = painter.draw(&ctx, full);
         let c = Instant::now();
         w.show(&painter, &l);
-        if measure { println!("{} ms: program {}, drawing {}, screen {}, {} pixels in {} places, {what}", a.elapsed().as_millis(), (b - a).as_millis(), (c - b).as_millis(), c.elapsed().as_millis(), l.iter().map(|p| (p.x1 - p.x0) * (p.y1 - p.y0)).sum::<usize>(), l.len()) }
+        if let Some(f) = &mut measure { let _ = writeln!(f, "{} ms: program {}, drawing {}, screen {}, {} pixels in {} places, {what}{}", a.elapsed().as_millis(), (b - a).as_millis(), (c - b).as_millis(), c.elapsed().as_millis(), l.iter().map(|p| (p.x1 - p.x0) * (p.y1 - p.y0)).sum::<usize>(), l.len(), if due.is_some_and(|d| d <= Instant::now()) { format!(", again at once: {:?}", ctx.repaint_causes()) } else { String::new() }); }
         if end || close && !stay { break }
     }
     // The threads may still want to signal a program that has ended.

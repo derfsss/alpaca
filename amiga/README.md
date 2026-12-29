@@ -20,7 +20,7 @@ The program needs clib4.library 2.6 or newer. Finished installers need nothing.
 Studio's own source is the same on all systems. In place of two crates it gets a folder from here:
 
 - `window` for `eframe`: the window with AmigaOS's border and menus, mouse, keys, clipboard, dropped files, iconify, and a renderer that
-  draws only what has changed (`paint.rs`, which is also tested on Windows). `SetEnv STUDIO_TIMES 1` makes Studio print how long each picture took.
+  draws only what has changed (`paint.rs`, which is also tested on Windows). With `SetEnv STUDIO_TIMES RAM:times` Studio writes there how long each picture took.
 - `requesters` for `rfd`: the file requesters of asl.library.
 
 The two commits in Rust's standard library:

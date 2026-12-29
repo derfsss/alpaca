@@ -1560,6 +1560,19 @@ fn a_package_is_saved_as_a_template() {
 mod paint;
 /// AmigaOS's window draws only what has changed. That has to be the same picture as a completely new one.
 #[test]
+fn the_title_lets_the_window_rest() {
+    let ctx = egui::Context::default();
+    let mut waits = Vec::new();
+    for title in ["a", "a", "a", "a", "b", "b", "b", "b"] {
+        let mut o = ctx.run_ui(egui::RawInput::default(), |ui| crate::react::name_window(ui.ctx(), title));
+        o.textures_delta.clear();
+        waits.push(o.viewport_output[&egui::ViewportId::ROOT].repaint_delay > Duration::from_secs(60));
+    }
+    // It may draw again for a new title, but not on and on.
+    assert!(waits[3] && waits[7], "{waits:?}");
+}
+
+#[test]
 fn only_changes_are_drawn_on_amigaos() {
     use egui::{Event as E, Key, Modifiers, PointerButton as B, pos2};
     let d = folder("painter");

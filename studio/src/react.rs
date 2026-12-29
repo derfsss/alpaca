@@ -164,13 +164,22 @@ pub fn borders(p: &Painter, r: Rect, title: &str, active: bool, scale: f32, righ
 
 /* ---- the program's own window ---- */
 
+/// Each command to the window makes egui draw once more, so only a new title is sent. Otherwise Studio would never rest.
+#[cfg_attr(not(any(test, target_os = "amigaos")), allow(dead_code))]
+pub fn name_window(ctx: &egui::Context, title: &str) {
+    let id = Id::unique("window title");
+    if ctx.data(|d| d.get_temp::<String>(id)).as_deref() == Some(title) { return }
+    ctx.data_mut(|d| { d.insert_temp(id, title.to_string()); });
+    ctx.send_viewport_cmd(ViewportCommand::Title(title.into()));
+}
+
 /// Draws the frame of the program's window and does what a frame has to do. Gives what is inside, and true if it is to be closed.
 pub fn window(ui: &mut Ui, title: &str) -> (Rect, bool) {
     let ctx = ui.ctx().clone();
     let r = ui.max_rect();
     // There it is a window of Intuition, with its own frame.
     if cfg!(target_os = "amigaos") {
-        ctx.send_viewport_cmd(ViewportCommand::Title(title.into()));
+        name_window(&ctx, title);
         paper(ui.painter(), r, 1.0);
         return (r, false);
     }
