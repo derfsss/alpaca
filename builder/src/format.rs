@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::sync::{OnceLock, atomic::{AtomicUsize, Ordering::Relaxed}};
 
 pub const BLOCK: usize = 4 << 20;
+const PIECE: usize = 128 << 10;
 
 #[derive(Debug, Default)]
 pub struct Summary {
@@ -36,7 +37,15 @@ fn xz(data: &[u8], program: bool) -> Result<Vec<u8>, String> {
     f.lzma2(&o);
     let mut s = Stream::new_stream_encoder(&f, Check::None).map_err(err)?;
     let mut out = Vec::with_capacity(data.len() + data.len() / 2 + 4096);
-    match s.process_vec(data, &mut out, liblzma::stream::Action::Finish) {
+    use liblzma::stream::Action::{Finish, Run};
+    // In pieces, so that Ctrl-C on the Amiga doesn't wait for a whole block.
+    for end in (PIECE..data.len()).step_by(PIECE) {
+        while (s.total_in() as usize) < end {
+            if crate::os::stopped() { return Err("stopped".into()) }
+            s.process_vec(&data[s.total_in() as usize..end], &mut out, Run).map_err(err)?;
+        }
+    }
+    match s.process_vec(&data[s.total_in() as usize..], &mut out, Finish) {
         Ok(liblzma::stream::Status::StreamEnd) => Ok(out),
         r => Err(format!("compression failed: {r:?}")),
     }
@@ -54,6 +63,8 @@ type Packed = Result<(u8, Vec<u8>), String>;
 /// Packs the blocks on half of the processor cores. The order, and so the result, stays the same.
 fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     let blocks: Vec<&[u8]> = all.chunks(BLOCK).collect();
+    // AmigaOS uses one core, and only the first thread hears Ctrl-C.
+    if cfg!(target_os = "amigaos") { return blocks.into_iter().map(pack).collect() }
     let next = AtomicUsize::new(0);
     let done: Vec<OnceLock<Packed>> = blocks.iter().map(|_| OnceLock::new()).collect();
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2));
@@ -133,8 +144,8 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     ix.n(8, start);
     ix.sha(runtime);
     let p = &s.package;
-    for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?, amiga_text(p.place.as_deref().unwrap_or(""))?] { ix.str(&t) }
-    ix.n(1, match &p.backups { crate::settings::Backups::Fixed(b) => *b as u64, _ => 1 | 4 } | (!p.uninstall as u64) << 1);
+    for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?, amiga_text(p.place.as_deref().or(p.suggest.as_deref()).unwrap_or(""))?] { ix.str(&t) }
+    ix.n(1, match &p.backups { crate::settings::Backups::Fixed(b) => *b as u64, _ => 1 | 4 } | (!p.uninstall as u64) << 1 | (p.suggest.is_some() as u64) << 3);
     let (id, name, file) = s.part_of.as_ref().map_or(("", "", ""), |h| (&h.id, &h.name, &h.file));
     for t in [amiga_text(id)?, shown(name)?, amiga_text(file)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);

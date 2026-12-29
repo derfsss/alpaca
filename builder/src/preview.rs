@@ -120,8 +120,9 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     };
     let title = |i: usize| tr(&s.pages[i].title.clone().unwrap_or_else(|| pages::usual_title(s.pages[i].kind).into()));
     let name = s.package.name.as_str();
-    let place = s.package.place.as_ref().map(|p| format!("{p}{}{}", if p.ends_with(':') { "" } else { "/" }, s.package.drawer));
-    let drawer = place.clone().unwrap_or_else(|| format!("Work:{}", s.package.drawer));
+    let inside = |p: &String| format!("{p}{}{}", if p.ends_with(':') { "" } else { "/" }, s.package.drawer);
+    let place = s.package.place.as_ref().map(inside);
+    let drawer = place.clone().or(s.package.suggest.as_ref().map(inside)).unwrap_or_else(|| format!("Work:{}", s.package.drawer));
     let fixed = |i: usize| s.components[i].required || s.components.len() == 1;
     let chosen: Vec<usize> = (0..s.components.len()).filter(|i| fixed(*i) || s.components[*i].selected).collect();
     let part = |i: usize| sizes.get(i).copied().unwrap_or_default();

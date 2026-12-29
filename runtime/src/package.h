@@ -37,6 +37,7 @@ typedef struct {
     uint8_t *index;                 /* the strings below point into this */
     const char *id, *name, *version, *drawer;
     const char *place;              /* its drawer always goes here, or "" */
+    const char *suggest;            /* the place that the window suggests for its drawer, or "" */
     int flags;                      /* of the following */
     const char *home_id, *home_name, *home_file;   /* the program whose drawer this goes into, and a file it has there; or "" */
     uint64_t start, total;          /* where the package begins; size of all files */
@@ -56,7 +57,7 @@ typedef struct {
 } Package;
 enum { BESIDE, IN_DRAWER, NOT_KEPT };
 
-enum { BACKUPS = 1, PERMANENT = 2, ASK_BACKUPS = 4 };                            /* keep replaced files of others; it can't be uninstalled */
+enum { BACKUPS = 1, PERMANENT = 2, ASK_BACKUPS = 4, SUGGESTED = 8 };                            /* keep replaced files of others; it can't be uninstalled */
 
 /* Files and actions with component 0xffff are always installed. */
 static inline int is_chosen(const uint8_t *selected, uint32_t component) { return component == 0xffff || selected[component]; }

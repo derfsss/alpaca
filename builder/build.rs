@@ -25,5 +25,6 @@ fn main() {
     files.sort();
     println!("cargo:rerun-if-changed={}", lua.display());
     cc::Build::new().files(files).include(&lua).warnings(false).compile("alpacalua");
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|t| t == "amigaos") { cc::Build::new().file("src/break.c").compile("alpacabreak"); }
     println!("cargo:rustc-env=ALPACA_RUNTIME={}", from.canonicalize().unwrap().display());
 }

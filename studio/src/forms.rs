@@ -293,6 +293,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
         f.text(ui, "part_of.file", "A file of it", "In its drawer. It shows that the program is there if it was installed without Alpaca", "MyGame", true);
     }
     if !pack || !get(f.p, "package.place").is_empty() { f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false) }
+    if get(f.p, "package.place").is_empty() && !pack || !get(f.p, "package.suggest").is_empty() { f.text(ui, "package.suggest", "Suggested place", "For a program that people expect somewhere else, such as SYS:. The user can choose another", "Work:", false) }
     f.choice(ui, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
     f.choice(ui, "package.restart", "Restart", "", &[("auto", "Alpaca finds out if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
     f.check(ui, "package.uninstall", "It can be uninstalled", "Leave this out only for what the Amiga may need to start, such as a graphics driver", true);

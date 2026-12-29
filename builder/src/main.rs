@@ -2,8 +2,11 @@ use alpaca::os::{self, At, Show};
 use std::path::Path;
 use std::process::ExitCode;
 
-/// AmigaOS finds this in the file for "version alpaca". It is also what --version prints, so that it stays in the program.
-static VERSION: &str = concat!("\0$VER: alpaca ", env!("ALPACA_VERSION"), env!("ALPACA_DATE"), "\0");
+/// AmigaOS looks for these in the file, for the stack and for "version alpaca", and takes the first ones. The Amiga programs in
+/// here have their own, so these stand before all other data. --version prints it, which also keeps it in the program.
+const TEXT: &str = concat!("\0$STACK: 1000000\0$VER: alpaca ", env!("ALPACA_VERSION"), env!("ALPACA_DATE"), "\0");
+#[cfg_attr(target_os = "amigaos", unsafe(link_section = ".text.alpaca_version"))]
+static VERSION: [u8; TEXT.len()] = *TEXT.as_bytes().first_chunk().unwrap();
 
 // On AmigaOS the output isn't UTF-8.
 macro_rules! print { ($($t:tt)*) => { os::say(&format!($($t)*), false) } }
@@ -32,7 +35,7 @@ fn run() -> Result<(), String> {
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("{}", std::hint::black_box(VERSION).trim_matches('\0').trim_start_matches("$VER: ")); return Ok(()) }
+        ["--version"] => { println!("{}", String::from_utf8_lossy(std::hint::black_box(&VERSION)).trim_matches('\0').rsplit("$VER: ").next().unwrap()); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["templates"] => { for t in &alpaca::new::TEMPLATES { println!("{:<12}{}", t.name, t.about) } return Ok(()) }
         ["instructions"] => { print!("{}", alpaca::instructions(Path::new("alpaca.toml"))?); return Ok(()) }

@@ -177,6 +177,13 @@ startup = ["MyGame"]                  # blocks that the old installer made in S:
 
 An installation by Alpaca whose drawer was moved or renamed is found in the same way, without any setting, and by the contents of its files. The update then goes on in the new place.
 
+The installer suggests a drawer on `Work:`, or on `SYS:` if there is no `Work:`. For a program that people expect somewhere else, name
+the place in `[package]`; the user can still choose another:
+
+```toml
+suggest = "SYS:"                # with drawer = "Python3" this is SYS:Python3. If the volume isn't there, it is Work: as usual
+```
+
 Three settings in `[package]` are for system software such as drivers:
 
 ```toml

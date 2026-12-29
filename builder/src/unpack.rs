@@ -35,6 +35,8 @@ pub struct Package {
     pub version: String,
     pub drawer: String,
     place: String,
+    /// The user can choose another place.
+    suggested: bool,
     home: String,
     pub components: Vec<Component>,
     pub files: Vec<Packed>,
@@ -115,7 +117,7 @@ impl Package {
         if i.n(8)? != start { return Err(WRONG.into()) }
         i.sha()?;                                                // of the runtime, which isn't started here
         let (id, name, version, drawer, place) = (i.latin()?, i.text()?, i.latin()?, i.latin()?, i.latin()?);
-        i.n(1)?;
+        let suggested = i.n(1)? & 8 != 0;
         let (_, home, _) = (i.latin()?, i.text()?, i.latin()?);
         let mut blocks = Vec::new();
         let mut end = start;
@@ -166,7 +168,7 @@ impl Package {
             actions.push(Done { kind, a, b: String::from_utf8(raw.clone()).unwrap_or_else(|_| latin(&raw)), raw });
         }
         let mut files = Vec::new();
-        for _ in 0..i.count(4, 63)? {
+        for _ in 0..i.count(4, 61)? {
             let (name, comment, _, component, size) = (i.latin()?, i.latin()?, i.raw()?, i.n(2)? as usize, i.n(8)?);
             let (protection, date) = (i.n(4)? as u32, i.n(4)? as u32);
             i.n(2)?;
@@ -176,7 +178,7 @@ impl Package {
             at = at.checked_add(size).ok_or(OTHER)?;
         }
         if !i.0.is_empty() || at != blocks.iter().map(|b| b.size as u64).sum::<u64>() { return Err(OTHER.into()) }
-        let mut p = Package { file, id, name, version, drawer, place, home, components, files, blocks, actions, script, held: None };
+        let mut p = Package { file, id, name, version, drawer, place, suggested, home, components, files, blocks, actions, script, held: None };
         p.name_all()?;
         Ok(p)
     }
@@ -303,7 +305,7 @@ impl Package {
         let top = self.top();
         let mut t = format!("{} {}\n\nThese are the files of the installer. They were only unpacked, not installed.\n\nWhere they belong:\n", self.name, self.version);
         let icon = self.files.iter().any(|f| f.name == "{drawer}.info");
-        let place = if !self.place.is_empty() { self.place.clone() } else if !self.home.is_empty() { format!("the drawer of {}", self.home) } else { "any place you like, for example Work:".into() };
+        let place = if self.suggested { format!("any place you like, for example {}", self.place) } else if !self.place.is_empty() { self.place.clone() } else if !self.home.is_empty() { format!("the drawer of {}", self.home) } else { "any place you like, for example Work:".into() };
         if icon || self.files.iter().any(|f| !f.name.contains(['{', ':'])) { t += &format!("  {top}{}  ->  {place}\n", if icon { " + .info" } else { "" }) }
         for c in self.components.iter().filter(|c| !c.drawer.is_empty()) { t += &format!("  Components/{}  ->  {}\n", c.id, c.drawer) }
         let mut places: Vec<&str> = Vec::new();

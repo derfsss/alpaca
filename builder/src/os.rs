@@ -16,6 +16,8 @@ mod system {
     pub fn line(s: &str) -> Vec<u8> { to_latin(s) }
     pub fn program(p: &Path) -> std::io::Result<()> { std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)) }
     pub fn argument(s: String) -> String { up(&s) }
+    unsafe extern "C" { fn alpaca_stopped() -> std::ffi::c_int; }
+    pub fn stopped() -> bool { unsafe { alpaca_stopped() != 0 } }
 }
 #[cfg(not(target_os = "amigaos"))]
 mod system {
@@ -25,6 +27,7 @@ mod system {
     pub fn line(s: &str) -> Vec<u8> { s.as_bytes().to_vec() }
     pub fn program(_: &Path) -> std::io::Result<()> { Ok(()) }
     pub fn argument(s: String) -> String { s }
+    pub fn stopped() -> bool { false }
 }
 
 /// In the Shell each "/" at the start is the drawer above. Rust has ".." for that.
@@ -35,7 +38,8 @@ fn up(s: &str) -> String {
     if below.is_empty() { way.trim_end_matches('/').into() } else { way }
 }
 
-pub use system::{path, program};
+/// stopped: Ctrl-C in the Amiga's Shell. Only the first thread is told. Other systems end the program themselves.
+pub use system::{path, program, stopped};
 
 /// The name or the whole path as text.
 pub trait Show {

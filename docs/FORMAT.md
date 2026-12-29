@@ -25,7 +25,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
 
 1. Where the blocks start (8 bytes), as in the trailer. SHA-256 of the runtime (32 bytes).
 2. Strings: package id, name, version, drawer, and the place that the drawer always goes to, or an empty string. Flags (1 byte):
-   1 keep replaced files of others, 2 it can't be uninstalled, 4 the user chooses if and where they are kept. Then strings: the id and name of the program whose drawer this package goes into, and a
+   1 keep replaced files of others, 2 it can't be uninstalled, 4 the user chooses if and where they are kept, 8 the place is only suggested, and the user can choose another. Then strings: the id and name of the program whose drawer this package goes into, and a
    file in that drawer, or three empty strings.
 3. Number of blocks (4 bytes). For each: position (8), packed size (4), unpacked size (4), method (1), SHA-256 of the
    packed data (32).

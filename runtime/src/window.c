@@ -820,7 +820,12 @@ static int open_window(void)
     snprintf(title, sizeof title, "%s %s", pkg->name, pkg->version);
     static char start[PATHLEN];
     if (first_drawer) strlcpy(start, first_drawer, sizeof start);
-    else snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
+    else {
+        char volume[256];                                        /* a suggested volume that this Amiga has */
+        size_t n = strlen(pkg->suggest);
+        if (n && volume_of(pkg->suggest, volume, sizeof volume) && look(volume, NULL)) snprintf(start, sizeof start, "%s%s%s", pkg->suggest, pkg->suggest[n - 1] == ':' ? "" : "/", pkg->drawer);
+        else snprintf(start, sizeof start, "%s%s", look("Work:", NULL) ? "Work:" : "SYS:", pkg->drawer);
+    }
     strlcpy(usual, start, sizeof usual);
     Object *text_page = make_text_page();
     parts = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,

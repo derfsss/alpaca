@@ -102,6 +102,8 @@ const char *package_open(Package *p, const char *path)
     sha(&in, p->runtime_sha);
     p->id = str(&in); p->name = text(&in); p->version = str(&in); p->drawer = str(&in);
     p->place = str(&in); p->flags = (int)num(&in, 1);
+    p->suggest = "";
+    if (p->flags & SUGGESTED) { p->suggest = p->place; p->place = ""; }
     p->home_id = str(&in); p->home_name = text(&in); p->home_file = str(&in);
     p->nblocks = (uint32_t)num(&in, 4);
     if (in.bad || p->nblocks > len / 49) return DAMAGED;

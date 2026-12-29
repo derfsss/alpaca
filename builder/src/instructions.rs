@@ -47,7 +47,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if let Some(h) = &s.part_of { steps.push(format!("{} has to be there already. The drawer it is in is called {{drawer}} below.\n", h.name)) }
     if inside || icon {
         let what = if s.part_of.is_some() { format!("Copy everything in \"{top}\" into {{drawer}}.\n") } else {
-            let to = p.place.as_ref().map_or("a place that you like".into(), |x| format!("{x}{}", if x.ends_with(':') { "" } else { "/" }));
+            let to = p.place.as_ref().map_or(p.suggest.as_ref().map_or("a place that you like".into(), |x| format!("a place that you like, for example {x}")), |x| format!("{x}{}", if x.ends_with(':') { "" } else { "/" }));
             format!("Copy the drawer \"{top}\"{} to\n   {to}. Its new place is called {{drawer}} below.\n", if icon { format!(" and \"{top}.info\"") } else { String::new() })
         };
         steps.push(what);
@@ -119,7 +119,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
         t += &format!("Only do this if you installed it by hand. If the installer did it, start\n{}.\nIt knows what was changed.\n\n", if icon { "\"Uninstall\" in the program's drawer, or the program Alpaca in SYS:Alpaca" } else { "the program Alpaca in the drawer SYS:Alpaca" });
         t += &numbered(undo);
     } else { t += "This package isn't made to be removed, because the Amiga may need it to start.\nDon't delete its files unless you know what replaces them.\n\n" }
-    if t.contains("{drawer}") { t += &format!("{{drawer}} is the place of the program's drawer{}.", if p.place.is_none() && s.part_of.is_none() { format!(", for example Work:{top}") } else { String::new() }) }
+    if t.contains("{drawer}") { t += &format!("{{drawer}} is the place of the program's drawer{}.", if p.place.is_none() && s.part_of.is_none() { format!(", for example {}{top}", p.suggest.as_ref().map_or("Work:".into(), |x| if x.ends_with(':') { x.clone() } else { format!("{x}/") })) } else { String::new() }) }
     if s.pages.iter().any(|p| p.fields.iter().any(|f| t.contains(&format!("{{{}}}", f.id)))) { t += "\nAnother word in { } is an answer that you would give to the installer:\n"; t += &list(s.pages.iter().flat_map(|p| &p.fields).filter(|f| t.contains(&format!("{{{}}}", f.id))).map(|f| format!("{{{}}}  {}", f.id, f.label.replace('_', ""))).collect()) }
     t.trim_end().to_string() + "\n"
 }

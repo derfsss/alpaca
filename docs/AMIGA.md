@@ -34,8 +34,12 @@ The user decided all three on 29 December 2026.
    (`DirStream`), and `RAM:x` is a complete path (`std::path::absolute` puts the current directory before it). Link with the SDK
    of clib4 2.6: with the older one, a program without an error stream can't start threads, and `unlinkat` is missing.
    A build script, and the versions of all parts written down.
+   *Done on 29 December 2026. `unlinkat` and four other functions are missing in clib4 2.6 too, so Rust now does without them.*
 2. **`alpaca` for the Shell.** Paths with volumes and assigns; names in the Amiga's character set; `$VER:` and `$STACK:`; Ctrl-C. Proof: the
    builder's tests, and every example and template gives the same bytes on both systems.
+   *Built on 29 December 2026, and `tests/both.py` passes on QEMU: the 10 templates, the examples and a package with accents give the same
+   bytes. Not yet: the builder's own tests on the Amiga, the X5000, and an `alpaca.toml` that an Amiga editor saved in ISO 8859-1 (it is refused,
+   because the file has to be UTF-8).*
 3. **Studio's window.** An AmigaOS window that gives mouse, keys, size, the menus and dropped files to Studio and shows its picture. File
    requesters from asl.library. Clipboard. Screens with 256 colours. Iconify.
 4. **Speed.** Draw only what has changed, and nothing while nothing happens. Measured on the X5000. Goal: a click or a key shows its

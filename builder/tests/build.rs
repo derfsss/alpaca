@@ -572,6 +572,23 @@ fn finds_missing_files() {
 }
 
 #[test]
+fn a_suggested_place() {
+    let d = folder("suggest", &[("p", b"x")]);
+    let with = |more: &str| format!("{more}\n{}", one("{ from = \"p\" }"));
+    // The place and flag 8. Everything else stays as it was, so older versions of Alpaca can read it too.
+    let out = make(&d, &with("suggest = \"Work:Games\"")).unwrap();
+    assert!(out.windows(14).any(|w| w == b"\0\x0aWork:Games\0\x08"));
+    let f = d.join("installer");
+    std::fs::write(&f, alpaca::build(&d.join("alpaca.toml"), alpaca::RUNTIME).unwrap().1).unwrap();
+    alpaca::unpack::Package::open(&f).unwrap().unpack(&d.join("out"), None, &mut |_, _| true).unwrap();
+    let notes = std::fs::read_dir(d.join("out")).unwrap().filter_map(|e| std::fs::read_to_string(e.unwrap().path()).ok()).collect::<String>();
+    assert!(notes.contains("any place you like, for example Work:Games"), "{notes}");
+    for bad in ["Games", ":x", "SYS:a//b", "SYS:x/", "SYS:a:b", ""] { error(&d, &with(&format!("suggest = \"{bad}\"")), "use a volume or an assign") }
+    error(&d, &with("suggest = \"SYS:\"\nplace = \"SYS:Documentation\""), "can't be used together");
+    error(&d, &with("suggest = \"SYS:\"\n[part_of]\nid = \"org.g\"\nname = \"G\"\nfile = \"g\""), "can't be used together");
+}
+
+#[test]
 fn files_of_others() {
     let d = folder("others", &[("p", b"x")]);
     let with = |more: &str, file: &str| format!("{more}\n{}", one(file));

@@ -63,6 +63,8 @@ pub struct Package {
     pub drawer: String,
     /// Its drawer always goes here, for example "SYS:Documentation". Then the user isn't asked.
     pub place: Option<String>,
+    /// The installer suggests this place for the drawer, for example "SYS:", and the user can choose another. Without it, it is Work:.
+    pub suggest: Option<String>,
     /// Keep files of others that are replaced, changed or removed, as "<name>.bak-<date>".
     /// With "ask", the user chooses: beside the new files, in a drawer, or not at all.
     #[serde(default)]
@@ -506,6 +508,13 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if !crate::actions::PLACES.contains(&format!("{volume}:").as_str()) { return Err(wrong()) }
         if !rest.is_empty() { for part in rest.split('/') { check_part(part)?; } }
         if s.part_of.is_some() { return Err("package.place can't be used together with [part_of]".into()) }
+    }
+    if let Some(at) = &p.suggest {
+        let wrong = || format!("package.suggest \"{at}\": use a volume or an assign, or a drawer there, for example SYS: or Work:Games");
+        let (volume, rest) = at.split_once(':').filter(|x| !x.0.is_empty()).ok_or_else(wrong)?;
+        for part in std::iter::once(volume).chain(rest.split('/').filter(|_| !rest.is_empty())) { check_part(part).map_err(|_| wrong())?; }
+        if at.len() > 200 { return Err(wrong()) }
+        if p.place.is_some() || s.part_of.is_some() { return Err("package.suggest can't be used together with package.place or [part_of], because their drawer is known".into()) }
     }
     if let Some(e) = &s.earlier {
         if p.place.is_some() || s.part_of.is_some() { return Err("[earlier] can't be used together with package.place or [part_of], because their drawer is known".into()) }

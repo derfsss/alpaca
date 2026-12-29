@@ -56,6 +56,8 @@ fn the_cases_are_those_of_the_package() {
     for t in ["F/The script stops it", "F/The script leaves it out", "F/The script refuses an answer", "Finished/The script wants a restart"] { assert!(has(&l, t), "{t}: {l:?}") }
     let l = cases("restart = \"cold\"");
     assert!(has(&l, "Finished/Installed, with a restart") && !has(&l, "Finished/Installed"), "{l:?}");
+    let l = cases("suggest = \"SYS:\"");
+    assert!(has(&l, "Drawer/Not there yet") && has(&l, "Drawer/A copy was found"), "{l:?}");
     let l = cases("place = \"SYS:Documentation\"");
     assert!(!l.iter().any(|x| x.starts_with("Drawer")), "{l:?}");
     let l = cases("[part_of]\nid = \"org.g\"\nname = \"Game\"\nfile = \"g\"");
