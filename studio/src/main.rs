@@ -20,7 +20,7 @@ use eframe::egui::{self, Color32, RichText, TextureHandle, Ui, vec2};
 use project::{Matches, Project};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, mpsc::{Receiver, Sender, channel}};
+use std::sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}, mpsc::{Receiver, Sender, channel}};
 use std::time::{Duration, Instant};
 
 const NAME: &str = concat!("Alpaca Studio ", env!("STUDIO_VERSION"));
@@ -53,7 +53,7 @@ pub enum After { Close, New, Template(PathBuf), Open(PathBuf) }
 
 pub enum Done {
     Picked(Want, Vec<PathBuf>),
-    Found(u64, Vec<(String, Matches)>),
+    Found(usize, Vec<(String, Matches)>),
     Checked(Result<Vec<Finding>, String>),
     Built(Result<Vec<String>, String>),
     Kept(Result<PathBuf, String>),
@@ -97,7 +97,7 @@ pub struct Studio {
     pub busy: Option<&'static str>,
     pub progress: (u64, u64),
     stop: Arc<AtomicBool>,
-    look: Arc<AtomicU64>,
+    look: Arc<AtomicUsize>,
     asked: Vec<String>,
     searching: bool,
     changed: Instant,
@@ -711,7 +711,7 @@ impl Studio {
             let mut right = middle.right();
             // The settings need their width. In a very narrow window there is no preview.
             let wide = (middle.right() - left - 450.0).min(692.0);
-            if self.section != Section::Text && wide > 250.0 {
+            if self.section != Section::Text && wide > 320.0 {
                 right -= wide;
                 react::at(ui, part(right + 4.0, middle.top(), middle.right(), middle.bottom()), "preview", |ui| self.preview(ui));
             }

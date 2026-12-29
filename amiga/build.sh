@@ -13,10 +13,14 @@ rsync -a --delete --exclude /.git --exclude /target --exclude /releases --exclud
 # The crate libc with AmigaOS in it, as Rust's standard library uses it, under the version that Cargo.lock asks for.
 LIBC=$(ls -d "$HOME"/.cargo/git/checkouts/libc-*/4982c2d | head -1)
 WANT=$(grep -A1 '^name = "libc"' "$REPO/Cargo.lock" | tr -d '\r' | sed -n 's/^version = "\(.*\)"/\1/p')
+# The bindings for AmigaOS, from their own repository beside this one.
+rsync -a --delete --exclude .git --exclude target "${AMIGAOS4_CRATE:-$REPO/../rust-amigaos4-crate}/" "$W/rust-amigaos4-crate/"
 mkdir -p "$W/src/patches/libc"; rsync -a --exclude .git --exclude .cargo-ok "$LIBC/" "$W/src/patches/libc/"
 sed -i "0,/^version = .*/s//version = \"$WANT\"/" "$W/src/patches/libc/Cargo.toml"
-{ sed 's/^members = .*/members = ["builder"]/' "$REPO/Cargo.toml"; printf '\n[patch.crates-io]\nlibc = { path = "patches/libc" }\n\n[profile.release]\n# Never all symbols: AmigaOS does not start such a program.\nstrip = "debuginfo"\n'; } > "$W/src/Cargo.toml"
+{ sed 's/^members = .*/members = ["builder", "studio"]/' "$REPO/Cargo.toml"; printf '\n[patch.crates-io]\nlibc = { path = "patches/libc" }\neframe = { path = "amiga/window" }\nrfd = { path = "amiga/requesters" }\n\n[profile.release]\n# Never all symbols: AmigaOS does not start such a program.\nstrip = "debuginfo"\n'; } > "$W/src/Cargo.toml"
 cp "$REPO/Cargo.lock" "$W/src/Cargo.lock"
+# The window tests need the real eframe, so they are not built here.
+sed -i '/^\[dev-dependencies\]/,/^$/d' "$W/src/studio/Cargo.toml"
 
 # The same version as the program for Windows. There is no git in the copy.
 [ -n "${ALPACA_VERSION:-}" ] || { echo "Set ALPACA_VERSION (and ALPACA_DATE), as in the program for Windows"; exit 1; }
@@ -26,4 +30,4 @@ export CFLAGS_powerpc_unknown_amigaos="-mcrt=clib4 -maix-struct-return"
 for p in src src/amiga/probe; do
     cd "$W/$p"; CARGO_TARGET_DIR="$W/target" cargo +amigaos-alpaca build --offline --release --target $TARGET
 done
-cp "$W/target/$TARGET/release/"{alpaca,probe} "$OUT/"; ls -l "$OUT"/{alpaca,probe}
+cp "$W/target/$TARGET/release/"{alpaca,AlpacaStudio,probe} "$OUT/"; ls -l "$OUT"/{alpaca,AlpacaStudio,probe}

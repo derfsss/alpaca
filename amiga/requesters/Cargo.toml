@@ -1,0 +1,8 @@
+[package]
+name = "rfd"
+description = "What Alpaca Studio needs of rfd, for AmigaOS 4: the file requesters of asl.library"
+# Takes the place of the real rfd in amiga/build.sh, so it has its number.
+version = "0.15.4"
+edition = "2024"
+license = "MIT"
+publish = false

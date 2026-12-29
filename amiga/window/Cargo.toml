@@ -1,0 +1,17 @@
+[package]
+name = "eframe"
+description = "What Alpaca Studio needs of eframe, for AmigaOS 4: a window of Intuition, drawn on the processor"
+# Takes the place of the real eframe in amiga/build.sh, so it has its number.
+version = "0.38.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+egui = "0.38"
+
+[target.'cfg(target_os = "amigaos")'.dependencies]
+amigaos4 = { path = "../../../rust-amigaos4-crate", features = ["intuition", "graphics", "keymap", "timer", "textclip"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("amigaos"))'] }

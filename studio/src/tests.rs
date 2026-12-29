@@ -1555,3 +1555,51 @@ fn a_package_is_saved_as_a_template() {
     save(&mut h);
     assert!(h.state().saving.is_none() && h.state().said.as_ref().unwrap().0);
 }
+
+#[path = "../../amiga/window/src/paint.rs"]
+mod paint;
+/// AmigaOS's window draws only what has changed. That has to be the same picture as a completely new one.
+#[test]
+fn only_changes_are_drawn_on_amigaos() {
+    use egui::{Event as E, Key, Modifiers, PointerButton as B, pos2};
+    let d = folder("painter");
+    let ctx = egui::Context::default();
+    let mut s = Studio::new(&ctx);
+    ctx.all_styles_mut(|s| { s.animation_time = 0.0; s.visuals.text_cursor.blink = false });
+    s.open(&d.join("alpaca.toml"));
+    let (mut some, mut all) = (paint::Painter::default(), paint::Painter::default());
+    let mut time = 0.0;
+    let mut small = 0;
+    let mut show = |s: &mut Studio, events: Vec<E>, size: (usize, usize)| {
+        time += 0.1;
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(size.0 as f32, size.1 as f32))), time: Some(time), focused: true, events, ..Default::default() };
+        let full = ctx.run_ui(raw, |ui| { s.hear(); s.draw(ui) });
+        some.size(size.0, size.1);
+        all.size(size.0, size.1);
+        let n: usize = some.draw(&ctx, full.clone()).iter().map(|p| (p.x1 - p.x0) * (p.y1 - p.y0)).sum();
+        all.again();
+        all.draw(&ctx, full);
+        let wrong = some.pixels.iter().zip(&all.pixels).position(|(a, b)| a != b).map(|i| (i % size.0, i / size.0));
+        assert!(wrong.is_none(), "not the same at {wrong:?}");
+        if n < size.0 * size.1 / 4 { small += 1 }
+        if let Ok(d) = std::env::var("STUDIO_PICTURES") {
+            let mut out = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
+            for p in &some.pixels { out.extend(&p.to_be_bytes()[1..]) }
+            std::fs::write(Path::new(&d).join("painter.ppm"), out).unwrap();
+        }
+        n
+    };
+    let size = (1400, 800);
+    for _ in 0..4 { show(&mut s, vec![], size); }
+    assert_eq!(show(&mut s, vec![], size), 0, "nothing has changed");
+    for y in [150.0, 167.0, 184.0, 201.0, 218.0, 235.0, 337.0, 354.0, 150.0] {
+        let button = |pressed| E::PointerButton { pos: pos2(60.0, y), button: B::Primary, pressed, modifiers: Modifiers::default() };
+        for e in [vec![E::PointerMoved(pos2(60.0, y))], vec![button(true)], vec![button(false)], vec![]] { show(&mut s, e, size); }
+    }
+    let at = pos2(500.0, 200.0);
+    let button = |pressed| E::PointerButton { pos: at, button: B::Primary, pressed, modifiers: Modifiers::default() };
+    for e in [vec![E::PointerMoved(at)], vec![button(true)], vec![button(false)], vec![E::Text("abc".into())], vec![E::Key { key: Key::Backspace, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::default() }], vec![E::PointerMoved(pos2(1000.0, 400.0))]] { show(&mut s, e, size); }
+    for x in 0..30 { show(&mut s, vec![E::PointerMoved(pos2(20.0 + 45.0 * x as f32, 30.0 + 25.0 * x as f32))], size); }
+    for size in [(900, 600), (1000, 700), (1400, 800)] { for _ in 0..3 { show(&mut s, vec![], size); } }
+    assert!(small > 60, "too much is drawn: only {small} small pictures");
+}
