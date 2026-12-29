@@ -19,6 +19,9 @@ def sources():
     settings = ('# The settings file\n\nAlpaca Studio writes the settings of your package into the file `alpaca.toml`. This part is for people who want to edit that file, or work in the Shell. '
         'You don\'t need it to use Alpaca Studio.\n' + links(m[1]).replace('On Windows, in a folder', 'In a drawer').replace('folder', 'drawer').rstrip() + '\n')
     guide = read('guide/AlpacaStudio.md').replace('](../README.md#using-alpaca)', '](Settings.md)').replace('](../docs/SCRIPTS.md)', '](Scripts.md)')
+    # The archive for AmigaOS has no Windows version, so its guide doesn't speak of one. On GitHub it does.
+    guide, n = re.subn(r'The guide shows Alpaca Studio on AmigaOS 4\. The Windows version[^\n]*\n\n', '', guide)
+    if n != 1: fail('the paragraph about Windows is another one now')
     if CREDIT not in guide: fail('the line about who made it is another one now')
     return {'AlpacaStudio.md': re.sub(r'(?m)^(!\[[^\]]*\]\()pictures/', r'\1Pictures/', guide), 'Settings.md': settings, 'Scripts.md': links(read('docs/SCRIPTS.md')).replace('see `[[convert]]` in the README', 'see [Settings with new names](Settings.md#settings-with-new-names)').replace('folder', 'drawer')}
 

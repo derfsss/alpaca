@@ -388,7 +388,7 @@ Install your package there, start the Amiga again, and use as much of your progr
 
     AlpacaTrace TO RAM:seen.txt Work:MyGame/MyGame
 
-Copy `seen.txt` to the PC. `alpaca check --trace seen.txt` then lists what the program opened that isn't in the package, and
+Copy `seen.txt` to the computer on which you build your package. `alpaca check --trace seen.txt` then lists what the program opened that isn't in the package, and
 what it looked for in vain. WAIT 10 before the command goes on for 10 seconds after it ends. AlpacaTrace changes AmigaOS
 while it runs, so don't use it on an Amiga that matters, or together with a similar tool.
 
