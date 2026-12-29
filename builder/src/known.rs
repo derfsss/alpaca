@@ -158,7 +158,7 @@ impl Terms<'_> {
 }
 
 /// "{drawer}/Docs/LICENCE" as it is in the package.
-fn place(copy: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn place(copy: &str) -> Result<Vec<u8>, String> {
     let rest = copy.strip_prefix("{drawer}/").ok_or_else(|| format!("copy \"{copy}\": it has to start with {{drawer}}/"))?;
     Ok(rest.split('/').map(check_part).collect::<Result<Vec<_>, _>>()?.join(&b'/'))
 }
@@ -195,11 +195,31 @@ pub fn add_files(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         let name = place(copy)?;
         if files.iter().any(|f| same(&f.name, &name)) { return Err(format!("copy \"{copy}\": the package already has a file with this name")) }
         let notice = t.notice.map(|n| std::fs::read_to_string(root.at(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
-        let text = String::from_utf8(crate::pages::simple_lines(&wrapped(&t.text(notice.as_deref())?))?).unwrap();
-        let data = text.lines().map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n');
-        files.push(Entry { component: 0xffff, from: Default::default(), name, comment: Vec::new(), protection: 2, date, restart: Restart::Auto, replace: Replace::Older, data });
+        files.push(entry(name, date, &wrapped(&t.text(notice.as_deref())?))?);
+    }
+    for (file, copy) in s.licences.iter().filter_map(|l| Some((l.file.as_deref()?, l.copy.as_deref()?))) {
+        let name = place(copy)?;
+        if files.iter().any(|f| same(&f.name, &name)) { return Err(format!("copy \"{copy}\": the package already has a file with this name")) }
+        let text = crate::pages::read(&root.at(file)).map_err(|e| format!("{file}: {e}"))?;
+        files.push(entry(name, date, &(text.trim_end().to_string() + "\n")).map_err(|e| format!("{file}: {e}"))?);
     }
     Ok(())
+}
+fn entry(name: Vec<u8>, date: u32, text: &str) -> Result<Entry, String> {
+    let text = String::from_utf8(crate::pages::simple_lines(text)?).unwrap();
+    let data = text.lines().map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n');
+    Ok(Entry { component: 0xffff, from: Default::default(), name, comment: Vec::new(), protection: 2, date, restart: Restart::Auto, replace: Replace::Older, data })
+}
+
+/// The installed file with the text of somebody else's licence. The installer then only says where it is, because
+/// such texts can be very long and nobody has to agree to them. None if it isn't installed, or not always.
+pub fn installed(s: &Settings, root: &Path, files: &[Entry], l: &Licence) -> Option<String> {
+    if let Some(c) = &l.copy { return c.strip_prefix("{drawer}/").map(String::from) }
+    let same = |p: &Path| std::fs::canonicalize(p).ok();
+    let file = same(&root.at(l.file.as_deref()?))?;
+    let f = files.iter().find(|f| s.components.get(f.component).is_some_and(|c| c.required) && f.from.file_name() == root.at(l.file.as_deref().unwrap()).file_name() && same(&f.from).as_ref() == Some(&file))?;
+    let name = String::from_utf8_lossy(&f.name).into_owned();
+    Some(match name.split_once("}/") { Some((_, rest)) => rest.into(), None => name })
 }
 
 #[cfg(test)]

@@ -136,6 +136,18 @@ static void link_area(View *v, const char *url, int x, int y, int w, int h)
     v->links[v->nlinks++].url = url;
 }
 
+/* A RastPort has its position in 16 bits, and a page can be higher than that. So only what can be seen is drawn. */
+static int bottom;
+static int seen(int y, int height) { return y + height > 0 && y < bottom; }
+
+/* A line of only "====" or "----" between two parts of a text. It ends at the edge, and isn't wrapped. */
+static int is_ruler(const char *t)
+{
+    int n = 0;
+    while (t[n] == *t) n++;
+    return n > 9 && strchr("=-_*#~", *t) && (!t[n] || t[n] == '\n');
+}
+
 /* One line of the source, wrapped. Returns the y below it. */
 static int paragraph(View *v, struct RastPort *rp, const char *t, struct TextFont *f, uint32 colour, int left, int right, int y)
 {
@@ -145,10 +157,11 @@ static int paragraph(View *v, struct RastPort *rp, const char *t, struct TextFon
     IGraphics->SetDrMd(rp, JAM1);
     set_style(rp, &s, colour);
     space = IGraphics->TextLength(rp, " ", 1);
+    const int ruler = is_ruler(t);
     int word = 1;                                                /* at the start of a word */
     while (*t && *t != '\n') {
         if (*t == ' ') {
-            if (s.url) { set_style(rp, &s, colour); IGraphics->Move(rp, x, y + f->tf_Baseline); IGraphics->Text(rp, " ", 1); link_area(v, s.url, x, y, space, height); }
+            if (s.url && seen(y, height)) { set_style(rp, &s, colour); IGraphics->Move(rp, x, y + f->tf_Baseline); IGraphics->Text(rp, " ", 1); link_area(v, s.url, x, y, space, height); }
             x += space; t++; word = 1;
             continue;
         }
@@ -163,21 +176,35 @@ static int paragraph(View *v, struct RastPort *rp, const char *t, struct TextFon
             int k = n, w;
             while ((w = IGraphics->TextLength(rp, t, k)) > right - x && k > 1) k--;
             if (k < n && x > left && k <= 1) { x = left; y += height; continue; }
-            IGraphics->Move(rp, x, y + f->tf_Baseline);
-            IGraphics->Text(rp, t, k);
-            link_area(v, s.url, x, y, w, height);
+            if (seen(y, height)) {
+                IGraphics->Move(rp, x, y + f->tf_Baseline);
+                IGraphics->Text(rp, t, k);
+                link_area(v, s.url, x, y, w, height);
+            }
             x += w; t += k; n -= k;
+            if (ruler) return y + height;
             if (n) { x = left; y += height; }
         }
     }
     return y + height;
 }
 
-void view_draw(View *v, struct RastPort *rp, int width)
+void view_draw(View *v, struct RastPort *rp, int width, int shown)
 {
     int y = MARGIN - v->top, right = width - MARGIN;
+    uint32_t sum = 2166136261u, lines = 1, at = 0;               /* FNV-1a, to see whether the text is another one */
     v->nlinks = 0;
-    for (const char *t = v->text ? v->text : ""; *t;) {
+    bottom = shown;
+    for (const char *t = v->text ? v->text : ""; *t; t++) { sum = (sum ^ (unsigned char)*t) * 16777619u; lines += *t == '\n'; }
+    const int known = v->heights && v->sum == sum && v->nheights == lines && v->for_width == width;
+    if (!known) {
+        free(v->heights);
+        v->heights = malloc(lines * sizeof *v->heights);         /* without memory it is only slower */
+        v->sum = sum; v->nheights = lines; v->for_width = width;
+    }
+    for (const char *t = v->text ? v->text : ""; *t; at++) {
+        const int from = y;
+        if (known && !seen(y, v->heights[at])) { y += v->heights[at]; t += strcspn(t, "\n"); t += *t != 0; continue; }
         struct TextFont *f = fonts[0];
         const char *next = t + strcspn(t, "\n");
         if (*next) next++;
@@ -187,7 +214,7 @@ void view_draw(View *v, struct RastPort *rp, int width)
         case 'l': {
             int m = y + f->tf_YSize / 2;
             set_colour(rp, ACCENT);
-            IGraphics->RectFill(rp, MARGIN + 6, m - 1, MARGIN + 9, m + 2);
+            if (seen(y, f->tf_YSize)) IGraphics->RectFill(rp, MARGIN + 6, m - 1, MARGIN + 9, m + 2);
             y = paragraph(v, rp, t + 1, f, INK, MARGIN + 20, right, y) + (*next == 'l' ? 3 : f->tf_YSize / 2);
             break;
         }
@@ -205,11 +232,12 @@ void view_draw(View *v, struct RastPort *rp, int width)
         case 'b': y += f->tf_YSize * 2 / 3; break;
         case 'i': {
             const Picture *p = v->picture ? v->picture((uint32_t)strtoul(t + 1, NULL, 10)) : NULL;
-            if (p) { view_picture(rp, p, MARGIN, y, right - MARGIN); y += p->h + 8; }
+            if (p) { if (seen(y, p->h)) view_picture(rp, p, MARGIN, y, right - MARGIN); y += p->h + 8; }
             break;
         }
         default: y = paragraph(v, rp, t + 1, f, INK, MARGIN, right, y) + f->tf_YSize / 2; break;
         }
+        if (v->heights) v->heights[at] = y - from;
         t = next;
     }
     v->height = y + v->top + MARGIN;

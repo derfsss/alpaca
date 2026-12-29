@@ -486,7 +486,11 @@ fn a_known_licence_asks_for_what_it_needs() {
     choose(&mut h, "Licence", "zlib License");
     write(&mut h, "Copyright:", "1995-2026 Jean-loup Gailly and Mark Adler");
     picture(&mut h, "licence-others");
-    assert!(toml(&h).contains("known = \"Zlib\""));
+    assert!(toml(&h).contains("known = \"Zlib\"") && toml(&h).contains("copy = \"{drawer}/Licences/zlib\""), "{}", toml(&h));
+    choose(&mut h, "Licence", "A text of your own");
+    write(&mut h, "Install it as:", "{drawer}/Licences/zlib");
+    write(&mut h, "What it is for:", "zlib 1.3");
+    assert!(toml(&h).contains("copy = \"{drawer}/Licences/zlib 1.3\""), "{}", toml(&h));
 }
 
 /// The menus, and the preview in the whole window: every page, forwards and backwards.

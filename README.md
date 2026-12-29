@@ -69,7 +69,7 @@ Everything else is optional:
 | An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
 | A browser or another program that opens addresses | `[[url]]` with `name` and `program` | [below](#programs-for-web-addresses) |
 | A well-known licence, with its official text | `known` in `[[page]]` or `[[licence]]` | [below](#well-known-licences) |
-| Licences of other people's code in your program | `[[licence]]` with `name` and `file` | [template](builder/templates/simple/alpaca.toml) |
+| Licences of other people's code in your program | `[[licence]]` with `name`, `file` and `copy` | [template](builder/templates/simple/alpaca.toml) |
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
 | Updating an installation that was made without Alpaca | `[earlier]` with `program` | [below](#an-installation-without-alpaca) |
@@ -339,6 +339,11 @@ while it runs, so don't use it on an Amiga that matters, or together with a simi
 that starts from then on, until Ctrl-C (or 24 hours). This is for other tools that start the programs. The file begins with
 `ALPACA-WATCH 1`. Its lines have tabs between: what, `ok` or `no`, the name as asked for, the full name, the program, its
 process ID and that of its parent.
+
+The licence of your program is shown whole. **Licences of other people's code** in it can be very long, so the rule is: install
+them as files, and the installer only says where they are. `copy = "{drawer}/Licences/zlib"` in `[[licence]]` does that, and so does
+a file that one of the required components installs anyway. A text that isn't installed is shown whole, and `alpaca check` says so.
+A link to the file can be on the last page.
 
 The installer shows licences behind its "Licences..." button: first those of your package, then, under a heading of their own,
 those of Alpaca and what is in it. You don't have to do anything for the second kind.

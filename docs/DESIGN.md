@@ -437,6 +437,9 @@ script's text is used.
 
 ## Licences
 
+The user's rule of 29 December 2026: the program's own licence is shown whole; those of other code in it are installed as files, and
+the installer only says where they are (`known::installed`). Alpaca Studio sets it up like that.
+
 There are two kinds, and they are never mixed. The **package's** are its licence page, which the user agrees to, and
 `[[licence]]`, for other people's code in it. **Alpaca's own** (Alpaca, Lua, XZ Embedded) are in the runtime, because
 their terms ask for it in every copy. Of the C library only calls into AmigaOS's `newlib.library` are linked, and of GCC

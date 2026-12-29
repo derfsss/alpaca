@@ -507,15 +507,22 @@ fn terms(ui: &mut Ui, f: &mut Form, of: &str, copy: &str) -> bool {
 }
 fn licences(ui: &mut Ui, f: &mut Form) {
     react::title(ui, "Other people's licences");
-    weak(ui, "For code of others in your program. They are shown behind \"Licences\", and the user doesn't have to agree to them. Your own licence is a page.");
+    weak(ui, "For code of others in your program. Their texts are installed as files, and behind \"Licences\" the installer says where they are. Your own licence is a page, and is shown whole.");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.file")) + &get(p, &format!("{at}.known"))], ..Default::default() };
     let (add, i) = f.list(ui, "licence", "licence", 180.0, &[("For", 1.0), ("File", 1.0)], &line, &["Add"]);
-    if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into())]) }
+    let of_name = |n: &str| format!("{{drawer}}/Licences/{}", n.replace([':', '/', '\\'], "-"));
+    if add.is_some() { f.p.add("licence", &[("name", "".into()), ("file", "".into()), ("copy", of_name("").into())]) }
     let Some(i) = i else { return };
-    f.text(ui, &format!("licence.{i}.name"), "What it is for", "", "zlib", true);
     let of = format!("licence.{i}");
-    let copy = format!("{{drawer}}/Licences/{}", get(f.p, &format!("{of}.name")).replace([':', '/', '\\'], "-"));
-    if !terms(ui, f, &of, &copy) { f.file(ui, &format!("{of}.file"), "File", "", true) }
+    let before = of_name(&get(f.p, &format!("{of}.name")));
+    f.text(ui, &format!("{of}.name"), "What it is for", "", "zlib", true);
+    let copy = of_name(&get(f.p, &format!("{of}.name")));
+    // The file is called like that too, until the user gives it another name.
+    if copy != before && get(f.p, &format!("{of}.copy")) == before { f.p.set(&format!("{of}.copy"), Some(copy.as_str().into())) }
+    if !terms(ui, f, &of, &copy) {
+        f.file(ui, &format!("{of}.file"), "File", "", true);
+        f.text(ui, &format!("{of}.copy"), "Install it as", "The installer then only says where the text is. Without it, it shows the whole text", "no file", false);
+    }
 }
 
 fn look(ui: &mut Ui, f: &mut Form) {

@@ -52,6 +52,7 @@
 "Installing" = "Installation"
 "It is already installed somewhere else. Uninstall that first" = "Es ist schon an einem anderen Ort installiert. Deinstallieren Sie es dort zuerst"
 "%.300s has been uninstalled." = "%.300s wurde deinstalliert."
+"The complete text is in this file, which is installed with the program: %s" = "Der vollständige Text ist in dieser Datei, die mit dem Programm installiert wird: %s"
 "This file has been removed too:" = "Diese Datei wurde auch entfernt:"
 "These files have been removed too:" = "Diese Dateien wurden auch entfernt:"
 "This file has been kept, because other programs may use it:" = "Diese Datei wurde behalten, weil andere Programme sie benutzen könnten:"

@@ -187,6 +187,7 @@ char own_texts[] =
     "The Amiga did not restart. Switch it off and on again.\0" "Der Amiga hat nicht neu gestartet. Schalten Sie ihn aus und wieder ein.\0"
     "The Amiga has to be restarted to finish the installation. Save your work in other programs first.\0" "Der Amiga muss neu gestartet werden, um die Installation abzuschlie\303\237en. Speichern Sie vorher Ihre Arbeit in anderen Programmen.\0"
     "The Amiga needs a cold restart to finish the installation, as if it was switched off and on. Save your work in other programs first.\0" "Der Amiga braucht einen Kaltstart, um die Installation abzuschlie\303\237en, so als w\303\274rde er aus- und wieder eingeschaltet. Speichern Sie vorher Ihre Arbeit in anderen Programmen.\0"
+    "The complete text is in this file, which is installed with the program: %s\0" "Der vollst\303\244ndige Text ist in dieser Datei, die mit dem Programm installiert wird: %s\0"
     "The connection was interrupted. Please try again\0" "Die Verbindung wurde unterbrochen. Bitte versuchen Sie es noch einmal\0"
     "The copy can't be in the drawer that is uninstalled\0" "Die Kopie kann nicht in der Schublade liegen, die deinstalliert wird\0"
     "The copy needs a new drawer, and this exists already\0" "Die Kopie braucht eine neue Schublade, und diese gibt es schon\0"

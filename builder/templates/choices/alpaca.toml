@@ -14,10 +14,11 @@ file = "welcome.md"
 type = "licence"
 file = "licence.txt"
 
-# Code of other people in your program? Their licences are then also shown behind "Licences":
+# Code of other people in your program? Behind "Licences", the installer then says in which file its licence is:
 # [[licence]]
 # name = "zlib"
 # file = "licences/zlib.txt"
+# copy = "{drawer}/Licences/zlib"
 
 [[component]]
 id = "program"

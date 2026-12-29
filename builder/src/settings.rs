@@ -378,7 +378,7 @@ pub struct Licence {
     pub source: Option<String>,
     /// The NOTICE file that belongs to it. Only for the Apache License.
     pub notice: Option<String>,
-    /// The text is also installed as this file: {drawer}/LICENCE
+    /// The text is also installed as this file: {drawer}/Licences/zlib. The installer then only says where it is.
     pub copy: Option<String>,
 }
 
@@ -567,7 +567,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     for l in &s.licences {
         if l.name.trim().is_empty() { return Err(format!("[[licence]] {}: say what it is for in name", l.file.as_deref().or(l.known.as_deref()).unwrap_or_default())) }
         shown(&l.name)?;
-        one_text(&l.file, [&l.known, &l.copyright, &l.source, &l.notice, &l.copy], "[[licence]]", false)?;
+        one_text(&l.file, [&l.known, &l.copyright, &l.source, &l.notice, if l.file.is_some() { &None } else { &l.copy }], "[[licence]]", false)?;
+        if let Some(c) = &l.copy { crate::known::place(c)?; }
     }
     for t in crate::known::terms(&s) { t.check()?; }
     for i in &s.ignore { if i.reason.trim().is_empty() { return Err(format!("[[ignore]] {}: say why it isn't needed", i.name)) } }

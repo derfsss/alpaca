@@ -26,6 +26,7 @@ agree = false                   # it is shown, but nobody has to agree to it bef
 name = "A library in it"
 known = "MIT"
 copyright = "2026 Its Author"
+copy = "{drawer}/Licences/A library in it"      # installed as this file. The installer only says where it is
 
 [[component]]
 id = "program"

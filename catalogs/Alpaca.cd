@@ -200,6 +200,9 @@ MSG_1BCB5050 (466309200//)
 MSG_1C0E4D74 (470699380//)
 The files are in %s
 ;
+MSG_1C5C6B57 (475818839//)
+The complete text is in this file, which is installed with the program: %s
+;
 MSG_1CCB9DCB (483106251//)
 The startup lines of an older installer are taken out: %s
 ;

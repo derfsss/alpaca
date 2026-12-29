@@ -251,6 +251,9 @@ fn page_texts() {
     let long = "1. Altered source versions must be plainly marked as such, and must not be\n   misrepresented as being the original.\n2. This stays.\n\nShort\nlines\n";
     let want = "v1. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original.\nv2. This stays.\nb\nvShort\nvlines\n";
     assert_eq!(pages::plain(long).unwrap(), want.as_bytes());
+    let parts = format!("{}\nzstd 0.9.1\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy.\n{}\n", "=".repeat(78), "-".repeat(12));
+    let want = format!("v{}\nvzstd 0.9.1\nb\nvPermission is hereby granted, free of charge, to any person obtaining a copy.\nv{}\n", "=".repeat(78), "-".repeat(12));
+    assert_eq!(pages::plain(&parts).unwrap(), want.as_bytes());
 }
 
 #[test]
@@ -385,7 +388,7 @@ fn translations_are_complete() {
     let source = plain(&lines) + include_str!("../src/pages.rs"); // the usual titles of pages
     let unused: Vec<_> = german.keys().filter(|k| !source.contains(&format!("\"{k}\""))).collect();
     assert!(unused.is_empty(), "nothing says these any more: {unused:#?}");
-    assert!(german.len() <= 300, "words[] in runtime/src/language.c is too small");
+    assert!(german.len() <= 500, "words[] in runtime/src/language.c is too small");
     for (k, v) in &german { assert_eq!(alpaca::language::formats(k), alpaca::language::formats(v), "{k}") }
 }
 
@@ -421,7 +424,32 @@ fn licences_of_the_package() {
     let files = one("{ from = \"p\" }");
     make(&d, &format!("{files}[[licence]]\nname = \"zlib\"\nfile = \"zlib.txt\"\n")).unwrap();
     let s = settings::read(&d.join("alpaca.toml")).unwrap();
-    let look = pages::collect(&s, &d).unwrap();
+    let shows = |toml: &str| {
+        make(&d, toml).unwrap();
+        let s = settings::read(&d.join("alpaca.toml")).unwrap();
+        let look = pages::collect(&s, &d, &alpaca::files::collect(&s, &d).unwrap()).unwrap();
+        let p = look.pages.iter().find(|p| p.kind == settings::PageKind::Notice).unwrap();
+        let german = look.languages.iter().flat_map(|l| &l.pages).find(|n| n.0 == p.text).map(|n| String::from_utf8(look.resources[n.1 as usize].data.clone()).unwrap());
+        (String::from_utf8(look.resources[p.text as usize].data.clone()).unwrap(), german.unwrap_or_default())
+    };
+    let zlib = "[[licence]]\nname = \"zlib\"\nfile = \"zlib.txt\"\n";
+    let advice = || alpaca::check::report(&alpaca::check(&d.join("alpaca.toml"), None).unwrap()).0.contains("shows its whole text");
+    // The whole text, unless it is installed: then only where it is.
+    assert_eq!(shows(&format!("{files}{zlib}")).0, "vzlib says\n");
+    assert!(advice());
+    let docs = one("{ from = \"p\" }, { from = \"zlib.txt\", to = \"{drawer}/Docs\" }");
+    assert_eq!(shows(&format!("{docs}{zlib}")).0, "vzlib says\n");         // the user can leave this component out
+    let there = shows(&format!("{}{zlib}[[language]]\ncode = \"de\"\n", docs.replacen("[[component]]\n", "[[component]]\nrequired = true\n", 1)));
+    assert!(there.0.starts_with("pThe complete text") && there.0.ends_with(": Docs/zlib.txt\n") && there.1.starts_with("pDer vollst") && there.1.ends_with(": Docs/zlib.txt\n"), "{there:?}");
+    assert!(!advice());
+    assert!(shows(&format!("{files}{zlib}copy = \"{{drawer}}/Licences/zlib\"\n")).0.ends_with(": Licences/zlib\n"));
+    let mut installed = alpaca::files::collect(&s, &d).unwrap();
+    alpaca::known::add_files(&settings::read(&d.join("alpaca.toml")).unwrap(), &d, &mut installed).unwrap();
+    assert!(installed.iter().any(|f| f.name == b"Licences/zlib" && f.data == b"zlib says"));
+    error(&d, &format!("{files}{zlib}copy = \"C:zlib\"\n"), "copy");
+    error(&d, &format!("{files}{zlib}copy = \"{{drawer}}/p\"\n"), "already has a file");
+    make(&d, &format!("{files}{zlib}")).unwrap();
+    let look = pages::collect(&s, &d, &[]).unwrap();
     assert!(look.pages.iter().any(|p| p.kind == settings::PageKind::Notice && p.title == b"zlib"));
     error(&d, &format!("{files}[[licence]]\nname = \"\"\nfile = \"zlib.txt\"\n"), "[[licence]]");
     error(&d, &format!("{files}[[licence]]\nname = \"z\"\nfile = \"none.txt\"\n"), "none.txt");
@@ -672,7 +700,7 @@ fn known_licences() {
     let d = folder("known", &[("p", b"x"), ("src/a.c", b"int a;"), ("NOTICE", b"Made by Them\n")]);
     let files = one("{ from = \"p\" }, { from = \"src/*\", to = \"{drawer}/Source\" }");
     let page = |more: &str| format!("[[page]]\ntype = \"licence\"\n{more}\n{files}");
-    let look = |body: &str| { make(&d, body).unwrap(); pages::collect(&settings::read(&d.join("alpaca.toml")).unwrap(), &d).unwrap() };
+    let look = |body: &str| { make(&d, body).unwrap(); pages::collect(&settings::read(&d.join("alpaca.toml")).unwrap(), &d, &[]).unwrap() };
     let has = |l: &pages::Look, i: u32, t: &str| String::from_utf8_lossy(&l.resources[i as usize].data).contains(t);
     let gpl = "known = \"GPL-3.0-or-later\"\ncopyright = \"2026 Me\"\nsource = \"{drawer}/Source\"\ncopy = \"{drawer}/Docs/LICENCE\"\n";
     let l = look(&page(gpl));

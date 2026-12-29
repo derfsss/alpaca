@@ -38,10 +38,7 @@ impl Look {
     }
     fn text(&mut self, path: &Path, root: &Path) -> Result<u32, String> {
         let whom = |e: String| format!("page {}: {e}", path.show());
-        let text = std::fs::read(path).map_err(|e| whom(e.to_string()))?;
-        // Licences are often old text files.
-        let text = String::from_utf8(text).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
-        let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+        let text = read(path).map_err(|e| whom(e.to_string()))?;
         let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
         let folder = path.parent().unwrap_or(root).to_path_buf();
         let data = if markdown { self::markdown(&text, &mut |f| self.picture(&folder.at(f))) } else { plain(&text) }.map_err(whom)?;
@@ -58,7 +55,16 @@ impl Look {
     }
 }
 
-pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
+/// Licences are often old text files.
+pub fn read(path: &Path) -> std::io::Result<String> {
+    let text = String::from_utf8(std::fs::read(path)?).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
+    Ok(text.trim_start_matches('\u{feff}').replace("\r\n", "\n"))
+}
+
+/// What the installer shows in place of a licence that is installed as a file.
+const IN_FILE: &str = "The complete text is in this file, which is installed with the program: %s";
+
+pub fn collect(s: &Settings, root: &Path, files: &[crate::files::Entry]) -> Result<Look, String> {
     let mut look = Look::default();
     if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.at(b))?) }
     for l in &s.languages {
@@ -99,6 +105,17 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     }
     look.documents = found;
     for l in &s.licences {
+        if let Some(name) = crate::known::installed(s, root, files, l) {
+            let say = |t: &str| Ok::<_, String>(Resource { picture: None, data: [b"p", &shown(&t.replace("%s", &name))?[..], b"\n"].concat() });
+            let text = look.add(say(IN_FILE)?)?;
+            for i in 0..look.languages.len() {
+                let Some(t) = look.languages[i].texts.get(IN_FILE).cloned() else { continue };
+                let n = look.add(say(&t)?)?;
+                if !look.languages[i].pages.contains(&(text, n)) { look.languages[i].pages.push((text, n)) }
+            }
+            look.pages.push(Page { kind: PageKind::Notice, title: shown(&l.name)?, text });
+            continue;
+        }
         let text = match (&l.file, crate::known::of_licence(l)) {
             (_, Some(t)) => look.known(&t, root)?,
             (Some(f), _) => look.text(&root.at(f), root)?,
@@ -141,6 +158,9 @@ fn simple(s: &str) -> Result<Vec<u8>, String> {
 /// The same for a text with several lines.
 pub fn simple_lines(s: &str) -> Result<Vec<u8>, String> { Ok(s.lines().map(simple).collect::<Result<Vec<_>, _>>()?.join(&b'\n')) }
 
+/// A line of only "====" or "----", drawn between two parts.
+fn ruler(l: &str) -> bool { let l = l.trim(); l.len() > 9 && l.starts_with(['=', '-', '_', '*', '#', '~']) && l.bytes().all(|b| b == l.as_bytes()[0]) }
+
 /// A text without Markdown keeps its lines.
 /// Most licences have line ends at 70 or 80 characters. The window wraps lines itself, so those would leave ragged ones.
 /// A line goes on in the next one if the next word had no room in it.
@@ -154,11 +174,11 @@ fn unwrapped(text: &str) -> Vec<String> {
     };
     let mut out: Vec<String> = Vec::new();
     for paragraph in lines.split_inclusive(|l| l.is_empty()) {
-        let widest = paragraph.iter().map(|l| length(l)).max().unwrap_or_default();
+        let widest = paragraph.iter().filter(|l| !ruler(l)).map(|l| length(l)).max().unwrap_or_default();
         for (i, line) in paragraph.iter().enumerate() {
             let before = i.checked_sub(1).map(|i| paragraph[i]).unwrap_or_default();
             let word = line.split_whitespace().next().map_or(0, length);
-            if widest >= 60 && word > 0 && !before.is_empty() && length(before) + 1 + word > widest && !item(line) && !table(line) && !table(before) {
+            if widest >= 60 && word > 0 && !before.is_empty() && !ruler(before) && !ruler(line) && length(before) + 1 + word > widest && !item(line) && !table(line) && !table(before) {
                 let all = out.last_mut().expect("there is a line before");
                 all.push(' ');
                 all.push_str(line.trim_start());

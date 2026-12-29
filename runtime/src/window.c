@@ -106,7 +106,7 @@ static uint32 render(struct Hook *h, Object *o, struct gpRender *m)
 }
 
 static int visible = 1;
-static void draw_page(struct RastPort *rp, int w, int h) { visible = h; view_draw(&view, rp, w); }
+static void draw_page(struct RastPort *rp, int w, int h) { visible = h; view_draw(&view, rp, w, h); }
 static void draw_banner(struct RastPort *rp, int w, int h)
 {
     (void)h;
@@ -135,7 +135,7 @@ static void draw_steps(struct RastPort *rp, int w, int h)
         IGraphics->Text(rp, t, IGraphics->TextFit(rp, t, strlen(t), &e, NULL, 1, w - 18, f->tf_YSize + 4));
     }
 }
-static void draw_legal(struct RastPort *rp, int w, int h) { (void)h; view_draw(&legal, rp, w); }
+static void draw_legal(struct RastPort *rp, int w, int h) { view_draw(&legal, rp, w, h); }
 static struct Hook legal_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_legal};
 static struct Hook page_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_page},
                    banner_hook = {.h_Entry = (HOOKFUNC)render, .h_Data = draw_banner},

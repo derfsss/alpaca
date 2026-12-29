@@ -71,13 +71,15 @@ pub static UNINSTALL: &[u8] = include_bytes!("../art/uninstall.png");
 pub fn check(settings_file: &Path, trace: Option<&Path>) -> Result<Vec<check::Finding>, String> {
     let s = settings::read(settings_file)?;
     let files = files::collect(&s, folder_of(settings_file))?;
-    let Some(t) = trace else { return check::check(&s, &files, None) };
+    let long: Vec<_> = s.licences.iter().filter(|l| known::installed(&s, folder_of(settings_file), &files, l).is_none())
+        .map(|l| check::Finding::Note(format!("[[licence]] {0}: the installer shows its whole text. With copy = \"{{drawer}}/Licences/{0}\" it is installed as a file, and the installer only says where it is", l.name))).collect();
+    let Some(t) = trace else { return check::check(&s, &files, None).map(|mut l| { l.extend(long); l }) };
     let whom = |e: String| format!("{}: {e}", t.show());
     let trace = check::read_trace(&std::fs::read(t).map_err(|e| whom(e.to_string()))?).map_err(whom)?;
     let mut files = files;
     known::add_files(&s, folder_of(settings_file), &mut files)?;
     files::add_icons(&s, folder_of(settings_file), &mut files)?;
-    check::check(&s, &files, Some(&trace)).map_err(whom)
+    check::check(&s, &files, Some(&trace)).map(|mut l| { l.extend(long); l }).map_err(whom)
 }
 
 /// The text about installing and removing it by hand, as "instructions = true" puts it into the installer.
@@ -98,7 +100,7 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     if !missing.is_empty() { return Err(format!("files are missing.\n{}", check::report(&missing).0)) }
     known::add_files(&s, root, &mut files)?;
     files::add_icons(&s, root, &mut files)?;
-    let (look, mut actions) = (pages::collect(&s, root)?, actions::collect(&s)?);
+    let (look, mut actions) = (pages::collect(&s, root, &files)?, actions::collect(&s)?);
     actions::earlier(&mut actions, &files)?;
     actions.extend(actions::manual(&s, root, &files)?);
     let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program))).chain(s.urls.iter().map(|u| ("the url's program", &u.program)));
