@@ -1224,10 +1224,10 @@ static int choose_copy(char *out, size_t size)
     return ok;
 }
 
-/* The user decides about their own files. question says what is uninstalled. Plans it again that way, and returns 0 to cancel. */
-static int ask_settings(const char *id, char *question, size_t size, const char **err)
+/* The user decides about their own files. question says what is uninstalled. Returns 0 to cancel. */
+static int ask_settings(char *question, size_t size, int *settings, char to[PATHLEN])
 {
-    static char to[PATHLEN], sure[200];
+    static char sure[200];
     size_t k = strlen(question);
     k += snprintf(question + k, size - k, tr("\n\nYour settings and your work (files: %lu):"), (unsigned long)job.nsettings);
     int lines = 0;
@@ -1238,14 +1238,86 @@ static int ask_settings(const char *id, char *question, size_t size, const char 
     for (;;) {
         int how = ask(question, "Keep them|Copy them, then remove...|Remove them too|Cancel");
         if (!how) return 0;
-        if (how == 2 && !choose_copy(to, sizeof to)) continue;
+        if (how == 2 && !choose_copy(to, PATHLEN)) continue;
         snprintf(sure, sizeof sure, tr("Remove your settings and your work too (files: %lu)? You can't get them back."), (unsigned long)job.nsettings);
         if (how == 3 && !ask(sure, "Remove them|Back")) continue;
-        job_free(&job);
-        notes_clear();
-        *err = job_uninstall(&job, id, how == 1 ? KEEP_SETTINGS : how == 2 ? COPY_SETTINGS : REMOVE_SETTINGS, to);
+        *settings = how == 1 ? KEEP_SETTINGS : how == 2 ? COPY_SETTINGS : REMOVE_SETTINGS;
         return 1;
     }
+}
+
+static int is_plain(const Shared *s) { return !s->before && !s->changed && !s->others.len; }
+/* Files in C:, LIBS: and so on: the user decides, and is told what speaks against it. Nothing is removed without a yes.
+   Those that nothing special is known about come first, in one question. Returns 0 to cancel. */
+static int ask_each(Shared *all, uint32_t n, uint8_t *remove)
+{
+    static char t[2 * PATHLEN + 2000];
+    static const char why[] = "Other programs may use it too, and may stop working without it. Alpaca can't find that out for certain, so it is your decision.";
+    uint32_t plain = 0, left = 0;
+    int each = 0;
+    Text names = {0};
+    for (uint32_t i = 0; i < n; i++) {
+        if (!all[i].path) continue;
+        left++;
+        if (is_plain(&all[i])) { if (++plain <= 12) text_add(&names, "%s\n", all[i].path); else if (plain == 13) text_add(&names, "...\n"); }
+    }
+    if (plain > 1) {
+        snprintf(t, sizeof t, tr("These files (%lu) are in places that all programs use:\n%.2500s\nOther programs may use them too, and may stop working without them. Alpaca can't find that out for certain, so it is your decision."), (unsigned long)plain, names.s ? names.s : "");
+        int how = ask(t, "Keep them|Remove them too|Ask for each|Cancel");
+        if (!how) { text_free(&names); return 0; }
+        each = how == 3;
+        if (!each) left -= plain;
+        for (uint32_t i = 0; i < n && how == 2; i++) remove[i] = all[i].path && is_plain(&all[i]);
+    } else each = 1;
+    text_free(&names);
+    for (uint32_t i = 0; i < n && left; i++) {
+        const Shared s = all[i];
+        if (!s.path || (!each && is_plain(&s))) continue;
+        size_t k = snprintf(t, sizeof t, tr("Remove this file too?\n%.1000s\n\nIt is in a place that all programs use."), s.path);
+        k += snprintf(t + k, sizeof t - k, " %s", tr(why));
+        if (s.others.len) { k += snprintf(t + k, sizeof t - k, "\n\n"); k += snprintf(t + k, sizeof t - k, tr("These programs do need it: %.500s"), s.others.s); }
+        if (s.before) k += snprintf(t + k, sizeof t - k, "\n\n%s", tr("It was already there before this program was installed."));
+        if (s.changed) k += snprintf(t + k, sizeof t - k, "\n\n%s", tr("It has been changed since then, perhaps by another program."));
+        int how = left > 1 ? ask(t, "Keep it|Remove it|Keep all the others too|Cancel") : ask(t, "Keep it|Remove it|Cancel");
+        if (!how) return 0;
+        remove[i] = how == 2;
+        if (how == 3) break;
+        left--;
+    }
+    return 1;
+}
+
+static int ask_shared(const char *id, uint8_t *remove, const char **err)
+{
+    const uint32_t n = job.old.nshared + job.old.nfound;
+    Shared *all = calloc(n + 1, sizeof *all);
+    int go = 1;
+    for (uint32_t i = 0; all && i < n; i++) {                    /* once, because it reads them */
+        if (!job_shared(&job, id, i, &all[i])) all[i].path = NULL;
+        if (all[i].others.bad) *err = NO_MEMORY;
+    }
+    if (!all) *err = NO_MEMORY;
+    if (!*err) go = ask_each(all, n, remove);
+    for (uint32_t i = 0; all && i < n; i++) text_free(&all[i].others);
+    free(all);
+    return go;
+}
+
+/* What happened to the files in C:, LIBS: and so on, in whole sentences. remove: as for job_uninstall(). */
+static void tell_shared(Text *t, const uint8_t *remove, int removed)
+{
+    Text names = {0};
+    const uint32_t n = job.old.nshared + (removed ? job.old.nfound : 0);
+    int count = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const char *name = (i < job.old.nshared ? job.old.shared[i] : job.old.found[i - job.old.nshared]) + 65;
+        if (remove[i] != removed || (!removed && look(name, NULL) != IS_FILE)) continue;
+        if (++count <= 12) text_add(&names, "\n%s", name); else if (count == 13) text_add(&names, "\n...");
+    }
+    IDOS->SetIoErr(0);
+    if (count) text_add(t, "\n\n%s%s", tr(removed ? (count == 1 ? "This file has been removed too:" : "These files have been removed too:")
+        : count == 1 ? "This file has been kept, because other programs may use it:" : "These files have been kept, because other programs may use them:"), names.s);
+    text_free(&names);
 }
 
 int window_uninstall(const char *id)
@@ -1313,19 +1385,35 @@ int window_uninstall(const char *id)
         char *of = strdup(n->ln_Name);
         if (!of) { window_message(NO_MEMORY); continue; }
         notes_clear();
+        Text shared = {0}, name = {0};
         IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
-        err = job_uninstall(&job, of, KEEP_SETTINGS, NULL);
+        err = job_uninstall(&job, of, KEEP_SETTINGS, NULL, NULL);
         if (!err) {
-            snprintf(t, sizeof t, tr("Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
-            int go = job.nsettings ? ask_settings(of, t, sizeof t, &err) : ask(t, "Uninstall|Cancel");
+            snprintf(t, sizeof t, tr(job.removed == 1 ? "Uninstall %s %s?\n%lu file will be removed from\n%.1000s" : "Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
+            static char to[PATHLEN];
+            int settings = KEEP_SETTINGS;
+            uint8_t *remove = calloc(job.old.nshared + job.old.nfound + 1, 1);
+            int go = job.nsettings ? ask_settings(t, sizeof t, &settings, to) : ask(t, "Uninstall|Cancel");
+            if (go && remove) go = ask_shared(of, remove, &err);
+            if (go && !err) {
+                job_free(&job);
+                notes_clear();
+                err = remove ? job_uninstall(&job, of, settings, to, remove) : NO_MEMORY;
+            }
+            if (go && !err) { text_add(&name, "%s %s", job.old.name, job.old.version); tell_shared(&shared, remove, 1); tell_shared(&shared, remove, 0); }
+            free(remove);
+            if (!go || err) { text_free(&shared); text_free(&name); }
             if (!go) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
-            if (!err && !nothing_runs()) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
+            if (!err && !nothing_runs()) { text_free(&shared); text_free(&name); IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
             if (!err) err = job_run(&job);
         }
         free(of);
         IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
-        size_t k = snprintf(t, sizeof t, "%s", tr(err ? err : "It is uninstalled."));
-        for (const char *c = notes.s ? notes.s : ""; *c && k + 2 < sizeof t;) {   /* without the letters for the kind of line */
+        size_t k = err ? snprintf(t, sizeof t, "%s", tr(err)) : snprintf(t, sizeof t, tr("%.300s has been uninstalled."), name.s ? name.s : "");
+        if (!err && shared.s && k < sizeof t) k += snprintf(t + k, sizeof t - k, "%.3000s", shared.s);
+        text_free(&shared); text_free(&name);
+        if (last_notes.s && *last_notes.s && k < sizeof t) k += snprintf(t + k, sizeof t - k, "\n");
+        for (const char *c = last_notes.s ? last_notes.s : ""; *c && k + 2 < sizeof t;) {   /* without the letters for the kind of line */
             size_t len = strcspn(c + 1, "\n");
             k += snprintf(t + k, sizeof t - k, "\n%.*s", (int)len, c + 1);
             if (k >= sizeof t) break;

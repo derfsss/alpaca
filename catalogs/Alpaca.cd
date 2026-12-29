@@ -41,17 +41,20 @@ Before you can use it
 MSG_040AF47A (67826810//)
 All the files it needs are there now.
 ;
-MSG_044E8E6F (72257135//)
-It is uninstalled.
-;
 MSG_04E92D6E (82390382//)
 An answer is too long.
 ;
 MSG_05631BE8 (90381288//)
 Could not save
 ;
+MSG_058D5FC0 (93151168//)
+Keep it|Remove it|Keep all the others too|Cancel
+;
 MSG_05E4B82F (98875439//)
 OK
+;
+MSG_06DAC4D2 (115000530//)
+These programs do need it: %.500s
 ;
 MSG_073B13B7 (121312183//)
 Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost.
@@ -71,6 +74,9 @@ This component can't be used on this Amiga. LIST shows them all.
 MSG_08CFBDBF (147832255//)
 It has to be installed in the drawer of %.100s: %s
 ;
+MSG_09656481 (157639809//)
+%.300s has been uninstalled.
+;
 MSG_09873F0C (159858444//)
 Choose a drawer
 ;
@@ -79,6 +85,9 @@ MSG_09DF0844 (165611588//)
 ;
 MSG_0ACE3873 (181287027//)
 Nothing was changed. Install these files first, or add LATER to install them afterwards.
+;
+MSG_0B6E47D4 (191776724//)
+It has been changed since then, perhaps by another program.
 ;
 MSG_0BCA3294 (197800596//)
 Ready
@@ -113,6 +122,9 @@ Nothing was changed.
 MSG_0FCA79E3 (264927715//)
 Don't replace a newer library or program in a system drawer by an older one.
 ;
+MSG_0FFDFE08 (268303880//)
+These files have been kept, because other programs may use them:
+;
 MSG_10AB2F4D (279654221//)
 (damaged)
 ;
@@ -143,8 +155,14 @@ Stopped.
 MSG_157EE9F2 (360638962//)
 \n\nYour settings and your work (files: %lu):
 ;
+MSG_159AC135 (362463541//)
+Your settings are kept: %s
+;
 MSG_15E9AE3C (367636028//)
 This is a link, so it stays: %s/%s
+;
+MSG_163E0325 (373162789//)
+Keep them|Remove them too|Ask for each|Cancel
 ;
 MSG_165F980F (375363599//)
 It needs this much memory:
@@ -175,6 +193,9 @@ An unfinished installation can't be undone, because this disk is missing.\nInser
 ;
 MSG_1B2B63FA (455828474//)
 An earlier version is in this drawer, and is updated.
+;
+MSG_1B48DB2F (457759535//)
+This file has been removed too:
 ;
 MSG_1BBF0612 (465503762//)
 Warning: this disk did not keep the comment of %s
@@ -215,8 +236,14 @@ This file doesn't belong here
 MSG_21A94940 (564742464//)
 This installer is damaged or incomplete. Please download it again.
 ;
+MSG_21CAFF00 (566951680//)
+Uninstall %s %s?\n%lu file will be removed from\n%.1000s
+;
 MSG_2283E7AC (579069868//)
 Everything together needs a new or empty drawer, and this has something in it
+;
+MSG_22D86807 (584607751//)
+Other programs may use it too, and may stop working without it. Alpaca can't find that out for certain, so it is your decision.
 ;
 MSG_237C3866 (595343462//)
 Choose...
@@ -269,6 +296,12 @@ Replaced files
 MSG_296A7BEF (694844399//)
 There is a drawer with the name of a file
 ;
+MSG_29AC6E76 (699166326//)
+Keep it|Remove it|Cancel
+;
+MSG_29AF7BF5 (699366389//)
+It was already there before this program was installed.
+;
 MSG_2A1E8B71 (706644849//)
 Install the older version|Cancel
 ;
@@ -286,6 +319,9 @@ Try again later|Give up undoing it
 ;
 MSG_2C2E263D (741221949//)
 %.200s has been installed in %.1800s
+;
+MSG_2CB88D0C (750292236//)
+SHARED says what UNINSTALL does with the program's files in C:, LIBS: and other places that all programs use: KEEP or REMOVE.
 ;
 MSG_2D610D8D (761335181//)
 It is already installed somewhere else. Uninstall that first
@@ -362,8 +398,17 @@ Stays, because other programs may use it: %s
 MSG_3424247D (874783869//)
 FILES says which files EXTRACT unpacks. LIST shows them all.
 ;
+MSG_3427B54E (875017550//)
+SHARED REMOVE removes such files too, if no other program needs them.
+;
+MSG_34328C0B (875727883//)
+This file has been kept, because other programs may use it:
+;
 MSG_347DC417 (880657431//)
 The script of this installer has a mistake. Please tell its author:
+;
+MSG_34888E1C (881364508//)
+Also removed: %s
 ;
 MSG_34B9B10A (884584714//)
 The record of the installed version is damaged
@@ -490,6 +535,9 @@ Keep them beside the new ones
 ;
 MSG_48EB0909 (1223362825//)
 The downloaded file is older than the version that is needed
+;
+MSG_4968020D (1231553037//)
+Remove this file too?\n%.1000s\n\nIt is in a place that all programs use.
 ;
 MSG_49768FCB (1232506827//)
 Another version, which is fine: %s
@@ -629,11 +677,11 @@ Licence
 MSG_5A74F849 (1517615177//)
 Repair|Keep them
 ;
-MSG_5A7BFA06 (1518074374//)
-Your settings stay: %s
-;
 MSG_5A9F2ED3 (1520381651//)
 A copy of each file that is replaced stays beside it, with .bak and the date in its name.
+;
+MSG_5B8B9835 (1535875125//)
+These files have been removed too:
 ;
 MSG_5BF348D4 (1542670548//)
 Installation complete
@@ -769,6 +817,9 @@ It sets these variables, in ENV: and ENVARC:
 ;
 MSG_6B3DD5A5 (1799214501//)
 REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.
+;
+MSG_6D269312 (1831244562//)
+These files (%lu) are in places that all programs use:\n%.2500s\nOther programs may use them too, and may stop working without them. Alpaca can't find that out for certain, so it is your decision.
 ;
 MSG_6D3FB3E7 (1832891367//)
 I _agree

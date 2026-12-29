@@ -75,7 +75,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
 
 Names use `/` between drawers. They are inside the chosen drawer, or start with one of `C:` `CLASSES:` `DEVS:` `ENVARC:`
 `FONTS:` `HELP:` `L:` `LIBS:` `LOCALE:` `REXX:` `SDK:` `SOBJS:` `SYS:`. Those are shared files: a newer or unknown one that is
-there already is not replaced, unless the file says so, and uninstalling leaves them.
+there already is not replaced, unless the file says so, and uninstalling asks the user about them.
 
 ## Blocks
 

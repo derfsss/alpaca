@@ -24,11 +24,12 @@ int record_read(const char *id, Record *r)
     r->parts = calloc(lines, sizeof *r->parts);
     r->assigns = calloc(lines, sizeof *r->assigns);
     r->shared = calloc(lines, sizeof *r->shared);
+    r->found = calloc(lines, sizeof *r->found);
     r->values = calloc(lines, sizeof *r->values);
     r->settings = calloc(lines, sizeof *r->settings);
     r->entries = calloc(lines, sizeof *r->entries);
     r->owns = calloc(lines, sizeof *r->owns);
-    int ok = r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
+    int ok = r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -50,6 +51,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "backups")) r->backups = v;
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;
+        else if (!strcmp(line, "found") && strlen(v) > 65) r->found[r->nfound++] = v;
         else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
         else if ((!strcmp(line, "file") || !strcmp(line, "written")) && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) {
             r->files[r->nfiles].written = *line == 'w';
@@ -58,7 +60,7 @@ int record_read(const char *id, Record *r)
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;
-    int out = r->text && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
+    int out = r->text && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
     record_free(r);
     return out;                                                  /* its checksum is right, so it has lines that this version doesn't know */
 }
@@ -106,7 +108,7 @@ int record_move(Record *r, const char *to)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->values); free(r->settings); free(r->entries); free(r->owns);
+    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->found); free(r->values); free(r->settings); free(r->entries); free(r->owns);
     memset(r, 0, sizeof *r);
 }
 

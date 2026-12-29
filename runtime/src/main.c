@@ -71,8 +71,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -108,6 +108,8 @@ static const char *work(Package *p, LONG *a)
     if (a[INSTALLED]) { record_list(); return NULL; }
     if (a[VERIFY]) return verify((const char *)a[VERIFY]);
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
+    const int shared_too = a[SHARED_FILES] && same_name((const char *)a[SHARED_FILES], "REMOVE");
+    if (a[SHARED_FILES] && (!a[UNINSTALL] || (!shared_too && !same_name((const char *)a[SHARED_FILES], "KEEP")))) return "SHARED says what UNINSTALL does with the program's files in C:, LIBS: and other places that all programs use: KEEP or REMOVE.";
     if (a[FILES] && !a[EXTRACT]) return "FILES says which files EXTRACT unpacks. LIST shows them all.";
     if (a[EXTRACT] && (a[TO] || a[UNINSTALL])) return "EXTRACT only unpacks the files. It can't be used together with TO or UNINSTALL.";
     if (a[REPAIR] && (a[TO] || a[DRAWERS] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
@@ -143,7 +145,8 @@ static const char *work(Package *p, LONG *a)
     if (!err) err = journal_recover(a[FORGET] != 0);
     if (!err && a[UNINSTALL]) {
         const char *s = a[SETTINGS] ? (const char *)a[SETTINGS] : "KEEP";
-        err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s);
+        err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s, shared_too ? REMOVE_SHARED : NULL);
+        if (!err && !quiet && !a[SHARED_FILES] && job.old.nshared) say("SHARED REMOVE removes such files too, if no other program needs them.");
         if (!err) tell("Uninstalling %s %s", job.old.name, job.old.version);
     }
     else if (!err) {

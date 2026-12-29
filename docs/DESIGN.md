@@ -345,6 +345,10 @@ Each installation leaves a record: its files with their checksums, assigns, star
   is the default. The record has their names (`settings`), also those that only an older version had. A copy is in the plan
   like everything else: the originals are renamed, copied, and compared, and are only deleted after the decision. Links are never
   followed. A variable that was there before the installation isn't ours, so it stays, unless `[[settings]]` names it.
+- **Files in places that all programs use** (decided by the user, 29 December 2026): the user is asked whether to remove them, and is
+  told what speaks against it. Then it is their decision. Keeping is the default. The record has `shared` for ours and `found` for one
+  that was there before and was the same. That is also how a file is known again that the user kept once. In the Shell they stay, or
+  `SHARED REMOVE` removes those that are unchanged, ours, and in no other record. Files in `SYS:Kickstart` always stay.
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 

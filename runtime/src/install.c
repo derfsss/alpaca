@@ -1177,7 +1177,10 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
             uint32_t bits = f->protection;
             look(path, &bits);
             o->mend_bits[i] = !own && (bits & 0xff) != f->protection;
-            if (!was && !ours && !own && (shared || (f->replace != REPLACE_ALWAYS && !(o->takes && !f->placed && !is_icon(f->name))))) continue;
+            if (!was && !ours && !own && (shared || (f->replace != REPLACE_ALWAYS && !(o->takes && !f->placed && !is_icon(f->name))))) {
+                if (shared) text_add(&o->record, "found %s %s\n", h, f->name);     /* only to ask about it when uninstalling */
+                continue;
+            }
         }
         else if (shared) {
             hex(sha, there);
@@ -1362,7 +1365,43 @@ static void add_part(const char *id, const Record *r)
     if (r && r->home && !strcmp(r->home, home_of.id)) text_add(&home_of.names, "%s%s", home_of.names.len ? ", " : "", r->name);
 }
 
-const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to)
+static struct { const char *id, *path; Text *names; } user_of;
+static void add_user(const char *id, const Record *r)
+{
+    int uses = 0;
+    if (!r || !strcmp(id, user_of.id)) return;
+    for (uint32_t i = 0; i < r->nshared && !uses; i++) uses = same_name(r->shared[i] + 65, user_of.path);
+    for (uint32_t i = 0; i < r->nfound && !uses; i++) uses = same_name(r->found[i] + 65, user_of.path);
+    if (uses) text_add(user_of.names, "%s%s", user_of.names->len ? ", " : "", r->name);
+}
+
+static int for_kickstart(const char *path)                       /* the Amiga may not start without it */
+{
+    char part[15];
+    strlcpy(part, path, sizeof part);
+    return same_name(part, "SYS:Kickstart/");
+}
+
+const uint8_t REMOVE_SHARED[1];
+int job_shared(const Job *o, const char *id, uint32_t i, Shared *s)
+{
+    const Record *r = &o->old;
+    uint8_t was[32], sha[32];
+    const char *line = i < r->nshared ? r->shared[i] : r->found[i - r->nshared];
+    memset(s, 0, sizeof *s);
+    s->path = line + 65;
+    int there = look(s->path, NULL) == IS_FILE;
+    IDOS->SetIoErr(0);
+    if (!there || for_kickstart(s->path)) return 0;
+    s->before = i >= r->nshared;
+    s->changed = !unhex(line, was) || !hash_file(s->path, sha) || memcmp(was, sha, 32) != 0;
+    user_of.id = id; user_of.path = s->path; user_of.names = &s->others;
+    record_each(add_user);
+    IDOS->SetIoErr(0);
+    return 1;
+}
+
+const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove)
 {
     static char path[PATHLEN];
     uint8_t sha[32];
@@ -1423,13 +1462,29 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     }
     for (char *s = o->where.s, *e; s && settings == KEEP_SETTINGS && *s; s = e + 1) {
         e = s + strcspn(s, "\n");
-        *e = 0; tell("Your settings stay: %s", s); *e = '\n';
+        *e = 0; tell("Your settings are kept: %s", s); *e = '\n';
     }
     if (o->ncopies) {
         tell("Copy of your settings: %s", o->copy_to);
         if ((err = check_space(o->copy_to, o->settings_size + o->ncopies * 2048ULL + (64 << 10)))) return err;
     }
-    for (uint32_t i = 0; i < r->nshared; i++) tell("Stays, because other programs may use it: %s", r->shared[i] + 65);
+    for (uint32_t i = 0; i < r->nshared + r->nfound; i++) {
+        const char *name = (i < r->nshared ? r->shared[i] : r->found[i - r->nshared]) + 65;
+        int go = remove && remove != REMOVE_SHARED && remove[i] && !for_kickstart(name);
+        if (look(name, NULL) != IS_FILE) { IDOS->SetIoErr(0); continue; }
+        if (remove == REMOVE_SHARED) {                           /* only then is the file read, which can take a while */
+            Shared s;
+            go = job_shared(o, id, i, &s) && !s.before && !s.changed && !s.others.len;
+            int no_memory = s.others.bad;
+            text_free(&s.others);
+            if (no_memory) return NO_MEMORY;
+        }
+        before_only = 1;                                         /* the window has its own words for it afterwards */
+        if (go) { journal_add(&o->j, MOVE_AWAY, name); o->removed++; tell("Also removed: %s", name); }
+        else if (i < r->nshared) tell("Stays, because other programs may use it: %s", name);
+        before_only = 0;
+        IDOS->SetIoErr(0);
+    }
     if (r->startup && (err = plan_startup(o, r->startup, NULL))) return err;
     if ((err = plan_entries(o))) return err;
     journal_add(&o->j, MOVE_AWAY, o->record_file);

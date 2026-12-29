@@ -86,7 +86,8 @@ version in its name. With `name = "MyLevels"` under `[output]` it is `Install_My
 Page texts are Markdown (`.md`: headings, bold, italic, lists, numbered lists, links, PNG pictures) or plain text, where lines that
 were only broken because they were full are joined. A file can also go to a
 system place, with for example `to = "LIBS:"`. It replaces only an older version, by the `$VER:` text or a library's
-own version, and stays when the program is uninstalled.
+own version. Uninstalling asks the user whether to remove it too, and says that other programs may need it, whether it was there
+before, whether it has changed, and which other programs installed with Alpaca use it. Files in `SYS:Kickstart` always stay.
 
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
@@ -368,6 +369,7 @@ to get the window. With arguments it works in the Shell:
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SHARED REMOVE     also its files in C:, LIBS: and so on, which stay otherwise
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
 - **Unpack...** in the window, or `EXTRACT`, gets the files out without installing anything. That also works on an Amiga that the

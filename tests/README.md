@@ -13,6 +13,7 @@
 | `restart.py`, `restart.txt` | When a restart is needed, and which. The test runtime only says so; `real-warm` and `real-cold` do it | `restart.py <T>/restart <alpaca.exe>`; the files go to `Test:q`. A cold restart hangs QEMU |
 | `others.py`, `others.txt` | Rules for files that are there already, backups, a fixed place, and scripts that edit, copy and remove | `others.py <T>/others <alpaca.exe> <test runtime>`; the files go to `Test:o` |
 | `language.py`, `language.txt` | Catalogs, wrong ones too, other character sets, and the order of the preferred languages | `language.py <T>/l <ENVARC:Sys/locale.prefs of the machine> <catalogs/Alpaca.cd>`; see the start of `language.txt`. AmigaOS keeps catalogs in memory, so restart the machine before a second run |
+| `shared.py` | What uninstalling does with files in `C:` and `LIBS:`: the Shell, the questions in the window, and a failure at every step | It does everything itself; see its start |
 | `choices.py` | A component's own drawer, and replaced files beside the new ones, in a drawer or not kept | It does everything itself; see its start |
 | `log.py` | The log, also after a failure and a crash, and new names for settings | It does everything itself; see its start. `runtime/tests/names.c` tests the names on the PC |
 | `download.py`, `download_window.py` | Missing files that are downloaded, with every mistake a server can make | They do everything themselves, `download.py` first; this PC is the server (`server.py`), so only for emulated machines |
