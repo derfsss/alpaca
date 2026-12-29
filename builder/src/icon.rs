@@ -1,4 +1,5 @@
 //! AmigaOS 4 icons with true colour pictures. The layout is that of icon.library 53, as in Installers\tools\mkinfo.py.
+use crate::os::Show;
 use crate::pages::picture;
 use std::{io::Write, path::Path};
 
@@ -22,7 +23,7 @@ pub struct Picture(pub u32, pub u32, pub Vec<u8>);
 pub fn load(file: &Path) -> Result<Picture, String> {
     let p = picture(file)?;
     let (w, h) = p.picture.unwrap_or_default();
-    if w > 256 || h > 256 { return Err(format!("picture {}: an icon can't be larger than 256 x 256", file.display())) }
+    if w > 256 || h > 256 { return Err(format!("picture {}: an icon can't be larger than 256 x 256", file.show())) }
     Ok(Picture(w.into(), h.into(), p.data))
 }
 

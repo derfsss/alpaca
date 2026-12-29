@@ -1,0 +1,55 @@
+//! Does Rust's standard library have what Alpaca needs on AmigaOS? Prints a line for each check, and fails if one is wrong.
+use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+use std::path::{Component, Path, PathBuf, absolute};
+fn main() {
+    let mut bad = 0;
+    let mut same = |what: &str, a: String, b: &str| { let ok = a == b; if !ok { bad += 1 } println!("{} {what}: {a:?}{}", if ok { "ok " } else { "BAD" }, if ok { String::new() } else { format!(" and not {b:?}") }) };
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let par = |p: &str| Path::new(p).parent().map_or("none".into(), |p| s(p));
+    same("absolute", s(&absolute("RAM:x/y").unwrap()), "RAM:x/y");
+    same("absolute root", s(&absolute("RAM:").unwrap()), "RAM:");
+    same("absolute slash", s(&absolute("RAM:/x").unwrap()), "RAM:x");
+    same("parent", par("RAM:x"), "RAM:");
+    same("parent deep", par("RAM:x/y"), "RAM:x");
+    same("parent root", par("RAM:"), "none");
+    same("parent relative", par("x"), "");
+    same("join", s(&Path::new("RAM:").join("x").join("y")), "RAM:x/y");
+    same("join volume", s(&Path::new("RAM:a").join("Work:b")), "Work:b");
+    same("join unix", s(&Path::new("RAM:a").join("/Work/b")), "/Work/b");
+    same("collect", s(&Path::new("RAM:x/y").components().collect::<PathBuf>()), "RAM:x/y");
+    same("strip", s(Path::new("RAM:x/y").strip_prefix("RAM:").unwrap()), "x/y");
+    same("strip deep", s(Path::new("RAM:x/y").strip_prefix("RAM:x").unwrap()), "y");
+    same("name", s(Path::new(Path::new("RAM:x.toml").file_name().unwrap())), "x.toml");
+    same("with name", s(&Path::new("RAM:x.toml").with_file_name("z")), "RAM:z");
+    same("is absolute", format!("{} {} {} {}", Path::new("RAM:x").is_absolute(), Path::new("x/a:b").is_absolute(), Path::new("/Work/x").is_absolute(), Path::new(":x").is_absolute()), "true false true false");
+    same("equal", (Path::new("RAM:/x") == Path::new("RAM:x")).to_string(), "true");
+    same("prefix", matches!(Path::new("Ram Disk:x").components().next(), Some(Component::Prefix(p)) if p.as_os_str() == "Ram Disk:").to_string(), "true");
+    let d = Path::new("RAM:probe-dir"); let _ = std::fs::remove_dir_all(d);
+    std::fs::create_dir_all(d.join("a/b")).unwrap();
+    std::fs::write(d.join("a/f"), "1").unwrap();
+    std::fs::write("RAM:probe-file", "1").unwrap();
+    let mut l: Vec<_> = std::fs::read_dir(d.join("a")).unwrap().map(|e| s(&e.unwrap().path())).collect(); l.sort();
+    same("read_dir", l.join(" "), "RAM:probe-dir/a/b RAM:probe-dir/a/f");
+    let n = std::fs::read_dir("RAM:").unwrap().filter(|e| s(&e.as_ref().unwrap().path()) == "RAM:probe-file").count();
+    same("read_dir root", n.to_string(), "1");
+    std::env::set_current_dir(d).unwrap();
+    let c = std::env::current_dir().unwrap(); println!("    current_dir {c:?}");
+    same("relative", absolute("a/f").unwrap().is_file().to_string(), "true");
+    same("up", Path::new("a/../a/f").is_file().to_string(), "true");
+    same("absolute relative", s(&absolute("a/f").unwrap()), &s(&c.join("a/f")));
+    std::env::set_current_dir("RAM:").unwrap();
+    same("remove_dir_all", format!("{:?}", std::fs::remove_dir_all(d).is_ok() && !d.exists()), "true");
+    let _ = std::fs::remove_file("RAM:probe-file");
+    let raw = std::ffi::OsStr::from_bytes(b"RAM:probe-\xe9");
+    std::fs::write(raw, "1").unwrap();
+    same("Latin-1 name", std::fs::read_dir("RAM:").unwrap().filter(|e| e.as_ref().unwrap().file_name().as_bytes() == b"probe-\xe9").count().to_string(), "1");
+    std::fs::set_permissions(raw, std::fs::Permissions::from_mode(0o755)).unwrap();
+    same("may be started", (std::fs::metadata(raw).unwrap().permissions().mode() & 0o100 != 0).to_string(), "true");
+    let _ = std::fs::remove_file(raw);
+    let t: Vec<_> = (0..4).map(|i| std::thread::spawn(move || i)).collect();
+    same("threads", t.into_iter().map(|t| t.join().unwrap()).sum::<i32>().to_string(), "6");
+    println!("{bad} wrong");
+    // For a start without output and error stream.
+    std::fs::write("RAM:probe-result", format!("{bad} wrong\n")).unwrap();
+    std::process::exit(if bad > 0 { 20 } else { 0 });
+}

@@ -1,4 +1,5 @@
 //! The sections "Languages" and "Script".
+use alpaca::os::At;
 use crate::forms::{Form, count, get, row, weak, wrong};
 use crate::project::Project;
 use crate::react::{self, Row};
@@ -96,7 +97,7 @@ fn pages(ui: &mut Ui, f: &mut Form, code: &str, name: &str) {
     if files.is_empty() { return }
     react::title(ui, &format!("Pages in {name}"));
     let id = format!("pages {code}");
-    let there = |p: &Project, n: &str| { let at = p.root.join(language::page(n, code)); p.texts.get(&at).map_or_else(|| at.exists(), |t| !t.text().is_empty()) };
+    let there = |p: &Project, n: &str| { let at = p.root.at(language::page(n, code)); p.texts.get(&at).map_or_else(|| at.exists(), |t| !t.text().is_empty()) };
     let mut at = f.at.get(&id).copied().unwrap_or(0).min(files.len() - 1);
     if let Some(n) = react::list(ui, &id, 78.0, &[("Page", 1.0), (name, 1.0)], files.len(), &|i| {
         let has = there(f.p, &files[i]);
@@ -133,7 +134,7 @@ pub fn script(ui: &mut Ui, f: &mut Form) {
     let name = get(f.p, "scripts.file");
     if name.is_empty() {
         if react::button(ui, "_Add a script", true).clicked() {
-            let name = (1..).map(|n| if n == 1 { "install.lua".to_string() } else { format!("install-{n}.lua") }).find(|n| !f.p.root.join(n).exists() && !f.p.texts.contains_key(&f.p.root.join(n))).unwrap();
+            let name = (1..).map(|n| if n == 1 { "install.lua".to_string() } else { format!("install-{n}.lua") }).find(|n| !f.p.root.at(n).exists() && !f.p.texts.contains_key(&f.p.root.at(n))).unwrap();
             // The text first, so that the settings never name a file that isn't there.
             if f.p.text(&name).is_ok() { f.p.set_text(&name, PARTS[2].2.into()); f.p.set("scripts.file", Some(name.as_str().into())) }
         }

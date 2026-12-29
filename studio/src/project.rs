@@ -1,4 +1,5 @@
 //! The package that is open: its settings file, the texts of its pages, and what follows from them.
+use alpaca::os::{At, Show};
 use alpaca::edit::{self, Doc, TextFile, Val};
 use alpaca::preview::{Preview, preview};
 use alpaca::settings::Settings;
@@ -39,8 +40,8 @@ pub struct Project {
 
 impl Project {
     pub fn open(file: &Path) -> Result<Project, String> {
-        let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        if !file.is_file() { return Err(format!("{}: there is no such file", file.display())) }
+        let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.show()))?;
+        if !file.is_file() { return Err(format!("{}: there is no such file", file.show())) }
         let toml = TextFile::open(&file)?;
         let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), old: true, undone: Vec::new(), action: Action::Off, last_change: std::time::Instant::now() };
         p.refresh();
@@ -81,7 +82,7 @@ impl Project {
         let mut l = [all("page", &["file", "notice"]), all("licence", &["file", "notice"]), all("language", &["texts"])].concat();
         l.extend(["scripts.file", "package.manual"].iter().filter_map(|p| d.text(p)));
         l.extend(all("page", &["file"]).iter().flat_map(|f| codes.iter().map(|c| alpaca::language::page(f, c))).collect::<Vec<_>>());
-        !l.iter().any(|f| self.root.join(f) == t.path)
+        !l.iter().any(|f| self.root.at(f) == t.path)
     }
     pub fn draw(&mut self) {
         let Some(s) = &self.settings else { return };
@@ -130,14 +131,14 @@ impl Project {
 
     /// The text of a page, to be changed. It is read when it is needed first.
     pub fn text(&mut self, file: &str) -> Result<&str, String> {
-        let p = self.root.join(file);
+        let p = self.root.at(file);
         if !self.texts.contains_key(&p) { let t = TextFile::open(&p)?; self.texts.insert(p.clone(), t); }
         Ok(self.texts[&p].text())
     }
-    pub fn set_text(&mut self, file: &str, text: String) { let p = self.root.join(file); if self.texts.contains_key(&p) { self.change(Some(&p), "text", text) } }
+    pub fn set_text(&mut self, file: &str, text: String) { let p = self.root.at(file); if self.texts.contains_key(&p) { self.change(Some(&p), "text", text) } }
 
     /// One line of a texts file. Letters typed into the same one are undone together.
-    pub fn set_word(&mut self, file: &str, key: &str, text: String) { let p = self.root.join(file); if self.texts.contains_key(&p) { self.change(Some(&p), &format!("word {key}"), text) } }
+    pub fn set_word(&mut self, file: &str, key: &str, text: String) { let p = self.root.at(file); if self.texts.contains_key(&p) { self.change(Some(&p), &format!("word {key}"), text) } }
     /// Several settings in one step.
     pub fn set_many(&mut self, l: &[(&str, Val)]) { let r = l.iter().try_fold(self.toml.text().to_string(), |t, (path, v)| edit::set(&t, path, Some(v))); self.done("", r) }
 

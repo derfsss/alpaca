@@ -1,0 +1,3 @@
+#!/bin/bash
+# gcc for AmigaOS from a Docker image, with the same paths inside as outside.
+exec docker run --rm -i -u "$(id -u):$(id -g)" -v "$HOME:$HOME" -v /tmp:/tmp -v /mnt:/mnt -w "$PWD" "${AMIGA_GCC_IMAGE:-clib4-dev:os4-gcc15}" ppc-amigaos-gcc "$@"

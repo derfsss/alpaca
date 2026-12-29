@@ -12,3 +12,10 @@ fn version() -> String {
     format!("{MAJOR}.{}", n + changes() as u32)
 }
 fn changes() -> bool { git(&["status", "--porcelain"]).is_none_or(|t| !t.is_empty()) }
+// The day of the last commit as AmigaOS writes it, for "version alpaca". ALPACA_DATE is for a build without git.
+#[allow(dead_code)]
+fn date() -> String {
+    println!("cargo:rerun-if-env-changed=ALPACA_DATE");
+    let day = std::env::var("ALPACA_DATE").ok().or_else(|| git(&["log", "-1", "--format=%cd", "--date=format:%d.%m.%Y"]).filter(|t| !t.is_empty()));
+    day.map_or(String::new(), |t| format!(" ({})", t.split('.').map(|n| n.trim_start_matches('0')).collect::<Vec<_>>().join(".")))
+}

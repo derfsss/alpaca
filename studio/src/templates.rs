@@ -1,4 +1,5 @@
 //! The folder "Templates" beside the program, and the window that lists what is in it.
+use alpaca::os::{At, Show};
 use crate::{own_file, react};
 use alpaca::new::Found;
 use eframe::egui;
@@ -29,11 +30,11 @@ impl Templates {
         let all = ctx.content_rect().size();
         let done = react::panel(ctx, "Open template", egui::vec2(620.0f32.min(all.x - 20.0), 420.0f32.min(all.y - 20.0)), &["_Use it", "_Show folder", "_Cancel"], |ui| {
             react::title(ui, "Templates");
-            crate::forms::weak(ui, format!("From {}", self.folder.display()));
+            crate::forms::weak(ui, format!("From {}", self.folder.show()));
             crate::forms::weak(ui, "A new installer begins as a copy of the template. A folder with an alpaca.toml in it is one, so you can add your own.");
             let h = ui.available_height() - 24.0;
             if let Some(i) = react::list(ui, "templates", h, &[("Name", 0.3), ("For", 0.7)], self.list.len(), &|i| { let t = &self.list[i]; react::Row { cells: vec![t.name.clone(), t.wrong.clone().unwrap_or(t.about.clone())], wrong: t.wrong.is_some(), ..Default::default() } }, Some(self.at)) { self.at = i }
-            ui.label(match self.list.get(self.at) { None => "There are no templates in the folder.".into(), Some(t) if t.wrong.is_some() => "This one can't be used: there is a mistake in its settings.".to_string(), Some(t) => t.file.strip_prefix(&self.folder).unwrap_or(&t.file).display().to_string() });
+            ui.label(match self.list.get(self.at) { None => "There are no templates in the folder.".into(), Some(t) if t.wrong.is_some() => "This one can't be used: there is a mistake in its settings.".to_string(), Some(t) => t.file.strip_prefix(&self.folder).unwrap_or(&t.file).show() });
         });
         match done {
             Some(0) => self.list.get(self.at).filter(|t| t.wrong.is_none()).map(|t| Some(t.file.clone())),
@@ -53,8 +54,8 @@ impl Save {
     }
     /// Gives whether to save it and whether that replaces one, or None in it when the window is closed.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Option<bool>> {
-        let there = self.folder.join(&self.name).is_dir();
-        let alone = self.folder.join(format!("{}.toml", self.name)).is_file();
+        let there = self.folder.at(&self.name).is_dir();
+        let alone = self.folder.at(format!("{}.toml", self.name)).is_file();
         let why = alpaca::new::template_name(&self.name).err().filter(|_| !self.name.is_empty()).or(alone.then(|| "There is a .toml file with this name in the folder. Choose another name.".into()));
         let buttons = [if there { "_Replace it" } else { "_Save" }, "_Cancel"];
         let done = react::panel(ctx, "Save as template", egui::vec2(560.0f32.min(ctx.content_rect().width() - 20.0), 250.0), &buttons, |ui| {
@@ -70,7 +71,7 @@ impl Save {
                 None => {}
             }
             crate::forms::weak(ui, "The whole folder of the package is copied, with your changes, but without finished installers. Files outside that folder aren't copied: the template uses them where they are.");
-            crate::forms::weak(ui, format!("It goes into {}", self.folder.display()));
+            crate::forms::weak(ui, format!("It goes into {}", self.folder.show()));
         });
         let can = why.is_none() && !self.name.is_empty();
         let enter = !there && ctx.input(|i| i.key_pressed(egui::Key::Enter));
@@ -87,10 +88,10 @@ pub fn newest(mut l: Vec<PathBuf>, f: &Path) -> Vec<PathBuf> {
     l.truncate(LAST);
     l
 }
-pub fn same(a: &Path, b: &Path) -> bool { let t = |p: &Path| p.to_string_lossy().replace('\\', "/"); if cfg!(windows) { t(a).to_lowercase() == t(b).to_lowercase() } else { a == b } }
+pub fn same(a: &Path, b: &Path) -> bool { let t = |p: &Path| p.show().replace('\\', "/"); if cfg!(windows) { t(a).to_lowercase() == t(b).to_lowercase() } else { a == b } }
 /// A line of the menu. The middle of a long path is left out, since its end tells the most.
 pub fn line(i: usize, f: &Path) -> String {
-    let c: Vec<char> = f.to_string_lossy().chars().collect();
+    let c: Vec<char> = f.show().chars().collect();
     let t: String = if c.len() <= 64 { c.into_iter().collect() } else { c[..16].iter().chain(&['.', '.', '.']).chain(&c[c.len() - 45..]).collect() };
     format!("{}  {t}", i + 1)
 }

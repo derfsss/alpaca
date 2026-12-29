@@ -1,0 +1,26 @@
+# Building alpaca for AmigaOS 4
+
+It needs Linux or WSL with Docker, rustup with a nightly toolchain (for cargo), and `rsync`.
+
+1. `amiga/toolchain.sh <Rust fork>`: once, and after a change in the fork. It becomes the rustup toolchain `amigaos-alpaca`.
+2. The runtime: see the main README.
+3. `ALPACA_VERSION=1.98 ALPACA_DATE=29.12.2026 amiga/build.sh <folder>` writes `alpaca` and `probe` there.
+4. On an Amiga, `probe` prints a line for each thing that Alpaca needs from Rust's standard library. Then, on Windows,
+   `tests/both.py` compares all installers of both systems.
+
+The program needs clib4.library 2.6 or newer. Finished installers need nothing.
+
+| Part | Version |
+|---|---|
+| Rust | the fork `derfsss/rust`, branch `amigaos-volumes-in-paths` (2c7ab70af2), which is `amigaos-port` (e4c914f72a) with two more commits |
+| Crate libc | `AmigaLabs/libc`, 4982c2d, under the version number that Cargo.lock asks for |
+| gcc and SDK | gcc 15.3.0 with the SDK of clib4 2.6, Docker image `clib4-dev:os4-gcc15` |
+
+The two commits in Rust's standard library:
+
+- "RAM:x" is a complete path, and `RAM:` is its volume (`Prefix::Volume`, like a drive on Windows).
+- clib4 has no `dirfd` for a directory that is read, and no `unlinkat`, `renameat`, `linkat`, `mkdirat` and `chroot`. Rust uses
+  what it has for such systems. Without this a program ended after reading a directory.
+
+Names on AmigaOS are ISO 8859-1 and everything in Alpaca is UTF-8. `builder/src/os.rs` is the only place that converts, so use its `at()`
+in place of `join()` for a name from a text, and its `show()` in place of `display()`.

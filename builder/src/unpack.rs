@@ -1,5 +1,6 @@
 //! Reads a finished installer and gets its files out, on any computer. The layout of the drawers is the same as when the installer
 //! unpacks itself on the Amiga (runtime/src/extract.c). Nothing in the file is trusted: every size, checksum and name is checked.
+use crate::os::{At, Show};
 use crate::actions::Kind;
 use liblzma::stream::{Action, Status, Stream};
 use sha2::{Digest, Sha256};
@@ -91,7 +92,7 @@ fn is_installer(f: &mut File, start: u64, size: u64) -> bool {
 }
 
 impl Package {
-    pub fn open(path: &Path) -> Result<Package, String> { Self::read(path).map_err(|e| format!("{}: {e}", path.display())) }
+    pub fn open(path: &Path) -> Result<Package, String> { Self::read(path).map_err(|e| format!("{}: {e}", path.show())) }
     fn read(path: &Path) -> Result<Package, String> {
         let io = |e: std::io::Error| e.to_string();
         let mut file = File::open(path).map_err(io)?;
@@ -244,8 +245,8 @@ impl Package {
     /// Gets these files out, or all of them (None), which needs a new or empty folder. Nothing that is there is ever replaced, and
     /// after an error or when progress returns false, everything it wrote is removed again.
     pub fn unpack(&mut self, folder: &Path, chosen: Option<&[usize]>, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<usize, String> {
-        let whom = |e: std::io::Error| format!("{}: {e}", folder.display());
-        if chosen.is_none() && folder.exists() && std::fs::read_dir(folder).map_err(whom)?.next().is_some() { return Err(format!("{}: everything together needs a new or empty folder, and this has something in it", folder.display())) }
+        let whom = |e: std::io::Error| format!("{}: {e}", folder.show());
+        if chosen.is_none() && folder.exists() && std::fs::read_dir(folder).map_err(whom)?.next().is_some() { return Err(format!("{}: everything together needs a new or empty folder, and this has something in it", folder.show())) }
         let list: Vec<usize> = match chosen { Some(c) => c.to_vec(), None => (0..self.files.len()).filter(|i| !self.files[*i].ours).collect() };
         if list.iter().any(|i| *i >= self.files.len()) { return Err("there is no such file".into()) }
         let mut made = Vec::new();
@@ -260,12 +261,12 @@ impl Package {
         for &i in list {
             let (at, size, sha, to) = (self.files[i].at, self.files[i].size, self.files[i].sha, self.files[i].to.clone());
             // A single file goes straight into the folder.
-            let path = folder.join(if !all && list.len() == 1 { to.rsplit('/').next().unwrap() } else { &to });
+            let path = folder.at(if !all && list.len() == 1 { to.rsplit('/').next().unwrap() } else { &to });
             let mut f = new_file(&path, made)?;
             let mut sum = Sha256::new();
             self.each(at, size, &mut |b| {
                 sum.update(b);
-                f.write_all(b).map_err(|e| format!("{}: {e}", path.display()))?;
+                f.write_all(b).map_err(|e| format!("{}: {e}", path.show()))?;
                 done += b.len() as u64;
                 if progress(done, total) { Ok(()) } else { Err("stopped".into()) }
             })?;
@@ -280,7 +281,7 @@ impl Package {
             self.each(at, size, &mut |b| { lua.extend(b); Ok(()) })?;
             more.push(("Script.lua", lua));
         }
-        for (name, data) in more { let p = folder.join(name); new_file(&p, made)?.write_all(&data).map_err(|e| format!("{}: {e}", p.display()))? }
+        for (name, data) in more { let p = folder.at(name); new_file(&p, made)?.write_all(&data).map_err(|e| format!("{}: {e}", p.show()))? }
         Ok(())
     }
 
@@ -352,12 +353,12 @@ fn safe(part: &str) -> Result<String, String> {
 fn make_folders(folder: &Path, made: &mut Vec<(PathBuf, bool)>) -> Result<(), String> {
     let mut missing: Vec<&Path> = folder.ancestors().take_while(|p| !p.as_os_str().is_empty() && !p.exists()).collect();
     missing.reverse();
-    for p in missing { std::fs::create_dir(p).map_err(|e| format!("{}: {e}", p.display()))?; made.push((p.into(), true)) }
+    for p in missing { std::fs::create_dir(p).map_err(|e| format!("{}: {e}", p.show()))?; made.push((p.into(), true)) }
     Ok(())
 }
 fn new_file(path: &Path, made: &mut Vec<(PathBuf, bool)>) -> Result<File, String> {
     make_folders(path.parent().unwrap(), made)?;
-    let f = File::create_new(path).map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{} exists already, and unpacking never replaces anything", path.display()) } else { format!("{}: {e}", path.display()) })?;
+    let f = File::create_new(path).map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{} exists already, and unpacking never replaces anything", path.show()) } else { format!("{}: {e}", path.show()) })?;
     made.push((path.into(), false));
     Ok(f)
 }

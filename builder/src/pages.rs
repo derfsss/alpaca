@@ -1,4 +1,5 @@
 //! Turns page texts and pictures into the simple form that the runtime draws (docs/FORMAT.md, "Page text").
+use crate::os::{At, Show};
 use crate::files::shown;
 use crate::language::{self, Language};
 use crate::settings::{PageKind, Settings};
@@ -36,19 +37,19 @@ impl Look {
         self.add(r)
     }
     fn text(&mut self, path: &Path, root: &Path) -> Result<u32, String> {
-        let whom = |e: String| format!("page {}: {e}", path.display());
+        let whom = |e: String| format!("page {}: {e}", path.show());
         let text = std::fs::read(path).map_err(|e| whom(e.to_string()))?;
         // Licences are often old text files.
         let text = String::from_utf8(text).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
         let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
         let markdown = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md"));
         let folder = path.parent().unwrap_or(root).to_path_buf();
-        let data = if markdown { self::markdown(&text, &mut |f| self.picture(&folder.join(f))) } else { plain(&text) }.map_err(whom)?;
+        let data = if markdown { self::markdown(&text, &mut |f| self.picture(&folder.at(f))) } else { plain(&text) }.map_err(whom)?;
         self.add(Resource { picture: None, data })
     }
     /// A licence that Alpaca knows.
     fn known(&mut self, t: &crate::known::Terms, root: &Path) -> Result<u32, String> {
-        let notice = t.notice.map(|n| std::fs::read_to_string(root.join(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
+        let notice = t.notice.map(|n| std::fs::read_to_string(root.at(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
         self.add(Resource { picture: None, data: plain(&t.text(notice.as_deref())?)? })
     }
     fn add(&mut self, r: Resource) -> Result<u32, String> {
@@ -59,17 +60,17 @@ impl Look {
 
 pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     let mut look = Look::default();
-    if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.join(b))?) }
+    if let Some(b) = &s.look.banner { look.banner = Some(look.picture(&root.at(b))?) }
     for l in &s.languages {
         look.languages.push(Language { names: language::names(&l.code)?.into(), texts: language::texts(s, l, root, &|p| std::fs::read_to_string(p).map_err(|e| e.to_string()))?, pages: Vec::new() });
     }
     for (number, p) in s.pages.iter().enumerate() {
         let mut text = number as u32;
         if let Some(file) = &p.file {
-            text = look.text(&root.join(file), root)?;
+            text = look.text(&root.at(file), root)?;
             for (i, l) in s.languages.iter().enumerate() {
-                let path = root.join(file);
-                let end = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+                let path = root.at(file);
+                let end = path.extension().map(|e| format!(".{}", e.show())).unwrap_or_default();
                 let other = path.with_extension(format!("{}{end}", l.code));
                 if other.exists() {
                     let n = look.text(&other, root)?;
@@ -100,15 +101,15 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Look, String> {
     for l in &s.licences {
         let text = match (&l.file, crate::known::of_licence(l)) {
             (_, Some(t)) => look.known(&t, root)?,
-            (Some(f), _) => look.text(&root.join(f), root)?,
+            (Some(f), _) => look.text(&root.at(f), root)?,
             _ => return Err(format!("[[licence]] {} needs a file", l.name)),
         };
         look.pages.push(Page { kind: PageKind::Notice, title: shown(&l.name)?, text });
     }
     if let Some(f) = &s.scripts.file {
-        let path = root.join(f);
-        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?.replace("\r\n", "\n");
-        crate::script::check(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let path = root.at(f);
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.show()))?.replace("\r\n", "\n");
+        crate::script::check(&text).map_err(|e| format!("{}: {e}", path.show()))?;
         look.script = Some(look.add(Resource { picture: None, data: text.into_bytes() })?);
     }
     Ok(look)
@@ -277,11 +278,11 @@ pub fn inline(s: &str) -> Result<Vec<u8>, String> {
 
 /// A PNG as rows of alpha, red, green and blue.
 pub fn picture(file: &Path) -> Result<Resource, String> {
-    decode(std::fs::File::open(file).map(std::io::BufReader::new).map_err(|e| format!("picture {}: {e}", file.display()))?, file)
+    decode(std::fs::File::open(file).map(std::io::BufReader::new).map_err(|e| format!("picture {}: {e}", file.show()))?, file)
 }
 
 pub fn decode(f: impl std::io::BufRead + std::io::Seek, file: &Path) -> Result<Resource, String> {
-    let err = |e: &dyn std::fmt::Display| format!("picture {}: {e}", file.display());
+    let err = |e: &dyn std::fmt::Display| format!("picture {}: {e}", file.show());
     let mut d = png::Decoder::new(f);
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().map_err(|e| err(&e))?;

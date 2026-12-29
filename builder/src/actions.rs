@@ -1,4 +1,5 @@
 //! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
+use crate::os::At;
 use crate::files::amiga_text;
 use crate::settings::{Download, Requires, Restart, Settings};
 
@@ -276,7 +277,7 @@ pub fn manual(s: &Settings, root: &std::path::Path, files: &[crate::files::Entry
     }
     let Some(file) = &s.package.manual else { return Ok(None) };
     let wrong = |e: String| format!("package.manual {file}: {e}");
-    let text = std::fs::read_to_string(root.join(file)).map_err(|e| wrong(e.to_string()))?.replace("\r\n", "\n").replace('\t', "    ");
+    let text = std::fs::read_to_string(root.at(file)).map_err(|e| wrong(e.to_string()))?.replace("\r\n", "\n").replace('\t', "    ");
     if text.trim().is_empty() { return Err(wrong("it is empty".into())) }
     let b = text.trim_start_matches('\u{feff}').split('\n').map(amiga_text).collect::<Result<Vec<_>, _>>().map_err(wrong)?.join(&b'\n');
     if b.len() > 60_000 { return Err(wrong("it can't be longer than 60 KB".into())) }

@@ -1,6 +1,6 @@
 # The AmigaOS 4 versions of alpaca and Alpaca Studio
 
-Plan of 29 December 2026, after the user approved the Windows versions (1.96). Nothing of it is built yet, except the trial below.
+Plan of 29 December 2026, after the user approved the Windows versions (1.96). How to build is in `amiga/README.md`.
 
 ## What the trial showed
 
@@ -18,13 +18,15 @@ Not tried: a real window, mouse and keyboard, a real Amiga, screens with 256 col
 
 ## Decisions
 
-1. **Studio's window** (open). Recommended: a real AmigaOS window with its border, its menus and AmigaOS's own file requesters; what is
+The user decided all three on 29 December 2026.
+
+1. **Studio's window:** a real AmigaOS window with its border, its menus and AmigaOS's own file requesters; what is
    inside is drawn by Studio, as on Windows. One program then serves both systems, and all window tests count for both. It looks
-   like ReAction but doesn't follow the user's GUI preferences. The other way is a second interface made of ReAction gadgets:
+   like ReAction but doesn't follow the user's GUI preferences. Not chosen: a second interface made of ReAction gadgets:
    about 2,500 lines written again, every later change made twice, and preview and tree still have to be drawn by us.
-2. **clib4** (open). Rust's standard library needs clib4.library, 2.6 or newer. So `alpaca` and Studio would need it on the developer's Amiga.
+2. **clib4:** Rust's standard library needs clib4.library, 2.6 or newer. So `alpaca` and Studio need it on the developer's Amiga.
    **Finished installers don't change:** they still need nothing.
-3. **The Rust toolchain** (open: who does it). Its standard library needs two changes, see stage 1.
+3. **The Rust toolchain:** the two changes in its standard library are made here, on a branch of their own in the user's Rust fork.
 
 ## Stages
 

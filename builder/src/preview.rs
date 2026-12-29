@@ -1,5 +1,6 @@
 //! What the installer's window will show, page by page, for a picture of it on another computer. The pages go through the same
 //! conversion as in a real package, and their order is that of make_steps() in runtime/src/window.c. No window code is here.
+use crate::os::{At, Show};
 use crate::language;
 use crate::pages;
 use crate::settings::{Backups, FieldKind, PageKind, Settings};
@@ -93,7 +94,7 @@ fn text(s: String) -> Vec<Span> { vec![Span { text: s, ..Default::default() }] }
 
 /// read: gives the contents of a file, which may be one that isn't saved yet. code: a language of the package, or "" for English.
 pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String, String>, sizes: &Sizes, code: &str) -> Preview {
-    let mut p = Preview { title: format!("{} {}", s.package.name, s.package.version), banner: s.look.banner.as_ref().map(|b| root.join(b)), ..Default::default() };
+    let mut p = Preview { title: format!("{} {}", s.package.name, s.package.version), banner: s.look.banner.as_ref().map(|b| root.at(b)), ..Default::default() };
     let mut words = BTreeMap::new();
     if let Some(l) = s.languages.iter().find(|l| l.code == code) {
         words = language::texts(s, l, root, read).unwrap_or_else(|e| { p.problems.push(e); language::own(code) });
@@ -105,15 +106,15 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     let mut problems = Vec::new();
     let mut extra = Vec::new();
     let mut page = |file: &str| -> Vec<Line> {
-        let original = root.join(file);
-        let end = original.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let original = root.at(file);
+        let end = original.extension().map(|e| format!(".{}", e.show())).unwrap_or_default();
         let other = original.with_extension(format!("{code}{end}"));
         let path = if !code.is_empty() && read(&other).is_ok() { other } else { original };
         let mut pictures = Vec::new();
         let data = read(&path).and_then(|t| {
             let t = t.trim_start_matches('\u{feff}').replace("\r\n", "\n");
             let folder = path.parent().unwrap_or(root);
-            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) { pages::markdown(&t, &mut |f| { pictures.push(folder.join(f)); Ok(pictures.len() as u32 - 1) }) } else { pages::plain(&t) }
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) { pages::markdown(&t, &mut |f| { pictures.push(folder.at(f)); Ok(pictures.len() as u32 - 1) }) } else { pages::plain(&t) }
         });
         match data { Ok(b) => lines(&b, &pictures), Err(e) => { let e = format!("{file}: {e}"); problems.push(e.clone()); vec![Line::Text(text(e))] } }
     };
@@ -134,7 +135,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
             PageKind::Licence => (Body::Text(match crate::known::of_page(g, s) {
                 None => page(g.file.as_deref().unwrap_or("")),
                 Some(t) => {
-                    let notice = t.notice.map(|n| read(&root.join(n)).map_err(|e| format!("{n}: {e}"))).transpose();
+                    let notice = t.notice.map(|n| read(&root.at(n)).map_err(|e| format!("{n}: {e}"))).transpose();
                     match notice.and_then(|n| pages::plain(&t.text(n.as_deref())?)) { Ok(b) => lines(&b, &[]), Err(e) => { extra.push(e.clone()); vec![Line::Text(text(e))] } }
                 }
             }), if g.agree { "I _agree" } else { "_Next" }),
@@ -206,7 +207,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     steps.push(Step { title: last.map(title).unwrap_or_else(|| tr("Finished")), page: last, body: Body::Text(l), next: button("C_lose") });
     p.problems.extend(problems);
     p.problems.extend(extra);
-    p.levels = crate::flow::levels(s, s.scripts.file.as_ref().and_then(|f| read(&root.join(f)).ok()).as_deref(), &steps, &tr);
+    p.levels = crate::flow::levels(s, s.scripts.file.as_ref().and_then(|f| read(&root.at(f)).ok()).as_deref(), &steps, &tr);
     p.steps = steps;
     p
 }

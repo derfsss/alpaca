@@ -2,6 +2,7 @@
 //! program with the window doesn't show. No window code is here, so every kind of window can use it.
 //!
 //! A setting is named by its way through the file, for example "component.0.files.2.from".
+use crate::os::Show;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 
@@ -312,7 +313,7 @@ pub struct TextFile {
 impl TextFile {
     /// A file that isn't there yet is empty, and saving makes it.
     pub fn open(path: &Path) -> Result<TextFile, String> {
-        let disk = match std::fs::read(path) { Ok(b) => Some(b), Err(e) if e.kind() == std::io::ErrorKind::NotFound => None, Err(e) => return Err(format!("{}: {e}", path.display())) };
+        let disk = match std::fs::read(path) { Ok(b) => Some(b), Err(e) if e.kind() == std::io::ErrorKind::NotFound => None, Err(e) => return Err(format!("{}: {e}", path.show())) };
         let mut f = TextFile { path: path.into(), ..Default::default() };
         f.take(disk);
         Ok(f)
@@ -364,8 +365,8 @@ impl TextFile {
     }
     /// over: also if another program changed it. It is written beside the old one first, so a failure can't damage that.
     pub fn save(&mut self, over: bool) -> Result<(), String> {
-        let whom = |e: std::io::Error| format!("{}: {e}", self.path.display());
-        if !over && self.changed_outside() { return Err(format!("{} was changed by another program", self.path.display())) }
+        let whom = |e: std::io::Error| format!("{}: {e}", self.path.show());
+        if !over && self.changed_outside() { return Err(format!("{} was changed by another program", self.path.show())) }
         let b = self.bytes();
         if let Some(d) = self.path.parent().filter(|d| !d.as_os_str().is_empty()) { std::fs::create_dir_all(d).map_err(whom)? }
         let mut name = self.path.file_name().unwrap_or_default().to_os_string();

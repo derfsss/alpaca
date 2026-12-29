@@ -1,0 +1,11 @@
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Not a part of the workspace: it is only for AmigaOS.
+[workspace]
+
+[profile.release]
+strip = "debuginfo"

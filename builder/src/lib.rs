@@ -12,12 +12,14 @@ pub mod language;
 pub mod lha;
 pub mod new;
 pub mod notices;
+pub mod os;
 pub mod pages;
 pub mod preview;
 pub mod script;
 pub mod settings;
 pub mod unpack;
 
+use crate::os::{At, Show};
 use std::path::Path;
 
 pub static RUNTIME: &[u8] = include_bytes!(env!("ALPACA_RUNTIME"));
@@ -29,7 +31,7 @@ pub fn folder_of(settings: &Path) -> &Path {
 
 /// The installer and its icon in an .lha, for users who start it from Workbench.
 pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]) -> Result<Vec<u8>, String> {
-    let picture = match &s.look.icon { Some(f) => icon::load(&root.join(f))?, None => files::builtin(INSTALLER)? };
+    let picture = match &s.look.icon { Some(f) => icon::load(&root.at(f))?, None => files::builtin(INSTALLER)? };
     let i = icon::Icon { kind: icon::Type::Tool, picture, selected: None, tool: "", tooltypes: &[], stack: 131072 };
     let date = settings::dos_date(s.package.date.as_ref())?;
     let (name, info) = (files::check_part(name)?, files::check_part(&format!("{name}.info"))?);
@@ -45,14 +47,14 @@ pub fn write(settings_file: &Path, runtime: &[u8], out: Option<&Path>) -> Result
     let folder = folder_of(settings_file);
     // With a name there is one file, and its name says what it is.
     let make = match out {
-        Some(o) => vec![(if o.to_string_lossy().to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, o.to_path_buf())],
-        None => s.output.make.iter().map(|k| (*k, folder.join(if *k == Kind::Lha { format!("{name}.lha") } else { installer.clone() }))).collect(),
+        Some(o) => vec![(if o.show().to_ascii_lowercase().ends_with(".lha") { Kind::Lha } else { Kind::File }, o.to_path_buf())],
+        None => s.output.make.iter().map(|k| (*k, folder.at(if *k == Kind::Lha { format!("{name}.lha") } else { installer.clone() }))).collect(),
     };
     let mut written = Vec::new();
     for (kind, file) in make {
         let archive;
         let bytes = if kind == Kind::File { &data } else { archive = self::archive(&s, folder, &installer, &data)?; &archive };
-        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        std::fs::write(&file, bytes).and_then(|_| if kind == Kind::File { os::program(&file) } else { Ok(()) }).map_err(|e| format!("{}: {e}", file.show()))?;
         written.push((file, bytes.len()));
     }
     Ok((sum, written))
@@ -70,7 +72,7 @@ pub fn check(settings_file: &Path, trace: Option<&Path>) -> Result<Vec<check::Fi
     let s = settings::read(settings_file)?;
     let files = files::collect(&s, folder_of(settings_file))?;
     let Some(t) = trace else { return check::check(&s, &files, None) };
-    let whom = |e: String| format!("{}: {e}", t.display());
+    let whom = |e: String| format!("{}: {e}", t.show());
     let trace = check::read_trace(&std::fs::read(t).map_err(|e| whom(e.to_string()))?).map_err(whom)?;
     let mut files = files;
     known::add_files(&s, folder_of(settings_file), &mut files)?;

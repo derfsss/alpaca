@@ -12,6 +12,7 @@ mod project;
 mod react;
 mod unpacking;
 
+use alpaca::os::{At, Show};
 use alpaca::check::Finding;
 use alpaca::new::Answers;
 use alpaca::unpack::Package;
@@ -159,7 +160,7 @@ impl Studio {
             Want::Unpack => { self.busy = Some("Opening the installer"); self.job(move |_| Done::Opened(Package::open(&first).map(|p| (Box::new(p), first)))) }
             Want::UnpackTo => self.unpack_to(first),
             Want::NewFolder => if let Some(n) = &mut self.new { n.1 = Some(first) },
-            Want::NewFiles => if let Some(n) = &mut self.new { if n.0.name.is_empty() { n.0.name = first.file_name().unwrap_or_default().to_string_lossy().into() } n.0.files = Some(first) },
+            Want::NewFiles => if let Some(n) = &mut self.new { if n.0.name.is_empty() { n.0.name = first.file_name().unwrap_or_default().show().into() } n.0.files = Some(first) },
             Want::NewLicence => if let Some(n) = &mut self.new { n.0.licence = Some(first) },
             Want::Set(path) => if let Some(p) = &mut self.project { let w = way(p, &first); p.set(&path, Some(w.as_str().into())) },
             Want::Folder(c) | Want::Files(c) => if let Some(p) = &mut self.project {
@@ -172,7 +173,7 @@ impl Studio {
             Want::Trace => self.check(Some(first)),
             Want::Sum(of) => {
                 self.busy = Some("Reading the file");
-                self.job(move |_| Done::Summed(of, std::fs::read(&first).map(|d| (alpaca::format::sha256(&d), d.len() as i64)).map_err(|e| format!("{}: {e}", first.display()))));
+                self.job(move |_| Done::Summed(of, std::fs::read(&first).map(|d| (alpaca::format::sha256(&d), d.len() as i64)).map_err(|e| format!("{}: {e}", first.show()))));
             }
         }
     }
@@ -210,7 +211,7 @@ impl Studio {
         self.built = None;
         let file = p.toml.path.clone();
         self.job(move |_| Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
-            std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.display(), size(n as u64)))).collect()
+            std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect()
         })));
     }
     fn unpack_to(&mut self, folder: PathBuf) {
@@ -220,7 +221,7 @@ impl Studio {
         // All of it goes into a new folder of its own.
         let to = if chosen.as_ref().is_some_and(|c| c.len() == 1) { folder } else {
             let name: String = p.drawer.chars().map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
-            (1..).map(|n| folder.join(if n == 1 { format!("{name} files") } else { format!("{name} files {n}") })).find(|f| !f.exists()).unwrap()
+            (1..).map(|n| folder.at(if n == 1 { format!("{name} files") } else { format!("{name} files {n}") })).find(|f| !f.exists()).unwrap()
         };
         self.busy = Some("Unpacking");
         self.progress = (0, 1);
@@ -248,12 +249,12 @@ impl Studio {
                 Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
                 Done::Summed(_, Err(e)) => self.said = Some((true, e)),
                 Done::Opened(Ok((p, f))) => { self.said = None; self.package = Some(unpacking::Unpacking::new(p)); self.note(&f) }
-                Done::Kept(r) => self.said = Some(match r { Ok(f) => (false, format!("The template is in {}", f.parent().unwrap_or(&f).display())), Err(e) => (true, e) }),
+                Done::Kept(r) => self.said = Some(match r { Ok(f) => (false, format!("The template is in {}", f.parent().unwrap_or(&f).show())), Err(e) => (true, e) }),
                 Done::Opened(Err(e)) => self.said = Some((true, e)),
                 Done::Progress(a, b) => self.progress = (a, b),
                 Done::Unpacked(p, r) => {
                     if let Some(u) = &mut self.package { u.package = Some(p) }
-                    self.said = match r { Ok((n, to)) => Some((false, format!("{n} files are in {}", to.display()))), Err(e) if e == "stopped" => Some((false, "Stopped. Nothing was left behind.".into())), Err(e) => Some((true, e)) };
+                    self.said = match r { Ok((n, to)) => Some((false, format!("{n} files are in {}", to.show()))), Err(e) if e == "stopped" => Some((false, "Stopped. Nothing was left behind.".into())), Err(e) => Some((true, e)) };
                 }
             }
         }
@@ -286,10 +287,10 @@ impl Studio {
         self.history = templates::newest(if now.is_empty() { std::mem::take(&mut self.history) } else { templates::history(&now) }, &f);
         self.keep_history();
     }
-    fn keep_history(&self) { keep("history", alpaca::edit::Val::List(self.history.iter().map(|f| f.to_string_lossy().into_owned()).collect())) }
+    fn keep_history(&self) { keep("history", alpaca::edit::Val::List(self.history.iter().map(|f| f.show()).collect())) }
     fn from_history(&mut self, f: PathBuf) {
         if !f.is_file() {
-            self.said = Some((true, format!("{} isn't there any more, so it is taken off the history", f.display())));
+            self.said = Some((true, format!("{} isn't there any more, so it is taken off the history", f.show())));
             self.history.retain(|x| *x != f);
             return self.keep_history();
         }
@@ -328,7 +329,7 @@ impl Studio {
                 None => {}
             }
         } else if !self.outside.is_empty() {
-            let l: Vec<String> = self.outside.iter().map(|f| f.display().to_string()).collect();
+            let l: Vec<String> = self.outside.iter().map(|f| f.show()).collect();
             let text = format!("You have changed these files here, and another program has changed them as well:\n\n{}\n\nIf you read them again, Undo gets your changes back.", l.join("\n"));
             let Some(n) = react::requester(ui.ctx(), "Alpaca Studio", &text, &["_Read them again", "_Save mine over them"]) else { return };
             self.outside.clear();
@@ -369,7 +370,7 @@ impl Studio {
     fn guide(&mut self, ui: &mut Ui) {
         let Some((a, folder, own_id)) = &mut self.new else { return };
         let mut pick = None;
-        let chosen = |p: &Option<PathBuf>| p.as_ref().map_or(String::new(), |p| p.display().to_string());
+        let chosen = |p: &Option<PathBuf>| p.as_ref().map_or(String::new(), |p| p.show());
         let r = Self::centre(ui, 640.0, 425.0);
         let done = react::at(ui, r, "guide", |ui| {
             // The path can't be typed: the button beside it asks for the folder.
@@ -384,7 +385,7 @@ impl Studio {
             react::title(ui, "New installer");
             forms::row(ui, "Kind", "What the settings start with. You can change everything later", |ui, _| {
                 let l = &alpaca::new::TEMPLATES;
-                let own = a.own.as_ref().map(|f| format!("Template: {}", if f.ends_with("alpaca.toml") { f.parent().and_then(Path::file_name) } else { f.file_stem() }.unwrap_or_default().to_string_lossy()));
+                let own = a.own.as_ref().map(|f| format!("Template: {}", if f.ends_with("alpaca.toml") { f.parent().and_then(Path::file_name) } else { f.file_stem() }.unwrap_or_default().show()));
                 let now = own.as_deref().unwrap_or(l.iter().find(|t| t.name == a.template).unwrap_or(&l[0]).title);
                 let w = ui.available_width();
                 if let Some(i) = react::chooser(ui, "Kind", now, &l.iter().map(|t| t.title).collect::<Vec<_>>(), w) { a.template = l[i].name.into(); a.own = None }
@@ -647,7 +648,7 @@ fn picture(ctx: &egui::Context, all: &mut Pictures, f: &Path) -> Result<TextureH
         let r = alpaca::pages::picture(f).map(|r| {
             let (w, h) = r.picture.unwrap_or_default();
             let pixels = r.data.chunks(4).map(|c| Color32::from_rgba_unmultiplied(c[1], c[2], c[3], c[0])).collect();
-            ctx.load_texture(f.to_string_lossy(), egui::ColorImage::new([w as usize, h as usize], pixels), egui::TextureOptions::LINEAR)
+            ctx.load_texture(f.show(), egui::ColorImage::new([w as usize, h as usize], pixels), egui::TextureOptions::LINEAR)
         });
         all.insert(f.into(), (time, r));
     }
@@ -681,7 +682,7 @@ impl Studio {
         for f in ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) {
             if self.busy.is_none() { self.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         }
-        let title = match (&self.project, &self.package) { (_, Some(_)) => "Alpaca Studio [ Unpack ]".into(), (Some(p), _) => format!("Alpaca Studio [ {}{} ]", p.toml.path.display(), if p.changed() { " *" } else { "" }), _ => "Alpaca Studio".to_string() };
+        let title = match (&self.project, &self.package) { (_, Some(_)) => "Alpaca Studio [ Unpack ]".into(), (Some(p), _) => format!("Alpaca Studio [ {}{} ]", p.toml.path.show(), if p.changed() { " *" } else { "" }), _ => "Alpaca Studio".to_string() };
         let (r, close) = react::window(ui, &title);
         if close { self.leave(After::Close) }
         let r = r.shrink(4.0);

@@ -1,4 +1,5 @@
 //! Translations: Alpaca's own texts, the developer's table, and pages beside the original ones.
+use crate::os::{At, Show};
 use crate::settings::Settings;
 use std::{collections::BTreeMap, path::Path};
 
@@ -129,8 +130,8 @@ pub fn of_script(code: &str) -> Vec<String> {
 pub fn texts(s: &Settings, l: &crate::settings::Language, root: &Path, read: &dyn Fn(&Path) -> Result<String, String>) -> Result<BTreeMap<String, String>, String> {
     let mut all = own(&l.code);
     let Some(file) = &l.texts else { return Ok(all) };
-    let path = root.join(file);
-    let whom = |e: String| format!("{}: {e}", path.display());
+    let path = root.at(file);
+    let whom = |e: String| format!("{}: {e}", path.show());
     let theirs: BTreeMap<String, String> = toml::from_str(read(&path).map_err(whom)?.trim_start_matches('\u{feff}')).map_err(|e| whom(e.to_string()))?;
     // Alpaca's own words can be translated into any language. They are all in the German list.
     let ours = own("de");

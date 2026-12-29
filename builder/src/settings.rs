@@ -1,4 +1,5 @@
 //! alpaca.toml. An unknown setting is an error, so a typing mistake is never ignored.
+use crate::os::Show;
 use crate::files::{check_part, shown};
 use serde::Deserialize;
 use std::path::Path;
@@ -477,8 +478,8 @@ fn drawer() -> String {
 }
 
 pub fn read(path: &Path) -> Result<Settings, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.show()))?;
+    parse(&text).map_err(|e| format!("{}: {e}", path.show()))
 }
 
 pub fn parse(text: &str) -> Result<Settings, String> {

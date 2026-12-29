@@ -1,4 +1,5 @@
 //! Well-known licences: their official texts, and what each of them asks for. builder/known.py gets the texts from their publishers.
+use crate::os::At;
 use crate::files::{Entry, amiga_text, check_part};
 use crate::settings::{Licence, Page, Replace, Restart, Settings, amiga_date};
 use serde::Deserialize;
@@ -193,7 +194,7 @@ pub fn add_files(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         let Some(copy) = t.copy else { continue };
         let name = place(copy)?;
         if files.iter().any(|f| same(&f.name, &name)) { return Err(format!("copy \"{copy}\": the package already has a file with this name")) }
-        let notice = t.notice.map(|n| std::fs::read_to_string(root.join(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
+        let notice = t.notice.map(|n| std::fs::read_to_string(root.at(n)).map_err(|e| format!("{n}: {e}"))).transpose()?;
         let text = String::from_utf8(crate::pages::simple_lines(&wrapped(&t.text(notice.as_deref())?))?).unwrap();
         let data = text.lines().map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n');
         files.push(Entry { component: 0xffff, from: Default::default(), name, comment: Vec::new(), protection: 2, date, restart: Restart::Auto, replace: Replace::Older, data });

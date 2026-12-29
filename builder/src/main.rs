@@ -1,5 +1,14 @@
-use std::path::{Path, PathBuf};
+use alpaca::os::{self, At, Show};
+use std::path::Path;
 use std::process::ExitCode;
+
+/// AmigaOS finds this in the file for "version alpaca". It is also what --version prints, so that it stays in the program.
+static VERSION: &str = concat!("\0$VER: alpaca ", env!("ALPACA_VERSION"), env!("ALPACA_DATE"), "\0");
+
+// On AmigaOS the output isn't UTF-8.
+macro_rules! print { ($($t:tt)*) => { os::say(&format!($($t)*), false) } }
+macro_rules! println { ($($t:tt)*) => { os::say(&(format!($($t)*) + "\n"), false) } }
+macro_rules! eprintln { ($($t:tt)*) => { os::say(&(format!($($t)*) + "\n"), true) } }
 
 const HELP: &str = concat!("Alpaca ", env!("ALPACA_VERSION"), ": makes self-running installers for AmigaOS 4
 
@@ -15,19 +24,19 @@ const HELP: &str = concat!("Alpaca ", env!("ALPACA_VERSION"), ": makes self-runn
   alpaca --version | --help");
 
 fn run() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = os::arguments();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     // For our own tests: another runtime instead of the built-in one.
     let (words, runtime) = match words[..] {
-        [ref rest @ .., "--runtime", file] => (rest.to_vec(), Some(std::fs::read(file).map_err(|e| format!("{file}: {e}"))?)),
+        [ref rest @ .., "--runtime", file] => (rest.to_vec(), Some(std::fs::read(os::path(file)).map_err(|e| format!("{file}: {e}"))?)),
         _ => (words, None),
     };
     let (settings, out) = match words[..] {
-        ["--version"] => { println!("alpaca {}", alpaca::VERSION); return Ok(()) }
+        ["--version"] => { println!("{}", std::hint::black_box(VERSION).trim_matches('\0').trim_start_matches("$VER: ")); return Ok(()) }
         [] | ["--help"] => { println!("{HELP}"); return Ok(()) }
         ["templates"] => { for t in &alpaca::new::TEMPLATES { println!("{:<12}{}", t.name, t.about) } return Ok(()) }
         ["instructions"] => { print!("{}", alpaca::instructions(Path::new("alpaca.toml"))?); return Ok(()) }
-        ["instructions", file] => { print!("{}", alpaca::instructions(Path::new(file))?); return Ok(()) }
+        ["instructions", file] => { print!("{}", alpaca::instructions(&os::path(file))?); return Ok(()) }
         ["licences"] => { licences(); return Ok(()) }
         ["check"] => return check("alpaca.toml", None),
         ["check", "--trace", t] => return check("alpaca.toml", Some(t)),
@@ -44,13 +53,13 @@ fn run() -> Result<(), String> {
         ["build", s, "-o", o] if !s.starts_with('-') => (s, Some(o)),
         _ => return Err(format!("I don't understand that.\n\n{HELP}")),
     };
-    let (sum, written) = alpaca::write(&PathBuf::from(settings), runtime.as_deref().unwrap_or(alpaca::RUNTIME), out.map(Path::new))?;
-    for (file, size) in written { println!("{}: {} files, {} bytes, packed into {size}", file.display(), sum.files, sum.unpacked) }
+    let (sum, written) = alpaca::write(&os::path(settings), runtime.as_deref().unwrap_or(alpaca::RUNTIME), out.map(os::path).as_deref())?;
+    for (file, size) in written { println!("{}: {} files, {} bytes, packed into {size}", file.show(), sum.files, sum.unpacked) }
     Ok(())
 }
 
 fn new(folder: &str, template: &str) -> Result<(), String> {
-    for f in alpaca::new::new(folder.as_ref(), template)? { println!("{}", std::path::Path::new(folder).join(f).display()) }
+    for f in alpaca::new::new(&os::path(folder), template)? { println!("{}", os::path(folder).at(f).show()) }
     println!("\nPut your files in, change alpaca.toml, and run \"alpaca build\" in {folder}.");
     Ok(())
 }
@@ -65,19 +74,19 @@ fn licences() {
 }
 
 fn sum(file: &str) -> Result<(), String> {
-    let data = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    let data = std::fs::read(os::path(file)).map_err(|e| format!("{file}: {e}"))?;
     println!("sha256 = \"{}\"\nsize = {}", alpaca::format::sha256(&data), data.len());
     Ok(())
 }
 
 fn tracer(file: &str) -> Result<(), String> {
-    std::fs::write(file, alpaca::TRACER).map_err(|e| format!("{file}: {e}"))?;
+    std::fs::write(os::path(file), alpaca::TRACER).and_then(|_| os::program(&os::path(file))).map_err(|e| format!("{file}: {e}"))?;
     println!("{file}: copy it to a test Amiga, never to a user's. Install the package there, start the Amiga again, and run\n  AlpacaTrace TO RAM:seen.txt <its program>\nThen, here: alpaca check --trace seen.txt");
     Ok(())
 }
 
 fn check(settings: &str, trace: Option<&str>) -> Result<(), String> {
-    let (text, missing) = alpaca::check::report(&alpaca::check(settings.as_ref(), trace.map(AsRef::as_ref))?);
+    let (text, missing) = alpaca::check::report(&alpaca::check(&os::path(settings), trace.map(os::path).as_deref())?);
     print!("{text}");
     if missing > 0 { Err(format!("{missing} missing")) } else { Ok(()) }
 }

@@ -1,4 +1,5 @@
 //! alpaca new: a folder to start a package from. It can be built at once, and nothing that exists is ever replaced.
+use crate::os::{At, Show};
 use crate::files::check_part;
 use std::path::Path;
 
@@ -66,8 +67,8 @@ fn template(name: &str) -> Result<&'static Template, String> {
 /// Writes the files and returns their names. The program gets the name of the folder.
 pub fn new(folder: &Path, template: &str) -> Result<Vec<String>, String> {
     let list = self::template(template)?.files;
-    let whole = std::path::absolute(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let name = whole.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let whole = std::path::absolute(folder).map_err(|e| format!("{}: {e}", folder.show()))?;
+    let name = &whole.file_name().and_then(Show::valid).unwrap_or_default();
     // The name goes into a settings file, a script and AmigaDOS names, so it has to be a plain one.
     if !name.starts_with(|c: char| c.is_ascii_alphabetic()) || name.len() > 25 || !name.chars().all(|c| c.is_ascii_alphanumeric() || " -_.".contains(c)) {
         return Err(format!("\"{name}\": the program gets the name of its folder. Use up to 25 letters, digits, spaces, dots and hyphens, starting with a letter"));
@@ -82,10 +83,10 @@ pub fn new(folder: &Path, template: &str) -> Result<Vec<String>, String> {
 fn filled(data: &[u8], fill: &dyn Fn(&str) -> String) -> Vec<u8> { std::str::from_utf8(data).map_or_else(|_| data.to_vec(), |t| fill(&t.replace("\r\n", "\n")).into_bytes()) }
 /// Writes all of them, or none if one is there already.
 fn write(folder: &Path, files: Vec<(String, Vec<u8>)>) -> Result<Vec<String>, String> {
-    if let Some(f) = files.iter().find(|f| folder.join(&f.0).exists()) { return Err(format!("{} exists already, so nothing was written", folder.join(&f.0).display())) }
+    if let Some(f) = files.iter().find(|f| folder.at(&f.0).exists()) { return Err(format!("{} exists already, so nothing was written", folder.at(&f.0).show())) }
     for (to, data) in &files {
-        let path = folder.join(to);
-        let whom = |e: std::io::Error| format!("{}: {e}", path.display());
+        let path = folder.at(to);
+        let whom = |e: std::io::Error| format!("{}: {e}", path.show());
         std::fs::create_dir_all(path.parent().unwrap()).map_err(whom)?;
         std::fs::File::create_new(&path).and_then(|mut f| std::io::Write::write_all(&mut f, data)).map_err(whom)?;
     }
@@ -99,20 +100,20 @@ pub fn standard(folder: &Path) -> Result<(), String> {
     // Under another name first, so that there is never half of them.
     let part = folder.with_extension("part");
     let _ = std::fs::remove_dir_all(&part);
-    let all = TEMPLATES.iter().try_for_each(|t| write(&part.join(t.name), t.files.iter().map(|(to, data)| (to.to_string(), data.to_vec())).collect()).map(|_| ()));
-    let r = all.and_then(|_| std::fs::rename(&part, folder).map_err(|e| format!("{}: {e}", folder.display())));
+    let all = TEMPLATES.iter().try_for_each(|t| write(&part.at(t.name), t.files.iter().map(|(to, data)| (to.to_string(), data.to_vec())).collect()).map(|_| ()));
+    let r = all.and_then(|_| std::fs::rename(&part, folder).map_err(|e| format!("{}: {e}", folder.show())));
     if r.is_err() { let _ = std::fs::remove_dir_all(&part); }
     r
 }
 /// The templates in this folder: folders with an alpaca.toml, and .toml files alone.
 pub fn found(folder: &Path) -> Result<Vec<Found>, String> {
-    let whom = |e: std::io::Error| format!("{}: {e}", folder.display());
+    let whom = |e: std::io::Error| format!("{}: {e}", folder.show());
     let mut l = Vec::new();
     for e in std::fs::read_dir(folder).map_err(whom)? {
         let p = e.map_err(whom)?.path();
         let (file, name) = if p.is_dir() { (p.join("alpaca.toml"), p.file_name()) } else { (p.clone(), p.file_stem()) };
         if !file.is_file() || file.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) { continue }
-        let name = name.unwrap_or_default().to_string_lossy().into_owned();
+        let name = name.unwrap_or_default().show();
         let doc = std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| crate::edit::Doc::new(&t));
         let own = doc.as_ref().ok().and_then(|d| d.text("package.name")).filter(|n| !n.contains('@')).unwrap_or_default();
         let about = TEMPLATES.iter().find(|t| t.name == name && own.is_empty()).map_or(own, |t| t.title.into());
@@ -127,7 +128,7 @@ fn files_of(toml: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     if toml.file_name().is_some_and(|n| n == "alpaca.toml") { l.extend(below(toml.parent().unwrap(), &|p| p == toml)?) }
     Ok(l)
 }
-fn read(p: &Path) -> Result<Vec<u8>, String> { std::fs::read(p).map_err(|e| format!("{}: {e}", p.display())) }
+fn read(p: &Path) -> Result<Vec<u8>, String> { std::fs::read(p).map_err(|e| format!("{}: {e}", p.show())) }
 /// Everything in this folder, without what is left out.
 fn below(root: &Path, without: &dyn Fn(&Path) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     const MOST: u64 = 256 << 20;
@@ -137,8 +138,8 @@ fn below(root: &Path, without: &dyn Fn(&Path) -> bool) -> Result<Vec<(String, Ve
         let e = e.map_err(|e| e.to_string())?;
         if !e.file_type().is_file() { continue }
         all += e.metadata().map_err(|e| e.to_string())?.len();
-        if all > MOST { return Err(format!("{} is too large for a template: more than {} MB", root.display(), MOST >> 20)) }
-        let to = e.path().strip_prefix(root).unwrap().components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        if all > MOST { return Err(format!("{} is too large for a template: more than {} MB", root.show(), MOST >> 20)) }
+        let to = e.path().strip_prefix(root).unwrap().components().map(|c| c.as_os_str().show()).collect::<Vec<_>>().join("/");
         l.push((to, read(e.path())?));
     }
     Ok(l)
@@ -164,20 +165,20 @@ pub fn keep(toml: &Path, edited: Vec<(std::path::PathBuf, Vec<u8>)>, folder: &Pa
     let s = crate::settings::parse(&text)?;
     // What alpaca build writes, also for an earlier version.
     let installer = crate::format::installer_name(&s);
-    let made = |p: &Path| p.parent() == Some(root) && p.is_file() && p.file_name().is_some_and(|n| n == installer.as_str() || n.to_string_lossy().ends_with("-Install.lha"));
-    let hidden = |p: &Path| p != root && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".git"));
+    let made = |p: &Path| p.parent() == Some(root) && p.is_file() && p.file_name().is_some_and(|n| n == installer.as_str() || n.show().ends_with("-Install.lha"));
+    let hidden = |p: &Path| p != root && p.file_name().is_some_and(|n| n.show().starts_with(".git"));
     let mut files = below(root, &|p| p == toml || p == folder || hidden(p) || made(p))?;
     for (p, data) in edited {
         if p == toml { continue }
         let Ok(to) = p.strip_prefix(root) else { continue };
-        let to = to.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        let to = to.components().map(|c| c.as_os_str().show()).collect::<Vec<_>>().join("/");
         match files.iter_mut().find(|f| f.0 == to) { Some(f) => f.1 = data, None => files.push((to, data)) }
     }
     files.retain(|f| f.0 != "alpaca.toml");
     files.insert(0, ("alpaca.toml".into(), whole_ways(&text, root).into_bytes()));
-    let (to, part, old) = (folder.join(name), folder.join(".new"), folder.join(".old"));
-    let whom = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
-    if (to.exists() || folder.join(format!("{name}.toml")).exists()) && !replace { return Err(format!("there is a template \"{name}\" already")) }
+    let (to, part, old) = (folder.at(name), folder.join(".new"), folder.join(".old"));
+    let whom = |p: &Path, e: std::io::Error| format!("{}: {e}", p.show());
+    if (to.exists() || folder.at(format!("{name}.toml")).exists()) && !replace { return Err(format!("there is a template \"{name}\" already")) }
     for p in [&part, &old] { if p.exists() { std::fs::remove_dir_all(p).map_err(|e| whom(p, e))? } }
     let r = write(&part, files).and_then(|_| {
         if to.exists() { std::fs::rename(&to, &old).map_err(|e| whom(&to, e))? }
@@ -196,7 +197,7 @@ fn whole_ways(t: &str, root: &Path) -> String {
         let end = rest.find([q, '\n']).unwrap_or(rest.len());
         let (mut p, mut l) = (root.to_path_buf(), rest[..end].split('/').peekable());
         while l.next_if_eq(&"..").is_some() { p.pop(); }
-        out.push_str(p.to_string_lossy().replace('\\', "/").trim_end_matches('/'));
+        out.push_str(p.show().replace('\\', "/").trim_end_matches('/'));
         for x in l { out.push('/'); out.push_str(x) }
         rest = &rest[end..];
     }
@@ -229,11 +230,11 @@ pub struct Answers {
 pub fn way(from: &Path, to: &Path) -> String {
     use std::path::Component::Prefix;
     let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), to.components().collect());
-    let same = |x: &std::path::Component, y: &std::path::Component| x == y || cfg!(windows) && x.as_os_str().eq_ignore_ascii_case(y.as_os_str());
+    let same = |x: &std::path::Component, y: &std::path::Component| x == y || cfg!(any(windows, target_os = "amigaos")) && x.as_os_str().eq_ignore_ascii_case(y.as_os_str());
     let n = a.iter().zip(&b).take_while(|(x, y)| same(x, y)).count();
     let far = n == 0 || matches!((a.first(), b.first()), (Some(Prefix(_)), Some(Prefix(_)))) && n < 2;
-    let parts: Vec<String> = if far { return to.to_string_lossy().replace('\\', "/") } else {
-        std::iter::repeat_n("..".to_string(), a.len() - n).chain(b[n..].iter().map(|c| c.as_os_str().to_string_lossy().into_owned())).collect()
+    let parts: Vec<String> = if far { return to.show().replace('\\', "/") } else {
+        std::iter::repeat_n("..".to_string(), a.len() - n).chain(b[n..].iter().map(|c| c.as_os_str().show())).collect()
     };
     parts.join("/")
 }

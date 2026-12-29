@@ -1,4 +1,5 @@
 //! Finds the files, and gives each its AmigaOS name, protection bits and date.
+use crate::os::{At, Show};
 use crate::actions::PLACES;
 use crate::icon::{self, Icon, Type};
 use crate::settings::{Replace, Restart, Settings, amiga_date};
@@ -118,7 +119,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 if f.restart == Restart::Warm && fold(&name).starts_with(&fold(b"SYS:Kickstart/")) {
                     return Err(whom("restart = \"warm\": only a cold restart loads the files in SYS:Kickstart again".into()));
                 }
-                let err = |e: std::io::Error| format!("{}: {e}", from.display());
+                let err = |e: std::io::Error| format!("{}: {e}", from.show());
                 let data = std::fs::read(&from).map_err(err)?;
                 let date = match date {
                     Some(d) => d,
@@ -131,7 +132,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 let key = fold(&name);
                 let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), data };
                 if let Some(old) = all.insert(key, e) {
-                    return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.display(), from.display())));
+                    return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.show(), from.show())));
                 }
                 found += 1;
             }
@@ -144,7 +145,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
     for (key, e) in &all {
         for (i, _) in key.iter().enumerate().filter(|(_, b)| **b == b'/') {
             if let Some(f) = all.get(&key[..i]) {
-                return Err(format!("{} would have the same name as the drawer of {}", f.from.display(), e.from.display()));
+                return Err(format!("{} would have the same name as the drawer of {}", f.from.show(), e.from.show()));
             }
         }
     }
@@ -186,13 +187,13 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         let component = match &i.component { None => 0xffff, Some(c) => s.components.iter().position(|x| x.id == *c).ok_or_else(|| whom(format!("there is no component \"{c}\"")))? };
         if i.picture.to_ascii_lowercase().ends_with(".info") {   // a finished icon, which stays as it is
             if i.selected.is_some() || i.kind.is_some() || !i.tool.is_empty() || !i.tooltypes.is_empty() || i.stack.is_some() { return Err(whom("a .info file has its own type, tool, tooltypes and stack".into())) }
-            let data = std::fs::read(root.join(&i.picture)).map_err(|e| whom(format!("{}: {e}", i.picture)))?;
+            let data = std::fs::read(root.at(&i.picture)).map_err(|e| whom(format!("{}: {e}", i.picture)))?;
             if !data.starts_with(&[0xe3, 0x10]) { return Err(whom(format!("{} is not an icon", i.picture))) }
             add(component, name, 2, data)?;
             continue;
         }
         let icon = Icon {
-            kind, picture: icon::load(&root.join(&i.picture)).map_err(whom)?, selected: i.selected.as_ref().map(|f| icon::load(&root.join(f))).transpose().map_err(whom)?,
+            kind, picture: icon::load(&root.at(&i.picture)).map_err(whom)?, selected: i.selected.as_ref().map(|f| icon::load(&root.at(f))).transpose().map_err(whom)?,
             tool: &i.tool, tooltypes: &i.tooltypes, stack: i.stack.unwrap_or(65536),
         };
         add(component, name, 2, icon::make(&icon).map_err(whom)?)?;
@@ -212,18 +213,18 @@ pub fn find(root: &Path, pattern: &str, stop: &dyn Fn() -> bool) -> Result<Vec<(
     let pattern = pattern.replace('\\', "/");
     let parts: Vec<&str> = pattern.split('/').collect();
     let fixed = parts[..parts.len() - 1].iter().take_while(|p| !p.contains(['*', '?', '[', '{'])).count();
-    let base = root.join(parts[..fixed].join("/"));
+    let base = root.at(parts[..fixed].join("/"));
     let tail = parts[fixed..].join("/");
     let glob = GlobBuilder::new(&tail).literal_separator(true).build().map_err(|e| e.to_string())?.compile_matcher();
-    if !base.exists() { return Err(format!("from = \"{pattern}\": there is no {}", base.display())) }
+    if !base.exists() { return Err(format!("from = \"{pattern}\": there is no {}", base.show())) }
     let mut out = Vec::new();
     for e in walkdir::WalkDir::new(&base).sort_by_file_name() {
         if stop() { return Err("stopped".into()) }
         let e = e.map_err(|e| format!("from = \"{pattern}\": {e}"))?;
         if !e.file_type().is_file() { continue }
         let below = e.path().strip_prefix(&base).unwrap();
-        let names: Option<Vec<String>> = below.iter().map(|p| p.to_str().map(String::from)).collect();
-        let names = names.ok_or(format!("{}: the name isn't valid text", e.path().display()))?;
+        let names: Option<Vec<String>> = below.iter().map(Show::valid).collect();
+        let names = names.ok_or(format!("{}: the name isn't valid text", e.path().show()))?;
         if glob.is_match(names.join("/")) { out.push((e.path().to_path_buf(), names)) }
     }
     Ok(out)

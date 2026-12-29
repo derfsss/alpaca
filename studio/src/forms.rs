@@ -1,4 +1,5 @@
 //! The settings in the middle of the window. Each field reads the settings file and writes into it, so there is no second copy.
+use alpaca::os::At;
 use crate::project::Project;
 use crate::react::{self, Row};
 use crate::{Section, Studio, Want, size};
@@ -363,7 +364,7 @@ pub fn new_page(p: &mut Project, kind: &str, at: Option<usize>) {
     }
     let (name, start) = match kind { "licence" => ("licence.txt", "Put your licence here.\n"), "progress" => ("legal.md", "All trademarks belong to their owners.\n"), "finish" => ("finish.md", "# Finished\n\nDouble-click the program's icon to start it.\n"), _ => ("page.md", "# A new page\n\nWrite your text here.\n") };
     let (a, b) = name.split_once('.').unwrap();
-    let file = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{a}-{n}.{b}") }).find(|f| !p.root.join(f).exists() && !p.texts.contains_key(&p.root.join(f))).unwrap();
+    let file = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{a}-{n}.{b}") }).find(|f| !p.root.at(f).exists() && !p.texts.contains_key(&p.root.at(f))).unwrap();
     // The text first, so that the settings never name a file that isn't there.
     if p.text(&file).is_ok() { p.set_text(&file, start.into()) }
     p.several(|t| edit::add(t, "page", &[("type", kind.into()), ("file", file.as_str().into())]).and_then(place));
@@ -472,7 +473,7 @@ fn terms(ui: &mut Ui, f: &mut Form, of: &str, copy: &str) -> bool {
             let k = &known::all()[i - 1];
             // A new text that was never saved isn't needed any more.
             let old = get(f.p, &at("file"));
-            if !old.is_empty() && !f.p.root.join(&old).exists() && f.p.text(&old).is_ok() { f.p.set_text(&old, String::new()) }
+            if !old.is_empty() && !f.p.root.at(&old).exists() && f.p.text(&old).is_ok() { f.p.set_text(&old, String::new()) }
             f.p.set(&at("file"), None);
             f.p.set(&at("known"), Some(k.id.as_str().into()));
             if !k.has_notice() { f.p.set(&at("notice"), None) }

@@ -20,6 +20,7 @@
 | `links.py` | Programs for web addresses, started by AmigaOS itself, and taking over a drawer that was installed without Alpaca | It does everything itself; see its start |
 | `studio.py` | Installers made only with the forms of Alpaca Studio: every form has its effect, also in an update and an addon | `studio.py <T>/studio <alpaca.exe> <machine>`; it does everything itself, see its start |
 | `earlier.py` | Unpacking (`EXTRACT`), updating an installation that was made without Alpaca, a moved drawer, and programs that are running | It does everything itself; see its start |
+| `both.py` | alpaca for AmigaOS makes the same installers as alpaca for Windows, byte for byte, and behaves in the Shell | `both.py <T>/both <alpaca.exe> <alpaca for AmigaOS> <machine>`, both of the same version (`amiga/README.md`) |
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |
