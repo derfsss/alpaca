@@ -108,8 +108,11 @@ script(f'Delete {AT}/b/out QUIET')
 devhub('run', '--no-wait', machine, f'{AT}/alpaca *>{AT}/err build {AT}/b/alpaca.toml -o {AT}/b/out'); time.sleep(4)
 r = script('Status')
 n = re.search(r'Process +(\d+): .*alpaca-both/alpaca', r)
-r = script(f'Break {n[1] if n else 0} C', 'Wait 3', f'Type {AT}/err', f'List {AT}/b NOHEAD LFORMAT "%N"', 'Status')
+# It finishes the piece that it is packing: 4 to 5 seconds on QEMU.
+script(f'Break {n[1] if n else 0} C'); start = time.time()
+while time.time() - start < 15 and 'alpaca-both/alpaca' in script('Status'): time.sleep(.5)
+took = time.time() - start; r = script(f'Type {AT}/err', f'List {AT}/b NOHEAD LFORMAT "%N"', 'Status')
 # Some versions of clib4 end it without a word, so what it wrote doesn't count.
-check('Ctrl-C stops it, and there is no half of an installer', n and '\nout' not in r and 'alpaca-both/alpaca' not in r, r)
+check(f'Ctrl-C stops it after {took:.0f} seconds, and there is no half of an installer', n and '\nout' not in r and 'alpaca-both/alpaca' not in r, r)
 script('SYS:Alpaca/Alpaca UNINSTALL org.alpaca.accents QUIET', f'Delete {AT} ALL QUIET FORCE')
 print(f'{wrong} wrong'); sys.exit(wrong > 0)
