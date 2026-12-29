@@ -88,7 +88,7 @@ pub fn newest(mut l: Vec<PathBuf>, f: &Path) -> Vec<PathBuf> {
     l.truncate(LAST);
     l
 }
-pub fn same(a: &Path, b: &Path) -> bool { let t = |p: &Path| p.show().replace('\\', "/"); if cfg!(windows) { t(a).to_lowercase() == t(b).to_lowercase() } else { a == b } }
+pub fn same(a: &Path, b: &Path) -> bool { let t = |p: &Path| p.show().replace('\\', "/"); if cfg!(any(windows, target_os = "amigaos")) { t(a).to_lowercase() == t(b).to_lowercase() } else { a == b } }
 /// A line of the menu. The middle of a long path is left out, since its end tells the most.
 pub fn line(i: usize, f: &Path) -> String {
     let c: Vec<char> = f.show().chars().collect();

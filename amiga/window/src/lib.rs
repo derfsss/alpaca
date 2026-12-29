@@ -15,6 +15,13 @@ struct Menus(Vec<(String, Vec<Line>)>);
 #[derive(Clone, Default)]
 struct Chosen(String);
 
+/// Opens a drawer in Workbench, also one that has no icon.
+#[cfg(target_os = "amigaos")]
+pub fn show_drawer(f: &std::path::Path) { window::show_drawer(f) }
+/// Starts a program that then goes on by itself.
+#[cfg(target_os = "amigaos")]
+pub fn start(f: &std::path::Path) -> bool { window::start(f) }
+
 pub struct Frame;
 pub trait App {
     fn logic(&mut self, _: &egui::Context, _: &mut Frame) {}

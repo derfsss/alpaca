@@ -42,10 +42,14 @@ The user decided all three on 29 December 2026.
    because the file has to be UTF-8).*
 3. **Studio's window.** An AmigaOS window that gives mouse, keys, size, the menus and dropped files to Studio and shows its picture. File
    requesters from asl.library. Clipboard. Screens with 256 colours. Iconify.
+   *Done on 29 December 2026, tried by hand on QEMU: menus and their keys, requesters, copy and paste, undo, dropped files, the wheel, iconify,
+   the question about unsaved changes, 256 colours, and an installer built there. It ends with nothing left open, also after Ctrl-C.
+   Not tried: accents typed with a dead key (the test tool can't send them), the History submenu, and a real Amiga.*
 4. **Speed.** Draw only what has changed, and nothing while nothing happens. Measured on the X5000. Goal: a click or a key shows its
    result within 100 ms. This is the largest risk, so a simple version of it comes together with stage 3, before the details.
 5. **What only the Amiga can do.** Start the finished installer from Studio; open a drawer in Workbench; `PROGDIR:Templates`; settings in `ENVARC:`;
    fonts and `LOCALE:` as they belong.
+   *Done so far: "Start it" and "Open its folder" after a build, and the settings in `ENVARC:AlpacaStudio`.*
 6. **Tests.** Studio's window tests on both systems, the 40 checks of `tests/studio.py`, QEMU and the X5000.
 7. **Their own installer**, made with Alpaca: both programs, their documents, clib4.library as a requirement. Then it becomes a template (the user's idea).
 

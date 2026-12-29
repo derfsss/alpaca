@@ -2,7 +2,7 @@
 use crate::{Chosen, CreationContext, Frame, Make, Menus, NativeOptions, Result, paint::{Painter, Place}};
 use amigaos4::{library::Library, menu::{Item, Menu, MenuTree, Strip}, port::AmigaMsgPort, signal::{Signal, SignalTarget}, sys::{self, APTR, DOSIFace, GraphicsIFace, IconIFace, IntuitionIFace, KeymapIFace, TagItem, TextClipIFace, WorkbenchIFace}, timer::{TimerVal, Waited, Waiter}};
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, ViewportCommand, ViewportEvent, ViewportId, pos2, vec2};
-use std::{ffi::{CStr, OsString}, os::unix::ffi::OsStringExt, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{Arc, Mutex, atomic::Ordering::SeqCst}, time::{Duration, Instant}};
+use std::{ffi::{CStr, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering::SeqCst}}, time::{Duration, Instant}};
 
 /// Tags of intuition/intuition.h.
 mod wa {
@@ -22,6 +22,7 @@ mod idcmp {
 const WHEEL: u16 = 1 << 15;
 /// PIXF_A8R8G8B8
 const ARGB: usize = 6;
+const CLUT: usize = 1;
 
 /// A field of one of AmigaOS's structures.
 ///
@@ -29,7 +30,7 @@ const ARGB: usize = 6;
 /// `p` is a live structure that has a T at this offset.
 unsafe fn at<T: Copy>(p: *const u8, offset: usize) -> T { unsafe { p.add(offset).cast::<T>().read_unaligned() } }
 
-struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree> }
+struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree>, pens: Option<Pens> }
 impl Window {
     fn open(i: *mut IntuitionIFace, g: *mut GraphicsIFace, title: &str, size: egui::Vec2, least: egui::Vec2) -> Result<Window> {
         let mut own = latin(title);
@@ -51,7 +52,7 @@ impl Window {
             let w = ((*i).OpenWindowTagList)(i, null(), tags.as_ptr());
             ((*i).UnlockPubScreen)(i, null(), s);
             if w.is_null() { return Err("The window can't be opened".into()) }
-            Ok(Window { i, g, w, title: own, title_now: title.into(), menus: Menus(Vec::new()), tree: None })
+            Ok(Window { i, g, w, title: own, title_now: title.into(), menus: Menus(Vec::new()), tree: None, pens: Pens::new(g, w) })
         }
     }
     /// The borders left and above, and the size inside.
@@ -103,17 +104,49 @@ impl Window {
         let name = |id: u32| { let (m, l, n) = ((id >> 16) as usize - 1, (id >> 8 & 255) as usize, (id & 255) as usize); let line = self.menus.0.get(m)?.1.get(l)?; if n == 0 { Some(line.0.clone()) } else { line.3.get(n - 1).cloned() } };
         self.tree.iter().flat_map(|t| t.selected()).filter_map(name).collect()
     }
-    fn show(&self, p: &Painter, l: &[Place]) {
+    fn show(&mut self, p: &Painter, l: &[Place]) {
         let (left, top, w, h) = self.inside();
         for a in l {
             let (x1, y1) = (a.x1.min(w), a.y1.min(h));
             if a.x0 >= x1 || a.y0 >= y1 { continue }
+            if let Some(pens) = &mut self.pens {
+                let n = x1 - a.x0;
+                let few: Vec<u8> = (a.y0..y1).flat_map(|y| &p.pixels[y * p.w + a.x0..][..n]).map(|c| pens.nearest(*c)).collect();
+                // SAFETY: as below, with the numbers of the screen's colours.
+                unsafe { ((*self.g).WritePixelArray)(self.g, few.as_ptr() as *mut u8, 0, 0, n as u32, CLUT as APTR, at(self.w.cast(), 50), left as u32 + a.x0 as u32, top as u32 + a.y0 as u32, n as u32, (y1 - a.y0) as u32) }
+                continue;
+            }
             // SAFETY: the place is inside both the picture and the window, whose RastPort is at 50.
             unsafe { ((*self.g).WritePixelArray)(self.g, p.pixels.as_ptr() as *mut u8, a.x0 as u32, a.y0 as u32, (p.w * 4) as u32, ARGB as APTR, at(self.w.cast(), 50), left as u32 + a.x0 as u32, top as u32 + a.y0 as u32, (x1 - a.x0) as u32, (y1 - a.y0) as u32) }
         }
     }
 }
-impl Drop for Window { fn drop(&mut self) { unsafe { ((*self.i).ClearMenuStrip)(self.i, self.w); ((*self.i).CloseWindow)(self.i, self.w) } } }
+impl Drop for Window { fn drop(&mut self) { self.pens = None; unsafe { ((*self.i).ClearMenuStrip)(self.i, self.w); ((*self.i).CloseWindow)(self.i, self.w) } } }
+
+/// Colours on a screen that has at most 256: shared ones of the screen, or its nearest.
+struct Pens { g: *mut GraphicsIFace, map: *mut sys::ColorMap, known: Vec<i16>, ours: Vec<u32> }
+impl Pens {
+    /// None if the screen has enough colours.
+    fn new(g: *mut GraphicsIFace, w: *mut sys::Window) -> Option<Pens> {
+        // SAFETY: our open window: its RastPort (50) with a bitmap (4), and its screen (46) with the colours of its ViewPort (44 + 4). 4 is BMA_DEPTH.
+        unsafe {
+            let map: *mut u8 = at(at(w.cast(), 50), 4);
+            if ((*g).GetBitMapAttr)(g, map.cast(), 4) > 8 { return None }
+            Some(Pens { g, map: at(at(w.cast(), 46), 48), known: vec![-1; 1 << 15], ours: Vec::new() })
+        }
+    }
+    fn nearest(&mut self, c: u32) -> u8 {
+        let n = ((c >> 9 & 0x7c00) | (c >> 6 & 0x3e0) | (c >> 3 & 0x1f)) as usize;
+        if self.known[n] >= 0 { return self.known[n] as u8 }
+        let part = |n: u32| (c >> n & 0xff) * 0x01010101;
+        // SAFETY: the colours of our window's screen.
+        let pen = unsafe { ((*self.g).ObtainBestPenA)(self.g, self.map, part(16), part(8), part(0), null_mut()) };
+        if pen as i32 >= 0 { self.ours.push(pen as u32) }
+        self.known[n] = (pen as i32).clamp(0, 255) as i16;
+        self.known[n] as u8
+    }
+}
+impl Drop for Pens { fn drop(&mut self) { for p in &self.ours { unsafe { ((*self.g).ReleasePen)(self.g, self.map, *p as _); } } } }
 fn number(menu: usize, line: usize, beside: usize) -> u32 { ((menu + 1) << 16 | line << 8 | beside) as u32 }
 /// The menus take only texts in UTF-8 and show them as ISO 8859-1.
 fn plain(t: &str) -> String { t.chars().map(|c| if c.is_ascii() { c } else { '?' }).collect() }
@@ -175,7 +208,7 @@ impl System<'_> {
                 'wait: loop {
                     let got = amigaos4::signal::wait(self.port.signal_mask() | end);
                     while let Some((opened, dropped)) = self.message() { files.extend(dropped); if opened { break 'wait } }
-                    if got & end != 0 { break }
+                    if got & end != 0 { STOP.store(true, SeqCst); break }
                 }
                 ((*self.wb).RemoveAppIcon)(self.wb, app);
                 // 1 is WINDOW_FRONTMOST.
@@ -284,15 +317,55 @@ impl Input {
     }
 }
 
+/// Ctrl-C. clib4 looks for it in calls such as print, and would end the program there with everything still open.
+static STOP: AtomicBool = AtomicBool::new(false);
+extern "C" fn stop(_: i32) { STOP.store(true, SeqCst) }
+unsafe extern "C" { fn signal(number: i32, handler: extern "C" fn(i32)) -> usize; static mut IIntuition: *mut IntuitionIFace; }
+/// The crate amigaos4 takes the program's own intuition.library if there is one. Its own would stay open for good.
+struct Shared;
+impl Drop for Shared { fn drop(&mut self) { unsafe { IIntuition = null_mut() } } }
+
 /// When the next picture is due, because the program or one of its threads wants one.
 struct Wake { target: Mutex<SignalTarget>, main: std::thread::ThreadId, due: Mutex<Option<Instant>> }
 
+pub fn show_drawer(f: &Path) {
+    let Ok(l) = Library::open("workbench.library", 53) else { return };
+    let Ok(i) = l.interface::<WorkbenchIFace>("main", 1) else { return };
+    let mut name = f.as_os_str().as_bytes().to_vec();
+    name.push(0);
+    // WBOPENA_Show: DDFLAGS_SHOWALL
+    let tags = [TagItem { ti_Tag: 0x8000_a000 + 75, ti_Data: 2 }, TagItem { ti_Tag: 0, ti_Data: 0 }];
+    // SAFETY: the name and the tags stay until it returns.
+    unsafe { ((*i.as_ptr()).OpenWorkbenchObjectA)(i.as_ptr(), name.as_ptr() as _, tags.as_ptr()); }
+}
+pub fn start(f: &Path) -> bool {
+    let Ok(l) = Library::open("dos.library", 53) else { return false };
+    let Ok(i) = l.interface::<DOSIFace>("main", 1) else { return false };
+    let i = i.as_ptr();
+    // In quotes "*" and the quote itself need a "*".
+    let mut line = vec![b'"'];
+    for b in f.as_os_str().as_bytes() { if matches!(b, b'*' | b'"') { line.push(b'*') } line.push(*b) }
+    line.extend(b"\"\0");
+    let t = |tag: u32, data: u32| TagItem { ti_Tag: 0x8000_0020 + tag, ti_Data: data };
+    // SAFETY: the texts stay until it returns. With SYS_Asynch (3) the started program's Shell closes both files, unless it can't be started.
+    unsafe {
+        let (a, b) = (((*i).Open)(i, c"NIL:".as_ptr() as _, 1005), ((*i).Open)(i, c"NIL:".as_ptr() as _, 1006));
+        let yes = ((*i).SystemTagList)(i, line.as_ptr() as _, [t(1, a), t(2, b), t(3, 1), TagItem { ti_Tag: 0, ti_Data: 0 }].as_ptr()) != -1;
+        if !yes { for f in [a, b] { if f != 0 { ((*i).Close)(i, f); } } }
+        yes
+    }
+}
+
 pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     let error = |e| format!("{e:?}");
+    // SAFETY: 2 is SIGINT, and the function only sets a flag.
+    unsafe { self::signal(2, stop); }
     let (il, gl, kl) = (Library::open("intuition.library", 54).map_err(error)?, Library::open("graphics.library", 54).map_err(error)?, Library::open("keymap.library", 50).map_err(error)?);
     let (i, g, k) = (il.interface::<IntuitionIFace>("main", 1).map_err(error)?, gl.interface::<GraphicsIFace>("main", 1).map_err(error)?, kl.interface::<KeymapIFace>("main", 1).map_err(error)?);
     let (wl, ol, dl, cl) = (Library::open("workbench.library", 53).map_err(error)?, Library::open("icon.library", 53).map_err(error)?, Library::open("dos.library", 53).map_err(error)?, Library::open("textclip.library", 0).map_err(error)?);
     let (wb, icon, dos, clip) = (wl.interface::<WorkbenchIFace>("main", 1).map_err(error)?, ol.interface::<IconIFace>("main", 1).map_err(error)?, dl.interface::<DOSIFace>("main", 1).map_err(error)?, cl.interface::<TextClipIFace>("main", 1).map_err(error)?);
+    // SAFETY: only this thread uses it, and it is taken back before the library is closed.
+    let _shared = unsafe { IIntuition.is_null() }.then(|| { unsafe { IIntuition = i.as_ptr() } Shared });
     let port = AmigaMsgPort::new().map_err(error)?;
     let system = System { i: i.as_ptr(), wb: wb.as_ptr(), icon: icon.as_ptr(), dos: dos.as_ptr(), clip: clip.as_ptr(), port: &port };
     let (signal, mut waiter) = (Signal::alloc().map_err(error)?, Waiter::new().map_err(error)?);
@@ -328,6 +401,7 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         input.take(&w, k.as_ptr(), &system);
         while let Some((_, files)) = system.message() { dropped.extend(files) }
         if std::mem::take(&mut input.iconify) { dropped.extend(system.iconify(&w)); input.sized = true }
+        if STOP.swap(false, SeqCst) { input.close = true }
         if let Some(t) = wake.due.lock().unwrap().take() { due = Some(due.map_or(t, |d| d.min(t))) }
         let now = Instant::now();
         if input.events.is_empty() && !input.close && !input.sized && input.chosen.is_empty() && dropped.is_empty() && due.is_none_or(|d| d > now) {

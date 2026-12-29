@@ -200,10 +200,18 @@ impl Studio {
         react::title(ui, "Result");
         react::scroll(ui, "results", false, false, |ui| {
             match &self.built {
-                Some(Ok(l)) => {
+                Some(Ok((l, installer))) => {
                     ui.label("The installer is made:");
                     for t in l { ui.add(egui::Label::new(t).wrap()); }
-                    if react::button(ui, "_Open its folder", true).clicked() && let Some(p) = &self.project { show_folder(&p.root) }
+                    ui.horizontal(|ui| {
+                        if react::button(ui, "_Open its folder", true).clicked() && let Some(p) = &self.project { show_folder(&p.root) }
+                        #[cfg(target_os = "amigaos")]
+                        if let Some(f) = installer && react::button(ui, "_Start it", true).on_hover_text("It is the real installer: it installs the program on this Amiga").clicked() && !eframe::start(f) {
+                            self.said = Some((true, "The installer can't be started".into()));
+                        }
+                        #[cfg(not(target_os = "amigaos"))]
+                        let _ = installer;
+                    });
                 }
                 Some(Err(e)) => wrong(ui, e),
                 None if self.checked.is_none() => weak(ui, "Nothing has been made or checked yet. \"Compare a test run\" reads the file that AlpacaTrace wrote on a test Amiga: it shows what the program really opened."),
@@ -245,6 +253,9 @@ impl Studio {
     }
 }
 
+#[cfg(target_os = "amigaos")]
+pub fn show_folder(f: &std::path::Path) { eframe::show_drawer(f) }
+#[cfg(not(target_os = "amigaos"))]
 pub fn show_folder(f: &std::path::Path) {
     let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let _ = std::process::Command::new(program).arg(f).spawn();

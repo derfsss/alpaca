@@ -4,7 +4,8 @@ It needs Linux or WSL with Docker, rustup with a nightly toolchain (for cargo), 
 
 1. `amiga/toolchain.sh <Rust fork>`: once, and after a change in the fork. It becomes the rustup toolchain `amigaos-alpaca`.
 2. The runtime: see the main README.
-3. `ALPACA_VERSION=1.98 ALPACA_DATE=29.12.2026 amiga/build.sh <folder>` writes `alpaca` and `probe` there.
+3. `ALPACA_VERSION=1.98 ALPACA_DATE=29.12.2026 amiga/build.sh <folder>` writes `alpaca`, `AlpacaStudio` and `probe` there. It takes
+   the crate `amigaos4` from beside this repository, or from `AMIGAOS4_CRATE`.
 4. On an Amiga, `probe` prints a line for each thing that Alpaca needs from Rust's standard library. Then, on Windows,
    `tests/both.py` compares all installers of both systems.
 
@@ -15,6 +16,12 @@ The program needs clib4.library 2.6 or newer. Finished installers need nothing.
 | Rust | the fork `derfsss/rust`, branch `amigaos-volumes-in-paths` (2c7ab70af2), which is `amigaos-port` (e4c914f72a) with two more commits |
 | Crate libc | `AmigaLabs/libc`, 4982c2d, under the version number that Cargo.lock asks for |
 | gcc and SDK | gcc 15.3.0 with the SDK of clib4 2.6, Docker image `clib4-dev:os4-gcc15` |
+
+Studio's own source is the same on all systems. In place of two crates it gets a folder from here:
+
+- `window` for `eframe`: the window with AmigaOS's border and menus, mouse, keys, clipboard, dropped files, iconify, and a renderer that
+  draws only what has changed (`paint.rs`, which is also tested on Windows). `SetEnv STUDIO_TIMES 1` makes Studio print how long each picture took.
+- `requesters` for `rfd`: the file requesters of asl.library.
 
 The two commits in Rust's standard library:
 

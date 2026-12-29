@@ -55,7 +55,8 @@ pub enum Done {
     Picked(Want, Vec<PathBuf>),
     Found(usize, Vec<(String, Matches)>),
     Checked(Result<Vec<Finding>, String>),
-    Built(Result<Vec<String>, String>),
+    /// The lines to show, and the installer that an Amiga can start.
+    Built(Result<(Vec<String>, Option<PathBuf>), String>),
     Kept(Result<PathBuf, String>),
     Opened(Result<(Box<Package>, PathBuf), String>),
     Progress(u64, u64),
@@ -93,7 +94,7 @@ pub struct Studio {
     pub history: Vec<PathBuf>,
     pub outside: Vec<PathBuf>,
     pub checked: Option<Result<Vec<Finding>, String>>,
-    pub built: Option<Result<Vec<String>, String>>,
+    pub built: Option<Result<(Vec<String>, Option<PathBuf>), String>>,
     pub busy: Option<&'static str>,
     pub progress: (u64, u64),
     stop: Arc<AtomicBool>,
@@ -211,7 +212,8 @@ impl Studio {
         self.built = None;
         let file = p.toml.path.clone();
         self.job(move |_| Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
-            std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect()
+            let installer = l.iter().map(|(f, _)| f).find(|f| !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lha"))).cloned();
+            (std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect(), installer)
         })));
     }
     fn unpack_to(&mut self, folder: PathBuf) {
