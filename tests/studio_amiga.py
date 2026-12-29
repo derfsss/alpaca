@@ -67,7 +67,7 @@ def listed(where): return run(f'List {where} NOHEAD LFORMAT "=%N="')
 # From the window's upper left corner.
 BUILD, TREE, NAME, CLOSE = (385, 60), (494, 60), (440, 130), (13, 13)
 def page(n): click(48, 130 + 17 * n)
-TEMPLATES = (40, 88)            # Project, Open template..., on the screen
+TEMPLATES = (40, 77)            # Project, Open template..., on the screen
 
 shutil.copytree(here + '/examples/weather', d + '/p/weather', ignore=lambda _, l: [x for x in l if x.startswith('Install_') or x.endswith('.lha')])
 sent = [(os.path.join(r, f), os.path.relpath(os.path.join(r, f), d + '/p').replace('\\', '/')) for r, _, l in os.walk(d + '/p') for f in l]

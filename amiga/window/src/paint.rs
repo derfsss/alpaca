@@ -1,12 +1,12 @@
 //! Draws egui's shapes into memory, and only where something has changed. Nothing here is about AmigaOS.
-use super::egui::{Color32, Context, FullOutput, Pos2, Rect, Shape, TextureId, epaint::{ClippedShape, ColorMode, ImageData, Primitive, Vertex}, pos2};
+use super::egui::{Color32, Context, FullOutput, Pos2, Rect, Shape, TextureId, TextureWrapMode, epaint::{ClippedShape, ColorMode, ImageData, Primitive, Vertex}, pos2};
 use std::collections::HashMap;
 
 /// A place in pixels: left, top, and the first ones that don't belong to it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Place { pub x0: usize, pub y0: usize, pub x1: usize, pub y1: usize }
 
-struct Texture { w: usize, h: usize, pixels: Vec<u32> }
+struct Texture { w: usize, h: usize, pixels: Vec<u32>, /** Begins again at its end, as the background does. */ repeat: bool }
 
 /// Changes are looked for in squares of this size.
 const TILE: usize = 32;
@@ -92,7 +92,7 @@ impl Painter {
                 let [w, h] = im.resolution();
                 let pixels = im.pixels().iter().map(|c| argb(*c));
                 match d.pos {
-                    None => if self.textures.insert(id, Texture { w, h, pixels: pixels.collect() }).is_some() { self.tiles.clear() },
+                    None => if self.textures.insert(id, Texture { w, h, pixels: pixels.collect(), repeat: d.options.wrap_mode != TextureWrapMode::ClampToEdge }).is_some() { self.tiles.clear() },
                     Some([x, y]) => if let Some(t) = self.textures.get_mut(&id) {
                         let mut pixels = pixels;
                         for y in y..y + h { for d in &mut t.pixels[y * t.w + x..][..w] { *d = pixels.next().unwrap_or(0) } }
@@ -198,7 +198,8 @@ fn rect(out: &mut [u32], width: usize, clip: Place, t: &Texture, [a, b, c, d]: [
     }
     let (white, gray) = (color == 0xffffffff, color >> 24 == 255);
     for y in y0..y1 {
-        let v = ((v0 + (y - y0) as f32 * sv) as i32).clamp(0, t.h as i32 - 1) as usize;
+        let v = (v0 + (y - y0) as f32 * sv).floor() as i32;
+        let v = if t.repeat { v.rem_euclid(t.h as i32) } else { v.clamp(0, t.h as i32 - 1) } as usize;
         let from = &t.pixels[v * t.w..][..t.w];
         let to = &mut out[y as usize * width + x0 as usize..][..n];
         // As large as in the texture: letters, and most pictures.
@@ -207,9 +208,17 @@ fn rect(out: &mut [u32], width: usize, clip: Place, t: &Texture, [a, b, c, d]: [
             if white { for (d, s) in to.iter_mut().zip(from) { if *s != 0 { over(d, *s) } } }
             // A letter is white, and only its alpha counts.
             else { for (d, s) in to.iter_mut().zip(from) { if *s != 0 { let a = *s >> 24; over(d, if *s == 0xffffffff { color } else if gray && *s == a * 0x01010101 { times(color, a + 1) } else { both(*s, color) }) } } }
+        } else if t.repeat && (su - 1.0).abs() < 0.001 {
+            let mut u = (u0.floor() as i32).rem_euclid(t.w as i32) as usize;
+            let mut to = to;
+            while !to.is_empty() {
+                let (now, later) = to.split_at_mut((t.w - u).min(to.len()));
+                for (d, s) in now.iter_mut().zip(&from[u..]) { over(d, if white { *s } else { both(*s, color) }) }
+                (to, u) = (later, 0);
+            }
         } else {
             let (mut u, su) = (one(u0), one(su));
-            for d in to { let s = from[(u >> 16).clamp(0, t.w as i32 - 1) as usize]; if s != 0 { over(d, if white { s } else { both(s, color) }) } u += su }
+            for d in to { let at = u >> 16; let s = from[if t.repeat { at.rem_euclid(t.w as i32) } else { at.clamp(0, t.w as i32 - 1) } as usize]; if s != 0 { over(d, if white { s } else { both(s, color) }) } u += su }
         }
     }
     true

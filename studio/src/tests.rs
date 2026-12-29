@@ -1599,6 +1599,7 @@ fn only_changes_are_drawn_on_amigaos() {
     let (mut some, mut all) = (paint::Painter::default(), paint::Painter::default());
     let mut time = 0.0;
     let mut small = 0;
+    let all_pixels = std::cell::RefCell::new(Vec::new());
     let mut show = |s: &mut Studio, events: Vec<E>, size: (usize, usize)| {
         time += 0.1;
         let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(size.0 as f32, size.1 as f32))), time: Some(time), focused: true, events, ..Default::default() };
@@ -1611,6 +1612,7 @@ fn only_changes_are_drawn_on_amigaos() {
         let wrong = some.pixels.iter().zip(&all.pixels).position(|(a, b)| a != b).map(|i| (i % size.0, i / size.0));
         assert!(wrong.is_none(), "not the same at {wrong:?}");
         if n < size.0 * size.1 / 4 { small += 1 }
+        all_pixels.replace(all.pixels.clone());
         if let Ok(d) = std::env::var("STUDIO_PICTURES") {
             let mut out = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
             for p in &some.pixels { out.extend(&p.to_be_bytes()[1..]) }
@@ -1621,6 +1623,9 @@ fn only_changes_are_drawn_on_amigaos() {
     let size = (1400, 800);
     for _ in 0..4 { show(&mut s, vec![], size); }
     assert_eq!(show(&mut s, vec![], size), 0, "nothing has changed");
+    // The background goes on where its picture ends, and isn't the last row and column of it again and again.
+    let paper = (700..1300).map(|x| all_pixels.borrow()[775 * size.0 + x]).collect::<Vec<_>>();
+    assert!(paper.windows(2).filter(|p| p[0] != p[1]).count() > 200 && paper[..100] == paper[128..228], "the background is smeared");
     for y in [150.0, 167.0, 184.0, 201.0, 218.0, 235.0, 337.0, 354.0, 150.0] {
         let button = |pressed| E::PointerButton { pos: pos2(60.0, y), button: B::Primary, pressed, modifiers: Modifiers::default() };
         for e in [vec![E::PointerMoved(pos2(60.0, y))], vec![button(true)], vec![button(false)], vec![]] { show(&mut s, e, size); }
