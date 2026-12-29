@@ -5,6 +5,7 @@ use crate::react::{self, Row};
 use crate::{Section, Studio, Want, size};
 use alpaca::check::{Finding, report};
 use alpaca::edit::Val;
+use alpaca::places::{COMMON, usual};
 use eframe::egui::{self, Id, RichText, TextEdit, Ui, vec2};
 use std::collections::HashMap;
 
@@ -152,8 +153,6 @@ impl Form<'_> {
         (added, (hit.is_none() && n > 0).then_some(at))
     }
 }
-
-const PLACES: [(&str, &str); 9] = [("{drawer}", "The program's own drawer"), ("LIBS:", "Libraries"), ("SOBJS:", "Shared objects (.so)"), ("C:", "Shell commands"), ("DEVS:", "Devices"), ("FONTS:", "Fonts"), ("LOCALE:", "Catalogs"), ("ENVARC:", "Settings"), ("SYS:", "Other places on the system volume")];
 
 impl Studio {
     pub fn settings(&mut self, ui: &mut Ui) {
@@ -347,10 +346,17 @@ fn files(ui: &mut Ui, f: &mut Form) {
         let mut t = get(f.p, &format!("{at}.to"));
         let w = ui.available_width() - 154.0;
         if field(ui, &mut t, "{drawer}", w, l).changed() { f.p.set(&format!("{at}.to"), (!t.is_empty()).then(|| t.as_str().into())) }
-        let mut places: Vec<(&str, String)> = PLACES.iter().map(|(n, about)| (*n, format!("{n}   {about}"))).collect();
+        let mut places: Vec<(&str, String)> = [("{drawer}", "The program's own drawer")].into_iter().chain(COMMON.iter().map(|p| (p.at, p.what))).map(|(n, about)| (n, format!("{n}   {about}"))).collect();
         if !get(f.p, &format!("{of}.drawer")).is_empty() { places.insert(1, ("{component}", "{component}   This component's own drawer".into())) }
         if let Some(n) = react::chooser(ui, "Places", "Places", &places.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(), 150.0) { f.p.set(&format!("{at}.to"), (n > 0).then(|| places[n].0.into())) }
     });
+    // Only a suggestion: a program can have its own copy in its drawer, and then nobody else uses it.
+    if get(f.p, &format!("{at}.to")).is_empty() && let Some((to, p)) = usual(&get(f.p, &format!("{at}.from"))) {
+        row(ui, "", "", |ui, _| {
+            if react::button(ui, &format!("Use {to}"), true).clicked() { f.p.set(&format!("{at}.to"), Some(to.as_str().into())) }
+        });
+        weak(ui, format!("That is where AmigaOS looks for these. {}: {}.", p.at, p.what));
+    }
     f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
     f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Alpaca finds out if it is needed"), ("none", "Not because of these files"), ("warm", "A warm one"), ("cold", "A cold one: for files in SYS:Kickstart")]);

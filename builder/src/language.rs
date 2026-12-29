@@ -15,6 +15,8 @@ const NAMES: [(&str, &str); 42] = [
     ("lv", "latvian"), ("mk", "macedonian"), ("ms", "malay-malaysian"), ("mt", "maltese"), ("nn", "norwegian-nynorsk"), ("pt-br", "portuguese-brazil"),
     ("ro", "romanian"), ("sk", "slovak"), ("sl", "slovenian"), ("sq", "albanian"), ("sr", "serbian"), ("th", "thai"), ("uk", "ukrainian"),
 ];
+/// Is it a language, by a name that AmigaOS uses in Locale/Catalogs?
+pub fn is_name(s: &str) -> bool { NAMES.iter().any(|(_, l)| l.split('|').any(|n| n == s.to_lowercase())) }
 /// Alpaca's own words. Languages without them show the buttons in English.
 const OWN: [(&str, &str); 1] = [("de", include_str!("../texts/de.toml"))];
 

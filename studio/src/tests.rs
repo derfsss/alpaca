@@ -919,6 +919,54 @@ fn fill(h: &mut H, name: &str, t: &str) {
 }
 fn pick_last(h: &mut H, name: &str, what: &str) { h.get_all_by_role_and_label(egui::accesskit::Role::ComboBox, name).last().unwrap().click(); h.run_steps(4); click(h, what) }
 fn tick(h: &mut H, name: &str) { h.get_by_label(name).click(); h.run_steps(4) }
+#[test]
+fn the_usual_place_is_suggested() {
+    use egui::accesskit::Role::{Button, ComboBox};
+    let d = folder("places");
+    std::fs::create_dir_all(d.join("catalogs/german")).unwrap();
+    for f in ["files/my.library", "catalogs/german/my.catalog", "files/readme.txt"] { std::fs::write(d.join(f), "x").unwrap() }
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Files");
+    let before = toml(&h);
+    h.state_mut().picked(Want::Files(0), vec![d.join("files/my.library")]);
+    h.run_steps(4);
+    // It is only said: the file stays in the program's drawer until somebody wants it otherwise.
+    assert!(toml(&h).contains("\"files/my.library\"") && !toml(&h).contains("LIBS:"), "{}", toml(&h));
+    picture(&mut h, "places");
+    click(&mut h, "Use LIBS:");
+    assert!(toml(&h).contains("from = \"files/my.library\"\nto = \"LIBS:\""), "{}", toml(&h));
+    assert!(h.query_by_role_and_label(Button, "Use LIBS:").is_none());
+    h.state_mut().picked(Want::Files(0), vec![d.join("catalogs/german/my.catalog")]);
+    h.run_steps(4);
+    click(&mut h, "Use LOCALE:Catalogs/german");
+    h.state_mut().picked(Want::Files(0), vec![d.join("files/readme.txt")]);
+    h.run_steps(4);
+    assert!(h.query_all(egui_kittest::kittest::By::new().role(Button).label_contains("Use ")).next().is_none());
+    // All places are in the window, also in a small one.
+    for size in [vec2(1400.0, 800.0), vec2(1000.0, 640.0), vec2(640.0, 480.0)] {
+        h.set_size(size);
+        h.run_steps(4);
+        h.get_all_by_role_and_label(ComboBox, "Places").last().unwrap().scroll_to_me();
+        h.run_steps(20);
+        h.get_all_by_role_and_label(ComboBox, "Places").last().unwrap().click();
+        h.run_steps(4);
+        picture(&mut h, &format!("places-{}", size.y));
+        for p in &alpaca::places::COMMON {
+            let name = format!("{}   {}", p.at, p.what);
+            h.get_by_role_and_label(Button, &name).focus();
+            h.run_steps(if size.y < 600.0 { 12 } else { 1 });
+            let r = h.get_by_role_and_label(Button, &name).rect();
+            assert!(r.min.y >= 0.0 && r.max.y <= size.y && r.min.x >= 0.0 && r.max.x <= size.x, "{} {r:?}", p.at);
+        }
+        h.get_by_role_and_label(Button, "CLASSES:Gadgets   Gadget classes").focus();
+        h.run_steps(12);
+        click(&mut h, "CLASSES:Gadgets   Gadget classes");
+        assert!(toml(&h).contains("to = \"CLASSES:Gadgets\""));
+        h.state_mut().project.as_mut().unwrap().undo();
+        h.run_steps(4);
+    }
+    assert_ne!(before, toml(&h));
+}
 fn made(h: &mut H, d: &Path, name: &str) {
     h.run_steps(3);
     assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", toml(h));

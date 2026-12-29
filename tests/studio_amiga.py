@@ -3,7 +3,7 @@ Usage: studio_amiga.py <folder> <alpaca.exe> <AlpacaStudio for AmigaOS> <DevHub 
 
 Both programs have to be the same version. The machine has to be booked and running, with a Workbench of at least 1700 x 1000 and
 clib4.library 2.6 or newer. Everything goes to RAM: and is deleted at the end, and so are Studio's settings if there were none.
---slowest: how long a click may take to be shown (100 on an X5000, 600 on QEMU). --large: 2000 files and 24 MB, which takes longer.
+--slowest: how long a click may take to be shown (100 on an X5000, 600 on QEMU). --large: 2000 files and 24 MB, 75 seconds on an X5000 and many minutes on QEMU.
 Pictures of each step go to the folder. Not covered: accents with a dead key, which the test tool can't send."""
 import json, os, random, re, shutil, subprocess, sys, time
 from both_lha import lha
@@ -23,11 +23,11 @@ def call(m, **p): return devhub('call', machine, m, json.dumps(p))
 def check(what, ok, more=''):
     global wrong
     wrong += not ok; print('ok   ' if ok else 'WRONG', what, '' if ok else str(more)[-1500:], flush=True)
-def until(test, limit=15):
+def until(test, limit=15, every=.4):
     end = time.time() + limit
     while time.time() < end:
         if r := test(): return r
-        time.sleep(.4)
+        time.sleep(every)
 def window(name='Alpaca Studio'):
     """The window whose title begins like this: its title and place."""
     def walk(x):
@@ -121,9 +121,10 @@ try:
         for i in range(7): page(i)
         early = '=Install_Large=' not in listed(AT + '/large'); picture(); l = times()[n:]; s = shown(l)
         check(f'while it builds, {len(s)} clicks are shown, the slowest within {s[-1] if s else None} ms', early and len(s) > 10 and s[-1] <= 3 * slowest, (early, sorted(l)[-3:]))
-        check('it is built', until(lambda: '=Install_Large=' in listed(AT + '/large'), 330)); print(f'     after about {time.time() - start:.0f} seconds')
+        check('it is built', until(lambda: '=Install_Large=' in listed(AT + '/large'), 600, 8)); print(f'     after about {time.time() - start:.0f} seconds')
         subprocess.run([alpaca, 'build', 'alpaca.toml', '-o', d + '/Install_Large'], cwd=d + '/large', stdout=subprocess.DEVNULL)
         time.sleep(1); check('the same as from Windows', get(f'{AT}/large/Install_Large') == open(d + '/Install_Large', 'rb').read()); picture()
+    menu(40, 180); time.sleep(.5); picture(); key('esc')       # Project, About...: only to look at
     click(*CLOSE); check('it ends with its close gadget', ended(), window())
     # In the middle of a build: 8 MB that can't be made smaller take long.
     os.makedirs(d + '/half'); open(d + '/half/data', 'wb').write(random.Random(2).randbytes(8 << 20))

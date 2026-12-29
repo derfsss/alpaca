@@ -345,13 +345,16 @@ pub fn chooser(ui: &mut Ui, name: &str, shown: &str, choices: &[&str], width: f3
     egui::Popup::menu(&a).gap(0.0).frame(egui::Frame::new().fill(hex(0xe7e7e7)).stroke(Stroke::new(1.0, EDGE)).inner_margin(2)).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let w = choices.iter().map(|c| ui.painter().layout_no_wrap(c.to_string(), FontId::proportional(SIZE), TEXT).size().x).fold(width - 18.0, f32::max) + 12.0;
-        for (i, c) in choices.iter().enumerate() {
+        // A long list scrolls in a small window.
+        let most = ui.ctx().content_rect().height() - 12.0;
+        egui::ScrollArea::vertical().max_height(most).min_scrolled_height(most).show(ui, |ui| for (i, c) in choices.iter().enumerate() {
             let (r, a) = ui.allocate_exact_size(vec2(w, 19.0), Sense::click());
+            if a.gained_focus() { a.scroll_to_me(None) }
             a.widget_info(|| WidgetInfo::selected(Role::Button, true, *c == shown, *c));
             if a.hovered() || a.has_focus() { ui.painter().rect_filled(r, 0.0, FILL); }
             ui.painter().text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, c, FontId::proportional(SIZE), TEXT);
             if a.clicked() { hit = Some(i); ui.close() }
-        }
+        });
     });
     hit
 }

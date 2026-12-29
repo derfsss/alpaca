@@ -14,6 +14,7 @@ pub mod new;
 pub mod notices;
 pub mod os;
 pub mod pages;
+pub mod places;
 pub mod preview;
 pub mod script;
 pub mod settings;

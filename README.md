@@ -90,6 +90,45 @@ system place, with for example `to = "LIBS:"`. It replaces only an older version
 own version. Uninstalling asks the user whether to remove it too, and says that other programs may need it, whether it was there
 before, whether it has changed, and which other programs installed with Alpaca use it. Files in `SYS:Kickstart` always stay.
 
+Without `to`, a file goes to the program's own drawer. AmigaOS 4.1 keeps these kinds of files elsewhere, and Alpaca Studio
+suggests the place when a file's name tells its kind (marked *):
+
+| Files | `to` |
+|---|---|
+| Shell commands | `C:` |
+| Libraries * | `LIBS:` |
+| Shared objects (.so) * | `SOBJS:` |
+| Classes for windows (.class) | `CLASSES:` |
+| Gadget classes * | `CLASSES:Gadgets` |
+| Image classes (.image) | `CLASSES:Images` |
+| Datatypes * | `CLASSES:DataTypes` |
+| Devices * | `DEVS:` |
+| Devices for network cards | `DEVS:Networks` |
+| Sound drivers for AHI * | `DEVS:AHI` |
+| The sound modes of those drivers | `DEVS:AudioModes` |
+| What a datatype recognises | `DEVS:DataTypes` |
+| Drives that are mounted at the start | `DEVS:DOSDrivers` |
+| Keyboard layouts | `DEVS:KeyMaps` |
+| Monitor files of graphics cards | `DEVS:Monitors` |
+| Printer drivers | `DEVS:Printers` |
+| USB class drivers * | `DEVS:USB/fdclasses` |
+| Handlers and file systems * | `L:` |
+| Fonts (.font) * | `FONTS:` |
+| TrueType files of fonts | `FONTS:_TrueType` |
+| Translations: a drawer for each language * | `LOCALE:Catalogs` |
+| Help: a drawer for each language | `LOCALE:Help` |
+| ARexx scripts | `REXX:` |
+| Settings | `ENVARC:` |
+| Programs for settings | `SYS:Prefs` |
+| Commodities | `SYS:Utilities/Commodities` |
+| Dockies for AmiDock * | `SYS:Utilities/Dockies` |
+| Screen blankers * | `SYS:Utilities/Blankers` |
+| Drives that the user mounts | `SYS:Storage/DOSDrivers` |
+| Kickstart modules * | `SYS:Kickstart` |
+| Other places on the system volume | `SYS:` |
+
+A library or a shared object that only your program uses can stay in your program's drawer.
+
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
 and `texts` files are UTF-8. The user sees them in the character set of their Amiga, so Russian, for example, needs an

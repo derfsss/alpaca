@@ -97,7 +97,8 @@ BUILDER = STD + [
     ('zlib 1.3.2  https://zlib.net', read(root, 'third_party/downloader/zlib.txt'))]
 STUDIO = BUILDER + [('DejaVu-Sans 2.37  https://dejavu-fonts.github.io', read(root, 'studio/fonts/LICENCE-DejaVu.txt'))]
 if AMIGA:
-    clib = [('clib4 2.6  https://github.com/AmigaLabs/clib4', read(sys.argv[3], 'LICENSE'))]
+    clib = [('clib4 2.6  https://github.com/AmigaLabs/clib4', read(sys.argv[3], 'LICENSE')),
+        ('clib4 2.6, its threads  https://github.com/AmigaLabs/clib4', read(sys.argv[3], 'library/pthread/pthread.c').split('/*', 1)[1].split('*/')[0].split('\n\n', 1)[1])]
     write('alpaca-studio', 'The AmigaOS programs AlpacaStudio and alpaca contain', 'LICENCES-AMIGA.txt', STUDIO + clib, work + '/src', CARGO_HOME=work + '/cargo-home')
 else:
     write('alpaca', 'The Windows program alpaca.exe contains', 'LICENCES-BUILDER.txt', BUILDER)
