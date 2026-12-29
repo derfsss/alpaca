@@ -272,7 +272,7 @@ Two finished examples are in the drawer `Examples`. Open `weather/alpaca.toml` t
 
 ### Alpaca Studio doesn't start
 
-Check whether `clib4.library` 2.6 or newer is installed. Open a Shell window and enter:
+If nothing happens after the double-click, `clib4.library` is missing or too old. Alpaca Studio needs version 2.6 or newer. To see which one you have, open a Shell window and enter:
 
     Version clib4.library
 
