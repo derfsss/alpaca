@@ -1326,6 +1326,35 @@ fn undo_works_in_every_section() {
     assert!(h.state().new.is_some() && off(&h, "Undo") && off(&h, "Redo"));
 }
 
+/// Making a large installer can be stopped, also by closing the window.
+#[test]
+fn a_build_is_stopped() {
+    let d = folder("stopped");
+    let mut n = 1u64;
+    std::fs::write(d.join("files/large"), (0..24 << 20).map(|_| { n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (n >> 56) as u8 }).collect::<Vec<_>>()).unwrap();
+    let mut h = window(Some(d.join("alpaca.toml")));
+    click(&mut h, "Build");
+    assert_eq!(h.state().busy, Some("Making the installer"));
+    std::thread::sleep(Duration::from_millis(300));
+    click(&mut h, "Stop");
+    let start = Instant::now();
+    while h.state().busy.is_some() { assert!(start.elapsed() < Duration::from_secs(8)); std::thread::sleep(Duration::from_millis(20)); h.step() }
+    let made = || std::fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("Install_")).count();
+    assert!(h.state().built.is_none() && h.state().said.as_ref().unwrap().1.starts_with("Stopped") && made() == 0, "{:?}", h.state().said);
+    picture(&mut h, "stopped");
+    // The next one isn't stopped at once, but goes when the window does.
+    click(&mut h, "Build");
+    std::thread::sleep(Duration::from_millis(300));
+    h.run_steps(2);
+    assert!(h.state().busy.is_some());
+    let stop = h.state().stop.clone();
+    drop(h);
+    assert!(stop.load(Relaxed));
+    let start = Instant::now();
+    while std::sync::Arc::strong_count(&stop) > 1 { assert!(start.elapsed() < Duration::from_secs(8)); std::thread::sleep(Duration::from_millis(20)) }
+    assert_eq!(made(), 0);
+}
+
 /// The About window tells which copy this is, and shows the licence of everything in the program.
 #[test]
 fn about_shows_the_age_and_every_licence() {

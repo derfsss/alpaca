@@ -125,6 +125,13 @@ try:
         subprocess.run([alpaca, 'build', 'alpaca.toml', '-o', d + '/Install_Large'], cwd=d + '/large', stdout=subprocess.DEVNULL)
         time.sleep(1); check('the same as from Windows', get(f'{AT}/large/Install_Large') == open(d + '/Install_Large', 'rb').read()); picture()
     click(*CLOSE); check('it ends with its close gadget', ended(), window())
+    # In the middle of a build: 8 MB that can't be made smaller take long.
+    os.makedirs(d + '/half'); open(d + '/half/data', 'wb').write(random.Random(2).randbytes(8 << 20))
+    open(d + '/half/alpaca.toml', 'w', newline='\n').write('[package]\nid = "org.alpaca.half"\nname = "Half"\nversion = "1.1"\ndrawer = "Half"\n[[component]]\nid = "a"\nname = "A"\nrequired = true\nfiles = [{ from = "data" }]\n')
+    devhub('put', machine, f'{d}/half/data={AT}/half/data', f'{d}/half/alpaca.toml={AT}/half/alpaca.toml')
+    devhub('run', '--no-wait', machine, f'{AT}/AlpacaStudio {AT}/half/alpaca.toml'); until(lambda: 'half' in title()); time.sleep(1)
+    click(*BUILD); time.sleep(1.5); picture(); early = '=Install_Half=' not in listed(AT + '/half'); click(*CLOSE)
+    check('closed while it builds, it ends without an installer', early and ended() and '=Install_Half=' not in listed(AT + '/half'), (early, window(), call('sys.tasks')[:300]))
     # From the Shell, and Ctrl-C.
     f = devhub('run', '--no-wait', machine, f'{AT}/AlpacaStudio {AT}/weather/alpaca.toml')
     check('it starts from the Shell with a file', until(lambda: 'weather' in title()))

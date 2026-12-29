@@ -51,6 +51,7 @@ pub fn write(settings_file: &Path, runtime: &[u8], out: Option<&Path>) -> Result
         None => s.output.make.iter().map(|k| (*k, folder.at(if *k == Kind::Lha { format!("{name}.lha") } else { installer.clone() }))).collect(),
     };
     let mut written = Vec::new();
+    if os::stopped() { return Err("stopped".into()) }
     for (kind, file) in make {
         let archive;
         let bytes = if kind == Kind::File { &data } else { archive = self::archive(&s, folder, &installer, &data)?; &archive };

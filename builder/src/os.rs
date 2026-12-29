@@ -38,8 +38,16 @@ fn up(s: &str) -> String {
     if below.is_empty() { way.trim_end_matches('/').into() } else { way }
 }
 
-/// stopped: Ctrl-C in the Amiga's Shell. Only the first thread is told. Other systems end the program themselves.
-pub use system::{path, program, stopped};
+pub use system::{path, program};
+
+/// Set to true by somebody else to stop what this thread is doing.
+pub type Stop = std::sync::Arc<std::sync::atomic::AtomicBool>;
+thread_local! { static STOP: std::cell::RefCell<Option<Stop>> = const { std::cell::RefCell::new(None) }; }
+/// From now on this thread listens to it. Those that it starts have to be told too.
+pub fn listen(to: Option<Stop>) { STOP.with(|s| *s.borrow_mut() = to) }
+pub fn listening() -> Option<Stop> { STOP.with(|s| s.borrow().clone()) }
+/// Also Ctrl-C in the Amiga's Shell, of which only the first thread is told. Other systems end the program themselves.
+pub fn stopped() -> bool { system::stopped() || STOP.with(|s| s.borrow().as_ref().is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed))) }
 
 /// The name or the whole path as text.
 pub trait Show {

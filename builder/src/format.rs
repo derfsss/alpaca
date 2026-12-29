@@ -67,10 +67,12 @@ fn pack_all(all: &[u8]) -> Result<Vec<(u8, Vec<u8>)>, String> {
     if cfg!(target_os = "amigaos") { return blocks.into_iter().map(pack).collect() }
     let next = AtomicUsize::new(0);
     let done: Vec<OnceLock<Packed>> = blocks.iter().map(|_| OnceLock::new()).collect();
+    let stop = crate::os::listening();
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2));
     std::thread::scope(|s| {
         for _ in 0..cores.min(blocks.len()) {
             s.spawn(|| {
+                crate::os::listen(stop.clone());
                 loop {
                     let i = next.fetch_add(1, Relaxed);
                     let Some(b) = blocks.get(i) else { break };

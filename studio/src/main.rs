@@ -224,10 +224,12 @@ impl Studio {
         self.busy = Some("Making the installer");
         self.built = None;
         let file = p.toml.path.clone();
-        self.job(move |_| Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
+        self.stop.store(false, Relaxed);
+        let stop = self.stop.clone();
+        self.job(move |_| { alpaca::os::listen(Some(stop)); Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
             let installer = l.iter().map(|(f, _)| f).find(|f| !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lha"))).cloned();
             (std::iter::once(format!("{} files, {}", sum.files, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect(), installer)
-        })));
+        })) });
     }
     fn unpack_to(&mut self, folder: PathBuf) {
         let Some(u) = &mut self.package else { return };
@@ -260,6 +262,7 @@ impl Studio {
                     if self.look.load(Relaxed) == n { self.searching = false; if let Some(p) = &mut self.project { p.found.extend(l); p.draw() } }
                 }
                 Done::Checked(r) => self.checked = Some(r),
+                Done::Built(Err(e)) if e == "stopped" => self.said = Some((false, "Stopped. No installer was made.".into())),
                 Done::Built(r) => self.built = Some(r),
                 Done::Summed(of, Ok((sum, size))) => if let Some(p) = &mut self.project && p.doc.as_ref().is_some_and(|d| d.has(&of)) { p.set_many(&[(&format!("{of}.sha256"), sum.as_str().into()), (&format!("{of}.size"), alpaca::edit::Val::Number(size))]) }
                 Done::Summed(_, Err(e)) => self.said = Some((true, e)),
@@ -541,8 +544,8 @@ impl Studio {
             ui.add_space(4.0);
             if let Some(b) = self.busy {
                 ui.label(format!("{b}..."));
-                if b == "Unpacking" {
-                    react::gauge(ui, self.progress.0 as f32 / self.progress.1.max(1) as f32, 240.0);
+                if b == "Unpacking" { react::gauge(ui, self.progress.0 as f32 / self.progress.1.max(1) as f32, 240.0); }
+                if matches!(b, "Unpacking" | "Making the installer") {
                     if react::button(ui, "_Stop", true).clicked() { self.stop.store(true, Relaxed) }
                 }
                 ui.ctx().request_repaint_after(Duration::from_millis(100));
@@ -671,6 +674,8 @@ fn picture(ctx: &egui::Context, all: &mut Pictures, f: &Path) -> Result<TextureH
     all[f].1.clone()
 }
 
+/// Without a window nobody waits for the result. AmigaOS keeps the program until its threads have ended.
+impl Drop for Studio { fn drop(&mut self) { self.stop.store(true, Relaxed) } }
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.was = self.place();
