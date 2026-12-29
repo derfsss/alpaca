@@ -658,7 +658,9 @@ the common settings first; a program of its own beside `alpaca.exe`. It also unp
 - **About** (the user's wish, 2026-12-28, after an old copy was mistaken for the new one twice): `studio/build.rs` puts the time and
   the commit into the program. The licences are LICENCES-STUDIO.txt, from `builder/licences.py`, which stops if a part has no text.
 
-**With the AmigaOS 4 versions** (the user's idea, 2026-12-28): Alpaca and Studio get an installer made with Alpaca, and that package
+**The AmigaOS 4 versions** are planned in [AMIGA.md](AMIGA.md).
+
+**With them** (the user's idea, 2026-12-28): Alpaca and Studio get an installer made with Alpaca, and that package
 becomes one of the templates.
 
 **Still missing:** before anyone else gets it: Rust's standard library is listed with the Apache licence only, and the

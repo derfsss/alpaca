@@ -1,0 +1,46 @@
+# The AmigaOS 4 versions of alpaca and Alpaca Studio
+
+Plan of 29 December 2026, after the user approved the Windows versions (1.96). Nothing of it is built yet, except the trial below.
+
+## What the trial showed
+
+On QEMU's AmigaOne with clib4.library 2.6, with the sources of 1.96 (`experiments/amiga-studio`):
+
+| Question | Result |
+|---|---|
+| Does the builder compile? | Yes, without a change to its source. Only the crate `libc` has to be the Amiga one |
+| Does it make the same installer? | Yes, `examples/weather` is byte for byte the one from Windows. Only this package was tried |
+| Does Studio compile? | Yes, with stand-ins for the window and the file requesters, and one 64-bit counter made smaller |
+| Does it draw correctly? | Yes: the start page and an open package with its preview |
+| Is it fast enough? | Its own work is about 20 to 60 ms for each picture. Filling all of a 1400 x 800 window took 140 ms for the start page and 500 to 750 ms with a preview, with a simple renderer |
+
+Not tried: a real window, mouse and keyboard, a real Amiga, screens with 256 colours, large packages, how much memory it needs.
+
+## Decisions
+
+1. **Studio's window** (open). Recommended: a real AmigaOS window with its border, its menus and AmigaOS's own file requesters; what is
+   inside is drawn by Studio, as on Windows. One program then serves both systems, and all window tests count for both. It looks
+   like ReAction but doesn't follow the user's GUI preferences. The other way is a second interface made of ReAction gadgets:
+   about 2,500 lines written again, every later change made twice, and preview and tree still have to be drawn by us.
+2. **clib4** (open). Rust's standard library needs clib4.library, 2.6 or newer. So `alpaca` and Studio would need it on the developer's Amiga.
+   **Finished installers don't change:** they still need nothing.
+3. **The Rust toolchain** (open: who does it). Its standard library needs two changes, see stage 1.
+
+## Stages
+
+1. **The toolchain.** In Rust's standard library: closing a directory must not ask for a descriptor that clib4 doesn't have
+   (`DirStream`), and `RAM:x` is a complete path (`std::path::absolute` puts the current directory before it). Link with the SDK
+   of clib4 2.6: with the older one, a program without an error stream can't start threads, and `unlinkat` is missing.
+   A build script, and the versions of all parts written down.
+2. **`alpaca` for the Shell.** Paths with volumes and assigns; names in the Amiga's character set; `$VER:` and `$STACK:`; Ctrl-C. Proof: the
+   builder's tests, and every example and template gives the same bytes on both systems.
+3. **Studio's window.** An AmigaOS window that gives mouse, keys, size, the menus and dropped files to Studio and shows its picture. File
+   requesters from asl.library. Clipboard. Screens with 256 colours. Iconify.
+4. **Speed.** Draw only what has changed, and nothing while nothing happens. Measured on the X5000. Goal: a click or a key shows its
+   result within 100 ms. This is the largest risk, so a simple version of it comes together with stage 3, before the details.
+5. **What only the Amiga can do.** Start the finished installer from Studio; open a drawer in Workbench; `PROGDIR:Templates`; settings in `ENVARC:`;
+   fonts and `LOCALE:` as they belong.
+6. **Tests.** Studio's window tests on both systems, the 40 checks of `tests/studio.py`, QEMU and the X5000.
+7. **Their own installer**, made with Alpaca: both programs, their documents, clib4.library as a requirement. Then it becomes a template (the user's idea).
+
+After stage 2 and after stage 4 there is something to try, and the user decides whether it goes on.
