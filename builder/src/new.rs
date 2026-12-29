@@ -53,9 +53,9 @@ const SUITE: Files = &[
 pub struct Template { pub name: &'static str, pub title: &'static str, pub about: &'static str, pub files: Files }
 /// The first three show what Alpaca can do, and the others are for a kind of software.
 pub static TEMPLATES: [Template; 11] = [
-    Template { name: "simple", title: "One program", about: "one program with a welcome page and a licence", files: SIMPLE },
-    Template { name: "choices", title: "Components to choose from", about: "the same, and the user chooses components", files: CHOICES },
-    Template { name: "full", title: "An example of nearly everything", about: "also questions, German texts, icons, an assign, a script and an .lha", files: FULL },
+    Template { name: "simple", title: "A single program", about: "one program, with a welcome page and a licence", files: SIMPLE },
+    Template { name: "choices", title: "A program with optional parts", about: "a program with parts that the user can choose", files: CHOICES },
+    Template { name: "full", title: "An example with most features", about: "an example with questions, German texts, icons, an assign, a script and an .lha", files: FULL },
     Template { name: "workbench", title: "A program for Workbench", about: "a program for Workbench", files: WORKBENCH },
     Template { name: "game", title: "A game", about: "a game with saved games and extra data", files: GAME },
     Template { name: "command", title: "A command for the Shell", about: "a command for the Shell", files: COMMAND },

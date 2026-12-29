@@ -64,7 +64,7 @@ pub fn show(ctx: &egui::Context, at: &mut usize) -> bool {
         egui::Image::new(&picture(ui.ctx(), 84)).alt_text("The icon of Alpaca Studio").paint_at(ui, r);
         ui.vertical_centered(|ui| {
             ui.label(RichText::new("Alpaca Studio").size(22.0));
-            ui.label("Makes installers for AmigaOS 4");
+            ui.label("Create installers for AmigaOS 4 software");
             ui.add_space(4.0);
             ui.label(format!("Version {VERSION}"));
             ui.label(format!("Made on {MADE}"));

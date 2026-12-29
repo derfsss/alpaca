@@ -92,7 +92,7 @@ fn the_files_are_counted_and_the_installer_is_made() {
     assert_eq!(p.found["files/**"].as_ref().unwrap().len(), 2);
     h.get_by_label("data/a.txt");
     click(&mut h, "Check and build");
-    click(&mut h, "Make the installer");
+    click(&mut h, "Build the installer");
     wait(&mut h, "the installer", |s| s.built.is_some());
     assert!(h.state().built.as_ref().unwrap().is_ok(), "{:?}", h.state().built);
     assert!(d.join("Install_MyProgram").is_file());
@@ -132,7 +132,7 @@ fn the_files_are_counted_and_the_installer_is_made() {
     wait(&mut h, "the installer", |s| s.package.is_some());
     h.state_mut().leave(After::Close);
     h.run_steps(3);
-    h.get_by_label_contains("Save the changes?");
+    h.get_by_label_contains("You have unsaved changes.");
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn the_text_of_a_page_shows_in_the_preview() {
     assert_eq!(h.state().project.as_ref().unwrap().doc.as_ref().unwrap().count("page.1.field"), 2);
     // The changes are only given up after a question.
     click(&mut h, "New");
-    h.get_by_label_contains("Save the changes?");
+    h.get_by_label_contains("You have unsaved changes.");
     click(&mut h, "Cancel");
     assert!(h.state().project.is_some());
     click(&mut h, "New");
@@ -257,7 +257,7 @@ fn a_new_installer_is_made_from_the_answers() {
     h.state_mut().picked(Want::NewFolder, vec![d.join("installer")]);
     h.run_steps(3);
     picture(&mut h, "new");
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     let p = h.state().project.as_ref().expect("it is open");
     assert!(p.error.is_none() && p.toml.text().contains("from = \"../files/**\"") && p.toml.text().contains("org.example.files"), "{:?} {}", p.error, p.toml.text());
 }
@@ -545,24 +545,24 @@ fn a_new_installer_for_each_kind() {
     choose(&mut h, "Licence", "GNU General Public License 3");
     write(&mut h, "Name:", "Port");
     h.state_mut().new.as_mut().unwrap().1 = Some(d.join("x"));
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     assert!(h.state().said.as_ref().is_some_and(|s| s.0 && s.1.contains("later versions")), "{:?}", h.state().said);
     for (w, high) in [(1400.0, 800.0), (640.0, 480.0)] {
         h.set_size(vec2(w, high));
         h.run_steps(4);
         picture(&mut h, if w > 700.0 { "new-kind" } else { "new-kind-640" });
-        assert!(high < 700.0 || h.get_by_label("Make it").rect().top() > h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Save it in:").rect().bottom() + 5.0);
+        assert!(high < 700.0 || h.get_by_label("Create").rect().top() > h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Save it in:").rect().bottom() + 5.0);
     }
     h.set_size(vec2(1400.0, 800.0));
     h.run_steps(4);
     choose(&mut h, "Versions", "Only this version");
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     assert!(h.state().said.as_ref().is_some_and(|s| s.1.contains("your name")));
     write(&mut h, "Copyright:", "2026 Me");
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     assert!(h.state().said.as_ref().is_some_and(|s| s.1.contains("source code")));
     write(&mut h, "Source code:", "{drawer}/Source");
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     assert!(h.state().project.is_some() && toml(&h).contains("GPL-3.0-only"), "{:?}", h.state().said);
     for t in &alpaca::new::TEMPLATES {
         let f = d.join(t.name);
@@ -588,7 +588,7 @@ fn an_identifier_is_remembered() {
     let id = |h: &mut H, t: &str| { let a = h.state_mut().new.as_mut().unwrap(); a.0.id = t.into(); a.2 = true; h.run_steps(2) };
     id(&mut h, "com.github.me.one");
     h.state_mut().new.as_mut().unwrap().1 = Some(d.join("one"));
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     assert!(toml(&h).contains("com.github.me.one") && toml(&h).contains("instructions = true"), "{}", toml(&h));
     // Also after the program was started again.
     let mut h = window(None);
@@ -600,11 +600,11 @@ fn an_identifier_is_remembered() {
     picture(&mut h, "instructions");
     let own = "Own instructions:";
     assert!(h.query_by_role_and_label(egui::accesskit::Role::TextInput, own).is_none());
-    h.get_by_label("Add instructions for doing it by hand").click();
+    h.get_by_label("Add manual installation instructions").click();
     h.run_steps(4);
     assert!(!toml(&h).contains("instructions = true") && h.query_by_role_and_label(egui::accesskit::Role::TextInput, own).is_some());
     write(&mut h, own, "manual.txt");
-    assert!(h.query_by_label("Add instructions for doing it by hand").is_none());
+    assert!(h.query_by_label("Add manual installation instructions").is_none());
     let _ = std::fs::remove_file(own_file().unwrap());
 }
 
@@ -787,11 +787,11 @@ fn a_download_and_another_programs_drawer() {
     h.run_steps(4);
     assert_eq!(toml(&h), was);
     click(&mut h, "Program");
-    h.get_by_label("It goes into another program's drawer").click();
+    h.get_by_label("Install into another program's drawer").click();
     h.run_steps(4);
     assert!(toml(&h).contains("[part_of]\nid = \"\"\nname = \"\"\nfile = \"\""), "{}", toml(&h));
-    write(&mut h, "That program:", "Game");
-    h.get_by_label("It goes into another program's drawer").click();
+    write(&mut h, "Other program:", "Game");
+    h.get_by_label("Install into another program's drawer").click();
     h.run_steps(4);
     assert_eq!(toml(&h), was);
 }
@@ -977,7 +977,7 @@ fn made(h: &mut H, d: &Path, name: &str) {
     h.run_steps(3);
     assert_eq!(h.state().project.as_ref().unwrap().error, None, "{}", toml(h));
     click(h, "Check and build");
-    click(h, "Make the installer");
+    click(h, "Build the installer");
     wait(h, "the installer", |s| s.busy.is_none() && s.built.is_some());
     if let Some(Err(e)) = &h.state().built { panic!("{e}\n{}", toml(h)) }
     std::fs::copy(d.join("alpaca.toml"), d.join(format!("{name}.toml"))).unwrap();
@@ -1025,7 +1025,7 @@ fn packages_for_an_amiga() {
     h.run_steps(4);
     fill(&mut h, "To:", "{drawer}/extra");
     fill(&mut h, "Comment:", "made with the forms");
-    pick_last(&mut h, "Restart", "A warm one");
+    pick_last(&mut h, "Restart", "Warm restart");
 
     click(&mut h, "Pictures and icons");
     click(&mut h, "Add icon");
@@ -1140,8 +1140,8 @@ fn packages_for_an_amiga() {
     fill(&mut h, "Name:", "Studio Addon");
     fill(&mut h, "Drawer:", "StudioTest");
     fill(&mut h, "Identifier:", "org.alpaca.studioaddon");
-    tick(&mut h, "It goes into another program's drawer");
-    fill(&mut h, "That program:", "Studio Test");
+    tick(&mut h, "Install into another program's drawer");
+    fill(&mut h, "Other program:", "Studio Test");
     fill(&mut h, "Its identifier:", "org.alpaca.studiotest");
     fill(&mut h, "A file of it:", "Prog");
     made(&mut h, &d, "addon");
@@ -1278,7 +1278,7 @@ fn undo_works_in_every_section() {
     type Do = fn(&mut H);
     let actions: [(&str, Section, Do); 22] = [
         ("Program", Section::Program, |h| fill(h, "Name:", "Another")),
-        ("Program", Section::Program, |h| tick(h, "It goes into another program's drawer")),
+        ("Program", Section::Program, |h| tick(h, "Install into another program's drawer")),
         ("Program", Section::Program, |h| fill(h, "Date of the files:", "2026-01-01")),
         ("Files", Section::Files, |h| click(h, "Add component")),
         ("Files", Section::Files, |h| { let f = h.state().project.as_ref().unwrap().root.join("files"); h.state().send.send(Done::Picked(Want::Folder(0), vec![f.join("data"), f])).unwrap(); h.run_steps(3) }),
@@ -1388,7 +1388,7 @@ fn a_build_is_stopped() {
     std::fs::write(d.join("files/large"), (0..24 << 20).map(|_| { n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (n >> 56) as u8 }).collect::<Vec<_>>()).unwrap();
     let mut h = window(Some(d.join("alpaca.toml")));
     click(&mut h, "Build");
-    assert_eq!(h.state().busy, Some("Making the installer"));
+    assert_eq!(h.state().busy, Some("Building the installer"));
     std::thread::sleep(Duration::from_millis(300));
     click(&mut h, "Stop");
     let start = Instant::now();
@@ -1511,7 +1511,7 @@ fn a_template_is_opened() {
     h.state_mut().picked(Want::NewFolder, vec![d.join("made")]);
     h.run_steps(3);
     picture(&mut h, "template-new");
-    click(&mut h, "Make it");
+    click(&mut h, "Create");
     let p = h.state().project.as_ref().unwrap_or_else(|| panic!("{:?}", h.state().said));
     let doc = p.doc.as_ref().unwrap();
     assert!(p.error.is_none() && doc.text("package.name").unwrap() == "New One" && doc.text("package.drawer").unwrap() == "New One" && doc.text("package.id").unwrap().ends_with(".newone"), "{:?}\n{}", p.error, p.toml.text());

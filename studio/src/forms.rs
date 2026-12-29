@@ -189,8 +189,8 @@ impl Studio {
     fn finish(&mut self, ui: &mut Ui) {
         let free = self.busy.is_none();
         react::title(ui, "Check and build");
-        weak(ui, "Each of these saves the changes first.");
-        match react::buttons(ui, &[("_Look for missing files", String::new(), free), ("_Compare a test run...", String::new(), free), ("_Make the installer", String::new(), free)]) {
+        weak(ui, "Your changes are saved first.");
+        match react::buttons(ui, &[("_Look for missing files", String::new(), free), ("_Compare a test run...", String::new(), free), ("_Build the installer", String::new(), free)]) {
             Some(0) => self.check(None),
             Some(1) => self.pick(Want::Trace),
             Some(2) => self.build(),
@@ -200,12 +200,12 @@ impl Studio {
         react::scroll(ui, "results", false, false, |ui| {
             match &self.built {
                 Some(Ok((l, installer))) => {
-                    ui.label("The installer is made:");
+                    ui.label("The installer is ready:");
                     for t in l { ui.add(egui::Label::new(t).wrap()); }
                     ui.horizontal(|ui| {
-                        if react::button(ui, "_Open its folder", true).clicked() && let Some(p) = &self.project { show_folder(&p.root) }
+                        if react::button(ui, "_Open its drawer", true).clicked() && let Some(p) = &self.project { show_folder(&p.root) }
                         #[cfg(target_os = "amigaos")]
-                        if let Some(f) = installer && react::button(ui, "_Start it", true).on_hover_text("It is the real installer: it installs the program on this Amiga").clicked() && !eframe::start(f) {
+                        if let Some(f) = installer && react::button(ui, "_Start it", true).on_hover_text("Starts the real installer, which installs the program on this Amiga").clicked() && !eframe::start(f) {
                             self.said = Some((true, "The installer can't be started".into()));
                         }
                         #[cfg(not(target_os = "amigaos"))]
@@ -213,7 +213,7 @@ impl Studio {
                     });
                 }
                 Some(Err(e)) => wrong(ui, e),
-                None if self.checked.is_none() => weak(ui, "Nothing has been made or checked yet. \"Compare a test run\" reads the file that AlpacaTrace wrote on a test Amiga: it shows what the program really opened."),
+                None if self.checked.is_none() => weak(ui, "Nothing has been checked or built yet. \"Compare a test run\" is for experts: it reads the file that AlpacaTrace wrote on a test Amiga, and shows which files the program really opened."),
                 None => {}
             }
             let mut add: Option<(&str, String)> = None;
@@ -222,7 +222,7 @@ impl Studio {
             match &self.checked {
                 Some(Ok(l)) => {
                     let missing: Vec<_> = l.iter().filter_map(|f| if let Finding::Missing { name, by, certain } = f { Some((name, by, *certain)) } else { None }).filter(|m| !answered(m.0)).collect();
-                    for (certain, about) in [(true, "These are missing. Programs in the package can't start without them:"), (false, "Perhaps these are missing. A program has their names in it, but it may work without them:")] {
+                    for (certain, about) in [(true, "Missing. Programs in the package can't start without these:"), (false, "Possibly missing. A program mentions these names, but it may work without them:")] {
                         if !missing.iter().any(|m| m.2 == certain) { continue }
                         ui.add_space(6.0);
                         ui.add(egui::Label::new(about).wrap());
@@ -262,22 +262,22 @@ pub fn show_folder(f: &std::path::Path) {
 
 fn program(ui: &mut Ui, f: &mut Form) {
     react::title(ui, "Program");
-    f.text(ui, "package.name", "Name", "As the user sees it", "My Program", true);
+    f.text(ui, "package.name", "Name", "The name that the user sees", "My Program", true);
     f.text(ui, "package.version", "Version", "major.minor, or with a third number", "1.0", true);
-    f.text(ui, "package.drawer", "Drawer", "The name of the drawer that the program gets", "MyProgram", true);
-    f.text(ui, "package.id", "Identifier", "Updating and uninstalling use it, so never change it after the first release", "com.github.yourname.yourprogram", true);
+    f.text(ui, "package.drawer", "Drawer", "The drawer that is created for the program", "MyProgram", true);
+    f.text(ui, "package.id", "Identifier", "Updates and uninstalling use it, so never change it after the first release", "com.github.yourname.yourprogram", true);
     example_id(ui, &get(f.p, "package.id"));
     react::title(ui, "Installer");
     field_of("output.make");
     row(ui, "Make", "The .lha holds the installer and its icon", |ui, _| {
         let was = f.p.doc.as_ref().map(|d| d.list("output.make")).filter(|l| !l.is_empty()).unwrap_or(vec!["file".into()]);
         let (mut one, mut lha) = (was.iter().any(|k| k == "file"), was.iter().any(|k| k == "lha"));
-        let changed = react::check(ui, &mut one, "The installer alone", "").changed() | react::check(ui, &mut lha, "An .lha with it", "").changed();
+        let changed = react::check(ui, &mut one, "The installer", "").changed() | react::check(ui, &mut lha, "An .lha archive", "").changed();
         if changed && (one || lha) { f.p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
     });
-    f.text(ui, "output.name", "Its name", "What comes after Install_. Without it, that is the name of the drawer", &get(f.p, "package.drawer"), false);
+    f.text(ui, "output.name", "File name", "The part after Install_. If it is empty, the name of the drawer is used", &get(f.p, "package.drawer"), false);
     field_of("package.date");
-    row(ui, "Date of the files", "All files get this date, so the same files always make the same installer. Without it each file keeps its own", |ui, l| {
+    row(ui, "Date of the files", "All files get this date, so the same files always give the same installer. If it is empty, each file keeps its own date", |ui, l| {
         let id = ui.scope_id().with("date");
         let now = get(f.p, "package.date");
         let mut t = ui.data(|d| d.get_temp::<(String, String)>(id)).filter(|x| x.0 == now).map_or(now.clone(), |x| x.1);
@@ -287,26 +287,26 @@ fn program(ui: &mut Ui, f: &mut Form) {
     });
     let own = !get(f.p, "package.manual").is_empty();
     if !own {
-        f.check(ui, "package.instructions", "Add instructions for doing it by hand", "How to install and remove it without the installer. People who unpack the installer get them, as \"Manual installation.txt\". Alpaca writes them each time the installer is made", false);
+        f.check(ui, "package.instructions", "Add manual installation instructions", "How to install and remove the program without the installer. Anyone who unpacks the installer gets them as \"Manual installation.txt\". Alpaca writes them each time you build", false);
     }
-    if own || yes(f.p, "package.instructions") != Some(true) { f.file(ui, "package.manual", "Own instructions", "A text of yours about installing and removing it by hand, in place of the one by Alpaca", false) }
+    if own || yes(f.p, "package.instructions") != Some(true) { f.file(ui, "package.manual", "Own instructions", "Your own text about manual installation and removal, used instead of Alpaca's", false) }
     react::title(ui, "On the user's Amiga");
     let pack = f.p.doc.as_ref().is_some_and(|d| d.has("part_of"));
     row(ui, "", "", |ui, _| {
         let mut on = pack;
-        react::check(ui, &mut on, "It goes into another program's drawer", "").on_hover_text("For levels, languages and other additions with an installer of their own");
+        react::check(ui, &mut on, "Install into another program's drawer", "").on_hover_text("For add-ons that have their own installer, such as levels or languages");
         if on != pack { if on { f.p.set_many(&[("part_of.id", "".into()), ("part_of.name", "".into()), ("part_of.file", "".into())]) } else { f.p.remove("part_of") } }
     });
     if pack {
-        f.text(ui, "part_of.name", "That program", "Its name, for sentences such as: MyGame is not in this drawer", "MyGame", true);
+        f.text(ui, "part_of.name", "Other program", "Its name, for messages such as: MyGame is not in this drawer", "MyGame", true);
         f.text(ui, "part_of.id", "Its identifier", "The one in the program's own Alpaca package", "com.github.yourname.mygame", true);
         f.text(ui, "part_of.file", "A file of it", "In its drawer. It shows that the program is there if it was installed without Alpaca", "MyGame", true);
     }
-    if !pack || !get(f.p, "package.place").is_empty() { f.text(ui, "package.place", "Fixed place", "Only for things that always go to the same place. The user isn't asked then", "none: the user chooses the drawer", false) }
+    if !pack || !get(f.p, "package.place").is_empty() { f.text(ui, "package.place", "Fixed place", "Only for files that always go to the same place. The user isn't asked", "empty: the user chooses the drawer", false) }
     if get(f.p, "package.place").is_empty() && !pack || !get(f.p, "package.suggest").is_empty() { f.text(ui, "package.suggest", "Suggested place", "For a program that people expect somewhere else, such as SYS:. The user can choose another", "Work:", false) }
-    f.choice(ui, "package.backups", "Replaced files", "Files of others that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
-    f.choice(ui, "package.restart", "Restart", "", &[("auto", "Alpaca finds out if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
-    f.check(ui, "package.uninstall", "It can be uninstalled", "Leave this out only for what the Amiga may need to start, such as a graphics driver", true);
+    f.choice(ui, "package.backups", "Replaced files", "Files of other programs that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
+    f.choice(ui, "package.restart", "Restart", "", &[("auto", "Only if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
+    f.check(ui, "package.uninstall", "The program can be uninstalled", "Switch this off only for files that the Amiga may need to start, such as a graphics driver", true);
 }
 
 fn files(ui: &mut Ui, f: &mut Form) {
@@ -336,11 +336,11 @@ fn files(ui: &mut Ui, f: &mut Form) {
     };
     let list = format!("{of}.files");
     let (add, i) = f.list(ui, &list, "files", 95.0, &[("From", 3.0), ("To", 2.0), ("Found", 1.6)], &line, &["Batch...", "Add files..."]);
-    weak(ui, "\"Batch\" adds everything in a folder, with the folders in it. Files that you put there later are included, too.");
+    weak(ui, "\"Batch\" adds a whole drawer and everything in it. Files that you put there later are included automatically.");
     if let Some(n) = add { f.pick = Some(if n == 0 { Want::Folder(c) } else { Want::Files(c) }) }
     let Some(i) = i else { return };
     let at = format!("{list}.{i}");
-    f.text(ui, &format!("{at}.from"), "From", "A file, or a pattern: * means any name, and ** goes into folders too", "files/**", true);
+    f.text(ui, &format!("{at}.from"), "From", "A file, or a pattern: * means any name, and ** includes the drawers inside", "files/**", true);
     field_of("component.files.to");
     row(ui, "To", "", |ui, l| {
         let mut t = get(f.p, &format!("{at}.to"));
@@ -360,7 +360,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
     if let Some((drawer, _)) = special(&get(f.p, &format!("{at}.to"))) { weak(ui, format!("{drawer} is a special drawer, so the installer asks the user to agree to these files.")) }
     f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
-    f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Alpaca finds out if it is needed"), ("none", "Not because of these files"), ("warm", "A warm one"), ("cold", "A cold one: for files in SYS:Kickstart")]);
+    f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Only if it is needed"), ("none", "Not because of these files"), ("warm", "Warm restart"), ("cold", "Cold restart: for files in SYS:Kickstart")]);
     f.text(ui, &format!("{at}.comment"), "Comment", "The comment of the files, as AmigaOS shows it", "none", false);
     match f.p.found.get(&get(f.p, &format!("{at}.from"))) {
         None => weak(ui, "Looking for the files..."),
@@ -407,7 +407,7 @@ fn pages(ui: &mut Ui, f: &mut Form) {
     let (_, at) = f.list(ui, "page", "page", 129.0, &[("Title", 2.0), ("Kind", 2.0), ("Text", 2.0)], &line, &[]);
     *f.page = f.at["page"];
     field_of("page.type");
-    row(ui, "Add a page", "Alpaca adds the pages for components, the drawer and the installation by itself", |ui, _| {
+    row(ui, "Add a page", "Alpaca adds the pages for components, the drawer and the installation automatically", |ui, _| {
         let free = free_kinds(f.p);
         let w = ui.available_width();
         if let Some(i) = react::chooser(ui, "Add a page", "Choose its kind", &free.iter().map(|k| kind_name(k)).collect::<Vec<_>>(), w) { new_page(f.p, free[i], None); *f.page = count(f.p, "page") - 1 }
@@ -637,7 +637,7 @@ fn download(ui: &mut Ui, f: &mut Form, of: &str) {
 
 fn earlier(ui: &mut Ui, f: &mut Form) {
     react::title(ui, "Old installations");
-    weak(ui, "Alpaca updates its own installations by itself. This is for a program that was distributed without Alpaca before.");
+    weak(ui, "Alpaca updates its own installations automatically. Use this if your program was distributed without Alpaca before.");
     let was = f.p.doc.as_ref().is_some_and(|d| d.has("earlier"));
     let mut on = was;
     react::check(ui, &mut on, "Look for an installation made without Alpaca", "");
@@ -669,7 +669,7 @@ fn earlier(ui: &mut Ui, f: &mut Form) {
 
 fn everything(ui: &mut Ui, p: &mut Project) {
     react::title(ui, "All settings");
-    weak(ui, "The file alpaca.toml itself. Everything can be changed here too, and README.md explains it. Comments and the order of the lines stay as they are.");
+    weak(ui, "This is the file alpaca.toml. You can change everything here, too, and the guide explains each setting. Comments and the order of the lines are kept.");
     let mut t = p.toml.text().to_string();
     react::scroll(ui, "all settings", true, true, |ui| {
         let r = react::edit(ui, TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(38));

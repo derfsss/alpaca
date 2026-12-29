@@ -1,6 +1,6 @@
 [package]
 name = "alpaca"
-description = "Makes self-running installers for AmigaOS 4"
+description = "Creates installers for AmigaOS 4 software"
 # Only for Cargo. The real version is the number of commits, see builder/version.rs.
 version = "1.0.0"
 edition = "2024"

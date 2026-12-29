@@ -1,0 +1,345 @@
+# Alpaca Studio Guide
+
+@CREDIT@
+
+Alpaca Studio creates installers for AmigaOS 4 software. Choose your files, design the pages, and build one file that your users can double-click to install your program, and to remove it later.
+
+This guide is for beginners. You don't need to know how to program, and you don't need to have made an installer before. If you want to see results quickly, go straight to [Your first installer](#your-first-installer). It takes only a few steps, and you don't need any files of your own to try it.
+
+## What Alpaca Studio does
+
+If you want to share a program, your users have to get its files into the right places. Some files belong in the program's own drawer. Others, such as libraries, belong in system drawers. Doing this by hand is slow, and mistakes are easy to make.
+
+An **installer** does this work for them. With Alpaca Studio you build one without writing any code:
+
+1. You tell Alpaca Studio which files belong to your program.
+2. You write the text of the pages, for example a short welcome.
+3. You press **Build** and get one file, for example `Install_MyProgram`.
+
+You give this file to your users. They double-click it, and your pages guide them through the installation. They don't need Alpaca Studio, and they don't need to install anything else first to run the installer.
+
+Every installer that you build can also:
+
+- **update** an older version, and keep the settings that the user changed
+- **put everything back** if something goes wrong or the user cancels
+- **uninstall** the program completely
+- **check for missing libraries** and tell the user where to get them
+- show its pages in other languages, if you add translations
+
+You can use Alpaca Studio for programs, games, Shell commands, libraries, add-ons and documents.
+
+## Before you start
+
+### What you need
+
+- AmigaOS 4.1 Final Edition Update 3 or newer
+- `clib4.library` 2.6 or newer
+- About 40 MB of free disk space
+
+`clib4.library` is a free system library. You can download it from [OS4Depot](https://os4depot.net/?function=showfile&file=development/library/misc/clib4.lha), and the instructions in its archive explain how to install it. Alpaca Studio can't start without it. Only Alpaca Studio needs it: the installers that you build work without it.
+
+### Installing Alpaca Studio
+
+1. Double-click `Install_AlpacaStudio`.
+2. Follow the pages. You can choose the drawer and leave out optional parts.
+3. One part, the Shell command `alpaca`, goes into the system drawer `C:`. The installer asks for your permission before it puts a file there. If you don't want the command, leave out "alpaca, for the Shell".
+
+To start Alpaca Studio, double-click its icon in the drawer that you chose.
+
+## Your first installer
+
+Follow these steps once, and you will know the most important parts of Alpaca Studio. The example works without any files of your own.
+
+### Step 1: Start a new package
+
+Start Alpaca Studio and press **New installer...**
+
+![The start page of Alpaca Studio](start.png)
+
+A window opens and asks about your program. Your answers become a **package**: a drawer that holds your settings and texts. You work on the package, and Alpaca Studio builds the installer from it.
+
+### Step 2: Answer the questions
+
+![The questions for a new package](new.png)
+
+- **Kind:** choose what describes your software best. For now, keep "A single program".
+- **Program files:** the drawer that contains your program. For this first try, leave it empty: Alpaca Studio then uses an example file.
+- **Name:** enter `My Program`.
+- **Version:** keep the version that is there.
+- **Identifier:** a unique name that Alpaca uses to recognise your program. For a first try, you can leave it as it is. [Releasing your program](#releasing-your-program) explains how to choose a real one.
+- **Licence:** what other people may do with your program. "My own text" is fine for now.
+- **Save it in:** press the drawer button beside it, and choose a new or empty drawer for the package.
+
+Now press **Create**. Your package opens.
+
+### Step 3: Write the welcome page
+
+1. Click **Pages** in the list on the left.
+2. Choose the page "Welcome".
+3. Change the text in the field "Text of the page". Say in one or two sentences what your program does.
+
+![Writing the welcome page, with the preview beside it](pages.png)
+
+The **preview** on the right shows the page as your users will see it. It changes while you type.
+
+### Step 4: Look at the whole installer
+
+Press **Preview** in the toolbar, or the F5 key. Use the arrows below the page to go through the installer from the first page to the last. Nothing is installed: this is only a preview. Press **Preview** again to go back.
+
+### Step 5: Build the installer
+
+Press **Build** in the toolbar. Alpaca Studio saves your changes and builds the installer. The result shows where it is.
+
+![The finished installer](build.png)
+
+### Step 6: Try it
+
+Press **Start it**. This starts the real installer, so it really installs the example on your Amiga. Follow the pages to the end.
+
+![An installer that was built with Alpaca Studio](installer.png)
+
+To remove the example again, open the drawer that it was installed in and double-click the **Uninstall** icon.
+
+That's all. For your own program, start again with **New...** and choose the drawer that contains your program in step 2.
+
+## The window
+
+![The window of Alpaca Studio](window.png)
+
+- **The toolbar** at the top has the actions that you need most: New, Open, Save, Undo, Redo, Check, Build, Preview, Tree and Unpack. If you point at a button, a short help text appears.
+- **The settings** on the left are the chapters of your package. Click one to see its settings in the middle.
+- **The preview** on the right shows the pages of the installer. The arrows below it go from page to page.
+- **The last line** tells you if something is missing. "The settings are complete" means that you can build.
+
+You can undo every step with **Undo**, also after saving.
+
+These are the settings. A simple program only needs the first three.
+
+| Settings | What they are for |
+|---|---|
+| Program | The program's name and version, and where it is installed |
+| Files | What is installed, and what the user can choose |
+| Pages | The welcome text, your licence, questions and the last page |
+| Licences | Licences of other people's code in your program |
+| Pictures and icons | A banner for the installer, and icons for the drawer and the programs |
+| Requirements | Libraries, files and memory that your program needs |
+| Updating | Older installations, and files that belong to the user |
+| System | Assigns, startup lines, variables, text files and Shell commands |
+| Workbench | The context menu, AmiDock and web addresses |
+| Languages | Translations of your texts and pages |
+| Script | Advanced: for what the other settings can't do |
+| Check and build | Finding missing files, and building the installer |
+| All settings | Advanced: the settings file itself |
+
+## Adding your files
+
+Open **Files** in the list on the left.
+
+![The files of a package](files.png)
+
+### Adding files and drawers
+
+- **Add files...** adds single files.
+- **Batch...** adds a whole drawer and everything in it. This is the easiest way for most programs. If you add files to that drawer later, the next installer has them, too.
+
+The files in your own drawer are never changed.
+
+### Where files go
+
+Each entry has a setting **To**. If it is empty, the files go to the program's own drawer, which is right for most files.
+
+If Alpaca Studio recognises a file that has a usual place on AmigaOS, it suggests that place. For a library, for example, it offers the button "Use LIBS:".
+
+### Special drawers
+
+You can install files anywhere on the system volume `SYS:`. Some drawers are special, because AmigaOS or all other programs use the files in them. These are `C`, `Classes`, `Devs`, `Kickstart`, `L`, `Libs`, `S`, `SObjs` and `System`, and the top level of `SYS:` itself.
+
+If your package puts files there, the installer shows them to the user and asks for permission. This happens automatically, once for each of these drawers. If the user doesn't agree, nothing is installed. So put a file there only if your program really needs it.
+
+### Optional parts
+
+A **component** is a part of your package that the user can leave out, for example extra levels or a manual. Press **Add** beside the list of components, give the new component a name, and add its files. "Always installed" is for the parts that nobody can leave out, such as the program itself.
+
+## Designing the pages
+
+Open **Pages** in the list on the left. There are five kinds of pages:
+
+| Kind | What it is for |
+|---|---|
+| Text | A welcome, or anything that the user should know before the installation |
+| Licence | Your licence. You decide whether the user has to agree to it |
+| Questions | Text fields, yes or no, or a list of choices. The installer can write the answers into your program's settings |
+| Under the progress bar | Something to read while the files are installed |
+| Last page | What to do next, for example how to start the program |
+
+Alpaca adds the other pages automatically: for the components, the drawer and the installation.
+
+### Formatting text
+
+A page can have headings, bold text, lists, links and pictures. You type them like this:
+
+| You type | It becomes |
+|---|---|
+| `# Title` | A large heading |
+| `## Heading` | A smaller heading |
+| `**bold**` | Bold text |
+| `*italic*` | Italic text |
+| `- one` | A line of a list |
+| `[our page](https://example.org)` | A link to a web page |
+| `![](picture.png)` | A PNG picture, from the drawer of the package |
+
+### Everything that can happen
+
+An installation doesn't always go the same way: a library may be missing, or an older version may be there. **Tree** in the toolbar shows all of these cases in one picture. Point at a box to read about it, and double-click a box to see its page.
+
+![The decision tree](tree.png)
+
+You don't have to do anything for these cases, because Alpaca handles them. The tree helps you to see what your users will see.
+
+## Checking and testing
+
+### Finding missing files
+
+Press **Check** in the toolbar. Alpaca Studio looks into your programs, and lists the libraries and other files that they need but your package doesn't have. For each one, choose one of these:
+
+- Add the file to your package, if its licence allows it.
+- Press **The user needs it**. The installer then checks for the file and tells the user if it is missing. In **Requirements** you can add a note that says where to get it.
+- Press **It isn't needed**, if you know that your program works without it.
+
+### Testing before a release
+
+Your own Amiga already has everything that your program needs, so problems may not show there. If you can, test on a second Amiga or a freshly installed system:
+
+1. Install the program, and start it.
+2. Install it again. Your settings should stay.
+3. Uninstall it, and look whether anything is left.
+
+If an installation fails, everything is put back as it was. The installer then writes a report into `RAM:`, with a name that ends in `-problem.txt`. Ask your users for this file if they tell you about a problem.
+
+## Releasing your program
+
+### Before the first release
+
+- **Identifier:** updates and uninstalling need it, so it must be unique, and it must never change. Write a web address that belongs to you backwards, and add the program's name. If your page is `github.com/anna`, use `com.github.anna.myprogram`.
+- **Version:** use a new and higher number for each release.
+- **Licence:** say what people may do with your program. If you use other people's code, add its licence in **Licences**.
+- **Drawer:** the name of the drawer that is created for the program.
+
+### The files that you build
+
+| File | What it is for |
+|---|---|
+| `Install_MyProgram` | The installer. It is complete, and this one file is enough |
+| `My-Program-1.0-Install.lha` | An archive with the installer and its icon. Use this for downloads, and for OS4Depot |
+
+A file that comes from the internet without an archive can lose its icon and its protection bits, so users can't always double-click it. The archive avoids this. You choose what is built in **Program**.
+
+### Releasing a new version
+
+1. Open the package. **History** in the menu "Project" has the last ones.
+2. Change the version in **Program**.
+3. Put the new files where the old ones were.
+4. Press **Build**.
+
+The new installer finds the old version by its identifier and updates it. Files that the user changed are kept.
+
+## What your users see
+
+- **Installing:** a double-click starts the installer. Your users read your pages, choose a drawer, and press **Install**. Nothing is changed before that.
+- **Updating:** they start the new installer. It finds the installed program and suggests an update.
+- **Repairing:** they start the same installer again. If installed files were changed or damaged, it offers to put them back.
+- **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer, or start `SYS:Alpaca/Alpaca`, which lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
+- **Unpacking:** the button **Unpack...** gets the files out without installing them. A text file, `Manual installation.txt`, then explains where each file belongs.
+
+The first installer creates the drawer `SYS:Alpaca`. It contains the records that are needed for updating and uninstalling.
+
+## Templates
+
+A **template** is a starting point for a new package. Alpaca Studio has one for each kind of software: for example for a game, for a Shell command, and for a library.
+
+- To use one, choose **Open template...** in the menu "Project".
+- To keep your own package as a template, choose **Save as template...**
+
+The templates are in the drawer `Templates`, beside Alpaca Studio.
+
+Two finished examples are in the drawer `Examples`. Open `weather/alpaca.toml` to see a package with questions and a translation, and `pages/alpaca.toml` for one with pictures.
+
+## Questions and answers
+
+### Alpaca Studio doesn't start
+
+Check whether `clib4.library` 2.6 or newer is installed. Open a Shell window and enter:
+
+    Version clib4.library
+
+If AmigaOS can't find it, or shows an older version, [Before you start](#before-you-start) says where to get it.
+
+### Do my users need Alpaca Studio or clib4.library?
+
+No. Each installer is complete.
+
+### May I use it for commercial software?
+
+Yes. Alpaca Studio is under the MIT licence. You can choose any licence for your own program.
+
+### Can I change an installer after I built it?
+
+Change the package and build again. The installer itself can't be changed.
+
+### I only have an old installer, and want its files
+
+Choose **Unpack an installer...** in the menu "Project". It gets the files out of any installer that was built with Alpaca.
+
+### Someone released my program without Alpaca before. Can the installer update it?
+
+Yes. Open **Updating**, switch on "Look for an installation made without Alpaca", and enter the name of the program. The installer then looks for it and suggests to update it.
+
+### Why does the installer ask about a special drawer?
+
+A file in such a drawer can affect the whole Amiga. The user decides whether to allow it. A package can't switch this question off.
+
+### Building takes a long time
+
+Alpaca compresses your files as much as possible, and this takes time for large programs. You can go on using Alpaca Studio meanwhile. **Stop** in the last line ends it.
+
+## Words used in this guide
+
+| Word | Meaning |
+|---|---|
+| Package | The drawer with your settings, texts and pictures. You work on this |
+| Installer | The finished file that you give to your users |
+| `alpaca.toml` | The file with the settings of a package. Alpaca Studio writes it for you |
+| Component | A part of the package that can be optional |
+| Identifier | The unique name of your program, such as `com.github.anna.myprogram` |
+| Template | A starting point for a new package |
+| Assign | A short name for a drawer, such as `LIBS:` |
+| Protection bits | What AmigaOS allows for a file, for example whether it can be started. Alpaca sets them for you |
+
+## For experts: the Shell
+
+The command `alpaca` does the same without a window. This is useful for scripts:
+
+    alpaca new MyGame game
+    alpaca build MyGame/alpaca.toml
+
+The first line starts a package from the template "game". The second one builds its installer. Enter `alpaca` alone to see all commands.
+
+Your installers can be used from the Shell, too. An installer that puts files into special drawers needs the word `AGREE` there, because it can't ask:
+
+    Install_MyGame TO Work:Games/MyGame AGREE
+
+[The settings file](Settings.md) explains every line of `alpaca.toml`, and [Scripts](Scripts.md) explains how to add your own steps to an installation.
+
+## Removing Alpaca Studio
+
+Double-click the **Uninstall** icon in its drawer. It asks whether to keep your settings and your templates. The packages and installers that you made elsewhere are never touched.
+
+## Licence
+
+Copyright (c) 2026 Richard Gibbs. Alpaca Studio is under the MIT licence. The text is in the file `LICENSE`. Alpaca Studio contains software by other people. The file `LICENCES-AMIGA.txt` lists it with its licences, and so does **About...** in the menu "Project".
+
+## Gifts
+
+Alpaca Studio is free. If you would like to send a gift, please use [paypal.me/derfsss](https://paypal.me/derfsss).
+
+Thank you.

@@ -38,13 +38,13 @@ impl Templates {
     /// Gives the template that was chosen, or None in it when the window is closed.
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Option<PathBuf>> {
         let all = ctx.content_rect().size();
-        let done = react::panel(ctx, "Open template", egui::vec2(620.0f32.min(all.x - 20.0), 420.0f32.min(all.y - 20.0)), &["_Use it", "_Show folder", "_Cancel"], |ui| {
+        let done = react::panel(ctx, "Open template", egui::vec2(620.0f32.min(all.x - 20.0), 420.0f32.min(all.y - 20.0)), &["_Use it", "_Show drawer", "_Cancel"], |ui| {
             react::title(ui, "Templates");
             crate::forms::weak(ui, format!("From {}", self.folder.show()));
-            crate::forms::weak(ui, "A new installer begins as a copy of the template. A folder with an alpaca.toml in it is one, so you can add your own.");
+            crate::forms::weak(ui, "A template is a starting point: your package begins as a copy of it. Every drawer with an alpaca.toml is a template, so you can add your own.");
             let h = ui.available_height() - 24.0;
             if let Some(i) = react::list(ui, "templates", h, &[("Name", 0.3), ("For", 0.7)], self.list.len(), &|i| { let t = &self.list[i]; react::Row { cells: vec![t.name.clone(), t.wrong.clone().unwrap_or(t.about.clone())], wrong: t.wrong.is_some(), ..Default::default() } }, Some(self.at)) { self.at = i }
-            ui.label(match self.list.get(self.at) { None => "There are no templates in the folder.".into(), Some(t) if t.wrong.is_some() => "This one can't be used: there is a mistake in its settings.".to_string(), Some(t) => t.file.strip_prefix(&self.folder).unwrap_or(&t.file).show() });
+            ui.label(match self.list.get(self.at) { None => "There are no templates in the drawer.".into(), Some(t) if t.wrong.is_some() => "This one can't be used: there is a mistake in its settings.".to_string(), Some(t) => t.file.strip_prefix(&self.folder).unwrap_or(&t.file).show() });
         });
         match done {
             Some(0) => self.list.get(self.at).filter(|t| t.wrong.is_none()).map(|t| Some(t.file.clone())),
@@ -66,11 +66,11 @@ impl Save {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Option<bool>> {
         let there = self.folder.at(&self.name).is_dir();
         let alone = self.folder.at(format!("{}.toml", self.name)).is_file();
-        let why = alpaca::new::template_name(&self.name).err().filter(|_| !self.name.is_empty()).or(alone.then(|| "There is a .toml file with this name in the folder. Choose another name.".into()));
+        let why = alpaca::new::template_name(&self.name).err().filter(|_| !self.name.is_empty()).or(alone.then(|| "There is a .toml file with this name in the drawer. Choose another name.".into()));
         let buttons = [if there { "_Replace it" } else { "_Save" }, "_Cancel"];
         let done = react::panel(ctx, "Save as template", egui::vec2(560.0f32.min(ctx.content_rect().width() - 20.0), 250.0), &buttons, |ui| {
             react::title(ui, "New template");
-            crate::forms::row(ui, "Name", "How it is called in the list of templates", |ui, l| {
+            crate::forms::row(ui, "Name", "Its name in the list of templates", |ui, l| {
                 let w = ui.available_width();
                 let r = crate::forms::field(ui, &mut self.name, "My template", w, l);
                 if std::mem::take(&mut self.first) { r.request_focus() }
@@ -80,7 +80,7 @@ impl Save {
                 None if there => crate::forms::wrong(ui, "There is a template with this name already. All of its files are replaced, and Undo can't bring them back."),
                 None => {}
             }
-            crate::forms::weak(ui, "The whole folder of the package is copied, with your changes, but without finished installers. Files outside that folder aren't copied: the template uses them where they are.");
+            crate::forms::weak(ui, "The whole drawer of the package is copied, with your changes, but without finished installers. Files outside that drawer aren't copied: the template uses them where they are.");
             crate::forms::weak(ui, format!("It goes into {}", self.folder.show()));
         });
         let can = why.is_none() && !self.name.is_empty();

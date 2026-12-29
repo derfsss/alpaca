@@ -130,7 +130,7 @@ const PARTS: [(&str, &str, &str); 3] = [
 ];
 pub fn script(ui: &mut Ui, f: &mut Form) {
     react::title(ui, "Script");
-    weak(ui, "Only for what the other settings can't do, such as looking at the Amiga first. It is written in Lua. Uninstalling takes back what it adds, except for commands. docs/SCRIPTS.md has all functions.");
+    weak(ui, "Advanced: a script is only needed for what the other settings can't do, such as looking at the Amiga first. It is written in Lua. Uninstalling takes back what it adds, except for commands. The guide lists all functions.");
     let name = get(f.p, "scripts.file");
     if name.is_empty() {
         if react::button(ui, "_Add a script", true).clicked() {

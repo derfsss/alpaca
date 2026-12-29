@@ -35,19 +35,19 @@ const NAME: &str = concat!("Alpaca Studio ", env!("STUDIO_VERSION"));
 pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, System, Workbench, Languages, Script, Build, Text }
 impl Section { pub fn name(self) -> &'static str { SECTIONS.iter().find(|s| s.0 == self).unwrap().1 } }
 const SECTIONS: [(Section, &str, &str); 13] = [
-    (Section::Program, "Program", "Its name, its version and where it goes"),
-    (Section::Files, "Files", "What is installed, and the choices the user has"),
-    (Section::Pages, "Pages", "Welcome, licence, questions and the last page"),
-    (Section::Licences, "Licences", "Those of other people's code"),
-    (Section::Look, "Pictures and icons", "The banner and the icons"),
+    (Section::Program, "Program", "The program's name and version, and where it is installed"),
+    (Section::Files, "Files", "What is installed, and what the user can choose"),
+    (Section::Pages, "Pages", "What the user sees: welcome, licence, questions and the last page"),
+    (Section::Licences, "Licences", "Licences of other people's code in your program"),
+    (Section::Look, "Pictures and icons", "The banner, and icons for the drawer and the programs"),
     (Section::Needs, "Requirements", "What the user's Amiga needs"),
-    (Section::Earlier, "Updating", "Old installations, and what belongs to the user"),
+    (Section::Earlier, "Updating", "Older installations, and files that belong to the user"),
     (Section::System, "System", "Assigns, startup lines, variables, text files and commands"),
     (Section::Workbench, "Workbench", "The context menu, AmiDock and web addresses"),
-    (Section::Languages, "Languages", "Translations of the texts and pages"),
-    (Section::Script, "Script", "What only a script can do"),
-    (Section::Build, "Check and build", "Look for missing files, and make the installer"),
-    (Section::Text, "All settings", "The settings file itself"),
+    (Section::Languages, "Languages", "Translations of the installer's texts and pages"),
+    (Section::Script, "Script", "Advanced: for what the other settings can't do"),
+    (Section::Build, "Check and build", "Look for missing files, and build the installer"),
+    (Section::Text, "All settings", "Advanced: edit the settings file directly"),
 ];
 
 /// What a chosen file or folder is for.
@@ -154,15 +154,15 @@ impl Studio {
             let one = |p: Option<PathBuf>| p.into_iter().collect();
             let l = match &want {
                 Want::Open => one(d.set_title("Open a package").add_filter("Alpaca settings", &["toml"]).pick_file()),
-                Want::Unpack => one(d.set_title("Choose an installer that Alpaca made, or an .lha with one").pick_file()),
+                Want::Unpack => one(d.set_title("Choose an installer made with Alpaca, or an .lha archive that contains one").pick_file()),
                 Want::UnpackTo => one(d.set_title("Where should the files go?").pick_folder()),
-                Want::NewFolder => one(d.set_title("The folder for the installer's settings").pick_folder()),
-                Want::NewFiles => one(d.set_title("The folder with the program's files").pick_folder()),
-                Want::Folder(_) => d.set_title("Batch: choose one or more folders. Everything in them is added").pick_folders().unwrap_or_default(),
+                Want::NewFolder => one(d.set_title("Choose a drawer for the new package").pick_folder()),
+                Want::NewFiles => one(d.set_title("Choose the drawer with your program's files").pick_folder()),
+                Want::Folder(_) => d.set_title("Batch: choose one or more drawers. Everything in them is added").pick_folders().unwrap_or_default(),
                 Want::Files(_) => d.set_title("Choose files").pick_files().unwrap_or_default(),
                 Want::Set(p) if p.ends_with("picture") || p.ends_with("selected") => one(d.set_title("Choose a picture").add_filter("PNG or finished icon", &["png", "info"]).pick_file()),
                 Want::Set(p) if p.starts_with("look.") => one(d.set_title("Choose a picture").add_filter("PNG", &["png"]).pick_file()),
-                Want::Sum(_) => one(d.set_title("Choose the file, exactly as it is downloaded").pick_file()),
+                Want::Sum(_) => one(d.set_title("Choose the file that you downloaded, unchanged").pick_file()),
                 Want::NewLicence | Want::Set(_) | Want::Trace => one(d.set_title("Choose a file").pick_file()),
             };
             Done::Picked(want, l)
@@ -223,7 +223,7 @@ impl Studio {
         let Some(p) = &mut self.project else { return };
         if self.busy.is_some() { return }
         if let Err(e) = p.save(false) { self.said = Some((true, e)); return }
-        self.busy = Some("Making the installer");
+        self.busy = Some("Building the installer");
         self.built = None;
         let file = p.toml.path.clone();
         self.stop.store(false, Relaxed);
@@ -310,7 +310,7 @@ impl Studio {
     fn keep_history(&self) { keep("history", alpaca::edit::Val::List(self.history.iter().map(|f| f.show()).collect())) }
     fn from_history(&mut self, f: PathBuf) {
         if !f.is_file() {
-            self.said = Some((true, format!("{} isn't there any more, so it is taken off the history", f.show())));
+            self.said = Some((true, format!("{} no longer exists, so it was removed from the history", f.show())));
             self.history.retain(|x| *x != f);
             return self.keep_history();
         }
@@ -318,7 +318,7 @@ impl Studio {
     }
     fn save_template(&mut self) {
         let Some(p) = &self.project else { return };
-        if let Some(e) = &p.error { self.said = Some((true, format!("Correct this first, or the template can't be used: {e}"))); return }
+        if let Some(e) = &p.error { self.said = Some((true, format!("Please correct this first. A template can't have mistakes: {e}"))); return }
         let name = p.doc.as_ref().and_then(|d| d.text("package.name")).unwrap_or_default();
         match templates::Save::new(&name) { Ok(s) => self.saving = Some(s), Err(e) => self.said = Some((true, e)) }
     }
@@ -342,7 +342,7 @@ impl Studio {
     }
     fn questions(&mut self, ui: &mut Ui) {
         if let Some(to) = self.ask.clone() {
-            match react::requester(ui.ctx(), "Alpaca Studio", "Save the changes?\n\nThere are changes that aren't saved yet.", &["_Save", "_Don't save", "_Cancel"]) {
+            match react::requester(ui.ctx(), "Alpaca Studio", "You have unsaved changes.\n\nDo you want to save them?", &["_Save", "_Don't save", "_Cancel"]) {
                 Some(0) => { self.ask = None; self.save(); if !self.project.as_ref().is_some_and(Project::changed) { self.leave(to) } }
                 Some(1) => { self.ask = None; self.project = None; self.leave(to) }
                 Some(_) => self.ask = None,
@@ -350,8 +350,8 @@ impl Studio {
             }
         } else if !self.outside.is_empty() {
             let l: Vec<String> = self.outside.iter().map(|f| f.show()).collect();
-            let text = format!("You have changed these files here, and another program has changed them as well:\n\n{}\n\nIf you read them again, Undo gets your changes back.", l.join("\n"));
-            let Some(n) = react::requester(ui.ctx(), "Alpaca Studio", &text, &["_Read them again", "_Save mine over them"]) else { return };
+            let text = format!("These files were changed here and also by another program:\n\n{}\n\nIf you load them again, Undo brings your changes back.", l.join("\n"));
+            let Some(n) = react::requester(ui.ctx(), "Alpaca Studio", &text, &["_Load them again", "_Keep my changes"]) else { return };
             self.outside.clear();
             let Some(p) = &mut self.project else { return };
             if let Err(e) = if n == 0 { p.take_theirs() } else { p.save(true) } { self.said = Some((true, e)) }
@@ -377,14 +377,14 @@ impl Studio {
     fn centre(ui: &Ui, w: f32, h: f32) -> egui::Rect { let r = ui.max_rect(); egui::Rect::from_center_size(r.center(), vec2(w.min(r.width()), h.min(r.height()))) }
     fn start(&mut self, ui: &mut Ui) {
         react::at(ui, Self::centre(ui, 440.0, 340.0), "start", |ui| {
-            ui.vertical_centered(|ui| { ui.add(egui::Image::new(&about::picture(ui.ctx(), 96)).alt_text("The icon of Alpaca Studio").fit_to_exact_size(vec2(96.0, 96.0))); ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Makes installers for AmigaOS 4"); });
+            ui.vertical_centered(|ui| { ui.add(egui::Image::new(&about::picture(ui.ctx(), 96)).alt_text("The icon of Alpaca Studio").fit_to_exact_size(vec2(96.0, 96.0))); ui.label(RichText::new("Alpaca Studio").size(22.0)); ui.label("Create installers for AmigaOS 4 software"); });
             ui.add_space(10.0);
-            for (t, about, want) in [("_New installer...", "A few questions, and it can be built", 0), ("_Open a package...", "Its alpaca.toml", 1), ("_Unpack an installer...", "Gets the files out of a finished installer", 2)] {
+            for (t, about, want) in [("_New installer...", "Create an installer for your program, step by step", 0), ("_Open a package...", "Continue with a package that you saved", 1), ("_Unpack an installer...", "Extract the files from a finished installer", 2)] {
                 react::title(ui, about);
                 if react::press(ui, vec2(ui.available_width(), react::HIGH), t, "", self.busy.is_none()).clicked() { match want { 0 => self.leave(After::New), 1 => self.pick(Want::Open), _ => self.pick(Want::Unpack) } }
             }
             ui.add_space(8.0);
-            ui.label(RichText::new("You can also drop an alpaca.toml or an installer on this window.").weak());
+            ui.label(RichText::new("You can also drop an alpaca.toml or an installer onto this window.").weak());
         });
     }
     fn guide(&mut self, ui: &mut Ui) {
@@ -403,18 +403,18 @@ impl Studio {
             let low = r.bottom() - react::HIGH - 7.0;
             react::at(ui, egui::Rect::from_min_max(r.min, egui::pos2(r.right(), low - 3.0)), "answers", |ui| react::scroll(ui, "answers", false, false, |ui| {
             react::title(ui, "New installer");
-            forms::row(ui, "Kind", "What the settings start with. You can change everything later", |ui, _| {
+            forms::row(ui, "Kind", "The kind of software decides what the package starts with. You can change everything later", |ui, _| {
                 let l = &alpaca::new::TEMPLATES;
                 let own = a.own.as_ref().map(|f| format!("Template: {}", if f.ends_with("alpaca.toml") { f.parent().and_then(Path::file_name) } else { f.file_stem() }.unwrap_or_default().show()));
                 let now = own.as_deref().unwrap_or(l.iter().find(|t| t.name == a.template).unwrap_or(&l[0]).title);
                 let w = ui.available_width();
                 if let Some(i) = react::chooser(ui, "Kind", now, &l.iter().map(|t| t.title).collect::<Vec<_>>(), w) { a.template = l[i].name.into(); a.own = None }
             });
-            folder_row(ui, "Program files", "The folder with everything that is installed. The files stay where they are.", &a.files, "none yet: an example file is used", Want::NewFiles);
-            forms::row(ui, "Name", "As the user sees it", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.name, "My Program", w, l); });
+            folder_row(ui, "Program files", "The drawer with everything that is to be installed. Your files stay where they are.", &a.files, "empty: an example file is used", Want::NewFiles);
+            forms::row(ui, "Name", "The name that the user sees", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.name, "My Program", w, l); });
             forms::row(ui, "Version", "major.minor, for example 1.0", |ui, l| { forms::field(ui, &mut a.version, "1.0", 110.0, l); });
             if !*own_id { a.id = format!("{}.{}", self.mine, a.name.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()) }
-            forms::row(ui, "Identifier", "Updating and uninstalling use it, so it can never change after the first release. It is your own web address, written backwards, and then the program: com.github.yourname.yourprogram", |ui, l| { let w = ui.available_width(); if forms::field(ui, &mut a.id, "", w, l).changed() { *own_id = true } });
+            forms::row(ui, "Identifier", "Updates and uninstalling use it, so never change it after the first release. Write your web address backwards, and then the program's name: com.github.yourname.yourprogram", |ui, l| { let w = ui.available_width(); if forms::field(ui, &mut a.id, "", w, l).changed() { *own_id = true } });
             forms::example_id(ui, &a.id);
             forms::row(ui, "Licence", "What people may do with your program", |ui, _| {
                 let known = alpaca::known::all();
@@ -425,22 +425,22 @@ impl Studio {
                 let w = ui.available_width();
                 if let Some(i) = react::chooser(ui, "Licence", &names[now], &names.iter().map(String::as_str).collect::<Vec<_>>(), w) { a.known = if i == 0 { String::new() } else { known[i - 1].id.clone() }; a.licence = None }
             });
-            if a.known.is_empty() { folder_row(ui, "Its file", "The user has to agree to it", &a.licence, "none yet: a text to fill in", Want::NewLicence) }
+            if a.known.is_empty() { folder_row(ui, "Its file", "The user has to agree to it", &a.licence, "empty: a text for you to fill in", Want::NewLicence) }
             else if let Some(k) = alpaca::known::all().iter().find(|k| a.known.starts_with(&k.id)) {
                 if k.asks_later() { forms::row(ui, "Versions", "Whether people may also use later versions of this licence", |ui, _| { let w = ui.available_width(); if let Some(v) = forms::versions(ui, &a.known, w) { a.known = v } }); }
                 if k.asks_copyright() { forms::row(ui, "Copyright", "The year and who has the rights", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.copyright, "2026 Your Name", w, l); }); }
-                if k.asks_source() { forms::row(ui, "Source code", "Who gets the program can also get its source code. Say where", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.source, "https://...", w, l); }); }
+                if k.asks_source() { forms::row(ui, "Source code", "This licence gives users a right to the source code. Say where they can get it", |ui, l| { let w = ui.available_width(); forms::field(ui, &mut a.source, "https://...", w, l); }); }
             }
-            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.lha, "Also make an .lha with it, for example for OS4Depot", ""); });
-            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.instructions, "Add instructions for doing it by hand", ""); });
+            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.lha, "Also create an .lha archive, for example for OS4Depot", ""); });
+            forms::row(ui, "", "", |ui, _| { react::check(ui, &mut a.instructions, "Add manual installation instructions", ""); });
             react::title(ui, "Package");
-            folder_row(ui, "Save it in", "A new folder for the settings and the texts of the pages", folder, "a new or empty folder", Want::NewFolder);
+            folder_row(ui, "Save it in", "A new drawer for the settings and the texts of the pages", folder, "a new or empty drawer", Want::NewFolder);
             }));
             react::groove(ui.painter(), r.left(), r.right(), low);
-            react::at(ui, egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - react::HIGH), r.max), "end", |ui| react::spread(ui, &["_Make it", "_Cancel"]))
+            react::at(ui, egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - react::HIGH), r.max), "end", |ui| react::spread(ui, &["C_reate", "_Cancel"]))
         });
         if done == Some(0) {
-            let why = if a.name.trim().is_empty() { Some("The program needs a name") } else if folder.is_none() { Some("Choose a folder to save it in") } else { None };
+            let why = if a.name.trim().is_empty() { Some("Please enter a name for the program") } else if folder.is_none() { Some("Please choose a drawer to save the package in") } else { None };
             if let Some(w) = why { self.said = Some((true, w.into())) } else if let Some(w) = unanswered(a) { self.said = Some((true, w)) } else if let Some(f) = folder.clone() {
                 match alpaca::new::make(&f, a) { Ok(t) => { let id = a.id.clone(); self.remember(&id); self.open(&t); return } Err(e) => self.said = Some((true, e)) }
             }
@@ -457,19 +457,19 @@ impl Studio {
         let (back, again) = (p.map(|p| made(p.undo_place())).unwrap_or_default(), p.map(|p| made(p.redo_place())).unwrap_or_default());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = -1.0;
-            if react::tool(ui, G::New, "New", "Make a new package", free) { self.package = None; self.leave(After::New) }
-            if react::tool(ui, G::Open, "Open", "Open the alpaca.toml of a package", free) { self.pick(Want::Open) }
+            if react::tool(ui, G::New, "New", "Create a new package", free) { self.package = None; self.leave(After::New) }
+            if react::tool(ui, G::Open, "Open", "Open a package (its file alpaca.toml)", free) { self.pick(Want::Open) }
             if react::tool(ui, G::Save, "Save", "Ctrl S", changed) { self.save() }
             ui.add_space(10.0);
-            if react::tool(ui, G::Undo, "Undo", &format!("Take back the last change{back} (Ctrl Z)"), undo) { self.back(false) }
-            if react::tool(ui, G::Redo, "Redo", &format!("Make the change again that was taken back{again} (Ctrl Y)"), redo) { self.back(true) }
+            if react::tool(ui, G::Undo, "Undo", &format!("Undo the last change{back} (Ctrl Z)"), undo) { self.back(false) }
+            if react::tool(ui, G::Redo, "Redo", &format!("Repeat the change that was undone{again} (Ctrl Y)"), redo) { self.back(true) }
             ui.add_space(10.0);
-            if react::tool(ui, G::Check, "Check", "Look for files that the programs need and that are missing", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
-            if react::tool(ui, G::Build, "Build", "Make the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
-            if react::hold(ui, G::Preview, "Preview", "Go through the installer's pages, as the user will see them (F5)", open, Some(self.viewing && !self.tree)) { self.look_at(false) }
-            if react::hold(ui, G::Tree, "Tree", "What can happen in the installer, as a decision tree. Press it again to go back (F6)", open, Some(self.viewing && self.tree)) { self.look_at(true) }
+            if react::tool(ui, G::Check, "Check", "Look for libraries and other files that your programs need", open && free) { self.viewing = false; self.section = Section::Build; self.check(None) }
+            if react::tool(ui, G::Build, "Build", "Build the installer", open && free) { self.viewing = false; self.section = Section::Build; self.build() }
+            if react::hold(ui, G::Preview, "Preview", "Go through the installer's pages as the user will see them (F5)", open, Some(self.viewing && !self.tree)) { self.look_at(false) }
+            if react::hold(ui, G::Tree, "Tree", "Show everything that can happen in the installer as a decision tree. Press it again to go back (F6)", open, Some(self.viewing && self.tree)) { self.look_at(true) }
             ui.add_space(10.0);
-            if react::tool(ui, G::Unpack, "Unpack", "Get the files out of a finished installer", free) { self.pick(Want::Unpack) }
+            if react::tool(ui, G::Unpack, "Unpack", "Extract the files from a finished installer", free) { self.pick(Want::Unpack) }
         });
     }
     /// The same as the toolbar and more, in menus.
@@ -483,7 +483,7 @@ impl Studio {
             ("Project", vec![("New...", "Ctrl N", free), ("Open...", "Ctrl O", free), ("Open template...", "", free), ("Save", "Ctrl S", changed), ("Save as template...", "", open && free), ("", "", false), ("Unpack an installer...", "", free), ("", "", false), ("History", "", free && !last.is_empty()), ("", "", false), ("About...", "", true), ("Quit", "", true)]),
             ("Edit", vec![("Undo", "Ctrl Z", undo), ("Redo", "Ctrl Y", redo)]),
             ("Settings", sections),
-            ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Make the installer", "", open && free)]),
+            ("Installer", vec![("Preview", "F5", open), ("Decision tree", "F6", open), ("", "", false), ("Look for missing files", "", open && free), ("Compare a test run...", "", open && free), ("Build the installer", "", open && free)]),
         ], ("History", &last));
         // Behind a question nothing listens.
         let quiet = self.ask.is_none() && self.outside.is_empty() && self.about.is_none() && self.templates.is_none() && self.saving.is_none();
@@ -508,7 +508,7 @@ impl Studio {
             Some("Decision tree") => self.look_at(true),
             Some("Look for missing files") => { self.viewing = false; self.section = Section::Build; self.check(None) }
             Some("Compare a test run...") => { self.viewing = false; self.section = Section::Build; self.pick(Want::Trace) }
-            Some("Make the installer") => { self.viewing = false; self.section = Section::Build; self.build() }
+            Some("Build the installer") => { self.viewing = false; self.section = Section::Build; self.build() }
             Some(t) if let Some(i) = last.iter().position(|l| l == t) => { let f = self.history[i].clone(); self.from_history(f) }
             Some(t) => if let Some(s) = SECTIONS.iter().find(|s| s.1 == t) { self.viewing = false; self.section = s.0; if s.0 == Section::Pages { self.show_page(self.page) } },
             None => {}
@@ -547,7 +547,7 @@ impl Studio {
             if let Some(b) = self.busy {
                 ui.label(format!("{b}..."));
                 if b == "Unpacking" { react::gauge(ui, self.progress.0 as f32 / self.progress.1.max(1) as f32, 240.0); }
-                if matches!(b, "Unpacking" | "Making the installer") {
+                if matches!(b, "Unpacking" | "Building the installer") {
                     if react::button(ui, "_Stop", true).clicked() { self.stop.store(true, Relaxed) }
                 }
                 ui.ctx().request_repaint_after(Duration::from_millis(100));
@@ -582,7 +582,7 @@ impl Studio {
                 let left = (middle - g.size().x / 2.0).min(r.right() - g.size().x).max(r.left());
                 ui.painter().with_clip_rect(r).galley(egui::pos2(left, r.center().y - g.size().y / 2.0), g, react::TEXT);
             }
-            a.on_hover_text("Nearly as on an Amiga with its usual fonts");
+            a.on_hover_text("Close to how it looks on an Amiga with the standard fonts");
             if !codes.is_empty() {
                 let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::title(c) };
                 let all: Vec<String> = std::iter::once(String::new()).chain(codes).collect();
@@ -653,7 +653,7 @@ fn unanswered(a: &Answers) -> Option<String> {
     if a.known.is_empty() { return None }
     let t = alpaca::known::Terms { known: &a.known, of: a.name.trim(), copyright: Some(&a.copyright), source: Some(&a.source), notice: None, copy: None };
     match t.missing() {
-        Err(_) => Some("Say whether later versions of the licence are allowed too".into()),
+        Err(_) => Some("Please say whether later versions of the licence may be used too".into()),
         Ok(l) => l.first().map(|m| if m.0 == "copyright" { "The licence needs the year and your name, for example 2026 Your Name" } else { "The licence asks where the source code is: a web address, or a place in the package such as {drawer}/Source" }.into()),
     }
 }

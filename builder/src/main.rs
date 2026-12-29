@@ -13,7 +13,7 @@ macro_rules! print { ($($t:tt)*) => { os::say(&format!($($t)*), false) } }
 macro_rules! println { ($($t:tt)*) => { os::say(&(format!($($t)*) + "\n"), false) } }
 macro_rules! eprintln { ($($t:tt)*) => { os::say(&(format!($($t)*) + "\n"), true) } }
 
-const HELP: &str = concat!("Alpaca ", env!("ALPACA_VERSION"), ": makes self-running installers for AmigaOS 4
+const HELP: &str = concat!("Alpaca ", env!("ALPACA_VERSION"), ": creates installers for AmigaOS 4 software
 
   alpaca new <folder> [<template>]            start a package for this kind of software
   alpaca build [<alpaca.toml>] [-o <file>]    make the installer, or an .lha with it and its icon

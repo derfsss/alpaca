@@ -1,7 +1,14 @@
 # Alpaca
 
-Alpaca makes installers for AmigaOS 4. You describe your program in a text file, and Alpaca turns it into one compressed
-program that installs it. The user needs nothing else.
+Alpaca Studio creates installers for AmigaOS 4 software. Choose your files, design the pages, and build one file that your
+users can double-click to install your program, and to remove it later.
+
+**New here?** The [guide for beginners](guide/AlpacaStudio.md) shows how to build your first installer in a few steps.
+
+There are two programs, for Windows and for AmigaOS 4, and both make the same installers:
+
+- **Alpaca Studio** has a window. It needs no knowledge of programming.
+- **alpaca** is for the command line. You describe your program in a text file, `alpaca.toml`. The rest of this page is about that.
 
 > **Status:** ready for releases. Every version is tested on QEMU, and 1.3 was also tested on an X5000. What was tested, and
 > what nobody has tried yet, is in [docs/DESIGN.md](docs/DESIGN.md).
@@ -18,7 +25,7 @@ How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are
 
 | Template | For |
 |---|---|
-| `simple`, `choices`, `full` | One program; components to choose from; an example of nearly everything |
+| `simple`, `choices`, `full` | A single program; a program with optional parts; an example with most features |
 | `workbench` | A program for Workbench, with settings and icons |
 | `game` | A game with extra data and saved games |
 | `command` | A command for the Shell |
@@ -74,7 +81,7 @@ Everything else is optional:
 | Settings of an older version in a new form | `alpaca.convert()` in a script | [how](docs/SCRIPTS.md#when-a-new-version-has-other-settings) |
 | A restart at the end, warm or cold | `restart` in `[package]` or for files, or `alpaca.restart()` | [rules](docs/DESIGN.md#restarting) |
 | Updating an installation that was made without Alpaca | `[earlier]` with `program` | [below](#an-installation-without-alpaca) |
-| A text for people who install by hand | `instructions = true` or `manual = "manual.txt"` in `[package]` | [at the end of "Using it"](#using-it) |
+| A text for people who install by hand | `instructions = true` or `manual = "manual.txt"` in `[package]` | [at the end of the next part](#installers-in-the-shell) |
 | A pack that goes into the drawer of another program | `[part_of]` with `id`, `name` and `file` | [below](#a-program-and-its-packs) |
 | An empty drawer | `[[drawer]]` with `path` | [below](#a-program-and-its-packs) |
 | Files that may replace others, and backups of those | `replace` for files, `backups` in `[package]` | [below](#files-that-are-there-already) |
@@ -369,6 +376,8 @@ path = "{drawer}/levels"
 
 A drawer in which the user keeps files of their own can be one too. Uninstalling removes it only if it is empty.
 
+### Checking a package
+
     alpaca check
 
 tells you which files are still missing: shared objects that your programs need, and libraries, classes and devices whose
@@ -399,6 +408,8 @@ those of Alpaca and what is in it. You don't have to do anything for the second 
 `*` matches files in one folder, and `**` goes into folders too. Without `protect`, programs can be executed, AmigaDOS
 scripts (they begin with `.KEY` or `.BRA`, or their name ends in `.script`) get the script bit, and everything else can be
 read, written and deleted.
+
+### Installers in the Shell
 
 On AmigaOS 4.1 Final Edition Update 3 or newer, start the installer from Workbench, or without arguments from the Shell,
 to get the window. With arguments it works in the Shell:

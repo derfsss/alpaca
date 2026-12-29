@@ -30,7 +30,7 @@ impl Studio {
         let Some(u) = &mut self.package else { return };
         let (mut close, mut go) = (false, false);
         react::title(ui, &format!("Unpack {}", u.title));
-        ui.label("Choose files, or none to unpack them all. Nothing on this computer is replaced.");
+        ui.label("Choose the files that you want, or none to unpack them all. Files on this computer are never replaced.");
         crate::forms::row(ui, "Search", "", |ui, l| { let w = ui.available_width(); crate::forms::field(ui, &mut u.search, "part of a name", w, l); });
         let search = u.search.to_lowercase();
         let shown: Vec<usize> = (0..u.list.len()).filter(|i| u.list[*i].0.to_lowercase().contains(&search)).collect();
