@@ -53,9 +53,6 @@ Keep it|Remove it|Keep all the others too|Cancel
 MSG_05E4B82F (98875439//)
 OK
 ;
-MSG_06DAC4D2 (115000530//)
-These programs do need it: %.500s
-;
 MSG_073B13B7 (121312183//)
 Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost.
 ;
@@ -85,9 +82,6 @@ MSG_09DF0844 (165611588//)
 ;
 MSG_0ACE3873 (181287027//)
 Nothing was changed. Install these files first, or add LATER to install them afterwards.
-;
-MSG_0B6E47D4 (191776724//)
-It has been changed since then, perhaps by another program.
 ;
 MSG_0BCA3294 (197800596//)
 Ready
@@ -313,6 +307,9 @@ Entry in AmiDock: %s
 ;
 MSG_2B183663 (723007075//)
 File
+;
+MSG_2B833C6B (730020971//)
+These programs, also installed with Alpaca, use it: %.500s
 ;
 MSG_2BB73019 (733425689//)
 Try again later|Give up undoing it
@@ -571,6 +568,9 @@ MSG_4B8FBDC9 (1267711433//)
 ;
 MSG_4BA05F9A (1268801434//)
 This can't be uninstalled, because this Amiga may need it to start.
+;
+MSG_4BD0DCAC (1271979180//)
+It has been changed since this program was installed, perhaps by another program.
 ;
 MSG_4BF87A60 (1274575456//)
 %.200s needs these files, which this Amiga doesn't have:

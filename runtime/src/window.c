@@ -1275,9 +1275,9 @@ static int ask_each(Shared *all, uint32_t n, uint8_t *remove)
         if (!s.path || (!each && is_plain(&s))) continue;
         size_t k = snprintf(t, sizeof t, tr("Remove this file too?\n%.1000s\n\nIt is in a place that all programs use."), s.path);
         k += snprintf(t + k, sizeof t - k, " %s", tr(why));
-        if (s.others.len) { k += snprintf(t + k, sizeof t - k, "\n\n"); k += snprintf(t + k, sizeof t - k, tr("These programs do need it: %.500s"), s.others.s); }
+        if (s.others.len) { k += snprintf(t + k, sizeof t - k, "\n\n"); k += snprintf(t + k, sizeof t - k, tr("These programs, also installed with Alpaca, use it: %.500s"), s.others.s); }
         if (s.before) k += snprintf(t + k, sizeof t - k, "\n\n%s", tr("It was already there before this program was installed."));
-        if (s.changed) k += snprintf(t + k, sizeof t - k, "\n\n%s", tr("It has been changed since then, perhaps by another program."));
+        if (s.changed) k += snprintf(t + k, sizeof t - k, "\n\n%s", tr("It has been changed since this program was installed, perhaps by another program."));
         int how = left > 1 ? ask(t, "Keep it|Remove it|Keep all the others too|Cancel") : ask(t, "Keep it|Remove it|Cancel");
         if (!how) return 0;
         remove[i] = how == 2;
