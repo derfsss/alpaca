@@ -102,10 +102,18 @@ class Guide:
                 else: out.extend(self.wrap(f, ' '.join(x.strip() for x in para)))
                 para = []
             if rows: out.extend(self.table(f, rows)); rows = []
-        for l in node['lines']:
+        # A comment that goes on in the next line belongs together.
+        for l in re.sub(r'\n {20,}(?:#|--) ', ' ', '\n'.join(node['lines'])).split('\n'):
             if l.startswith('```'): flush(); code = not code; continue
             if code or (l.startswith('    ') and not para):
-                flush(); t = l if not code else '    ' + l
+                flush()
+                if code:
+                    # Examples can be copied, so a line stays whole. Only its comment can go above it.
+                    m = len(l) > 78 and re.match(r'(\s*)(\S.*?)\s+(#|--) (.*)', l)
+                    if m: out.extend(esc('    ' + x) for x in textwrap.wrap(m[4], 74, initial_indent=m[1] + m[3] + ' ', subsequent_indent=m[1] + m[3] + ' ', break_on_hyphens=False) + [m[1] + m[2]])
+                    else: out.append(esc('    ' + l).rstrip())
+                    continue
+                t = l
                 while len(t) > 90: cut = t.rfind(' ', 20, 90); cut = cut if cut > 0 else 90; out.append(esc(t[:cut])); t = '        ' + t[cut:].lstrip()
                 out.append(esc(t)); continue
             m = re.match(r'!\[([^\]]*)\]\((?:Pictures/)?(\w+\.png)\)$', l)

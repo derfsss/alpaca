@@ -6,6 +6,8 @@ Alpaca Studio creates installers for AmigaOS 4 software. Choose your files, desi
 
 This guide is for beginners. You don't need to know how to program, and you don't need to have made an installer before. If you want to see results quickly, go straight to [Your first installer](#your-first-installer). It takes only a few steps, and you don't need any files of your own to try it.
 
+The guide shows Alpaca Studio on AmigaOS 4. The Windows version has the same window and builds the same installers. It doesn't need `clib4.library`. To try an installer that you built on Windows, copy it to an Amiga.
+
 ## What Alpaca Studio does
 
 If you want to share a program, your users have to get its files into the right places. Some files belong in the program's own drawer. Others, such as libraries, belong in system drawers. Doing this by hand is slow, and mistakes are easy to make.

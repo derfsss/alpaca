@@ -22,6 +22,10 @@ def until(t, n=40):
 def key(k, wait=.5): dh('key', m, k); time.sleep(wait)
 def typed(t): dh('type', m, t); time.sleep(.4)
 def click(w, x, y, n=1): dh('click', m, str(w['left'] + x), str(w['top'] + y), *(['--count', '2'] if n == 2 else [])); time.sleep(.6)
+def grab(w):
+    """The window without its toolbar, for comparing."""
+    call('input.mouse_move', x=w['left'] + 560, y=w['top'] + 700); time.sleep(.5); f = to + '/grab.png'; dh('picture', m, f); i = Image.open(f).convert('RGB'); os.unlink(f)
+    return i.crop((w['left'] + 8, w['top'] + 100, w['left'] + w['width'] - 8, w['top'] + w['height'] - 8)).tobytes()
 def shot(name, w):
     f = to + '/' + name + '.png'; dh('picture', m, f); i = Image.open(f).convert('RGB')
     i.crop((w['left'], w['top'], w['left'] + w['width'], w['top'] + w['height'])).save(f, optimize=True); print('picture', name, flush=True)
@@ -51,6 +55,9 @@ try:
     call('input.mouse_move', x=w['left'] + 560, y=w['top'] + 700); time.sleep(.6)
     shot('pages', w)
     click(w, 48, 130); call('input.mouse_move', x=w['left'] + 560, y=w['top'] + 700); time.sleep(.8); shot('window', w)
+    # Step 4: the preview, and back.
+    a = grab(w); click(w, 441, 64); time.sleep(.8); b = grab(w); click(w, 441, 64); time.sleep(.8)
+    print('ok    ' if a != b and grab(w) == a else 'WRONG ', 'Preview opens and closes')
     click(w, 387, 64); until(lambda: 'Install_My_Program' in run('List Work:MyPackage NOHEAD')); time.sleep(2.5)
     call('input.mouse_move', x=w['left'] + 560, y=w['top'] + 700); time.sleep(.6); shot('build', w)
     click(w, 335, 272); until(lambda: window('My Program 1.0')); time.sleep(2)
