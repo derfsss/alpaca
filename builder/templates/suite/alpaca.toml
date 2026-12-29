@@ -1,6 +1,6 @@
 # The installer of @NAME@. Build it in Alpaca Studio, or in this drawer with: alpaca build
 # This is a program for Workbench with commands for the Shell that belong to it. Alpaca's own installer is made this way.
-# README.md explains every setting.
+# The guide explains every setting.
 [package]
 id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
 name = "@NAME@"

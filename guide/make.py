@@ -20,7 +20,7 @@ def sources():
         'You don\'t need it to use Alpaca Studio.\n' + links(m[1]).replace('On Windows, in a folder', 'In a drawer').replace('folder', 'drawer').rstrip() + '\n')
     guide = read('guide/AlpacaStudio.md').replace('](../README.md#using-alpaca)', '](Settings.md)').replace('](../docs/SCRIPTS.md)', '](Scripts.md)')
     if CREDIT not in guide: fail('the line about who made it is another one now')
-    return {'AlpacaStudio.md': re.sub(r'(?m)^(!\[[^\]]*\]\()pictures/', r'\1Pictures/', guide), 'Settings.md': settings, 'Scripts.md': links(read('docs/SCRIPTS.md')).replace('folder', 'drawer')}
+    return {'AlpacaStudio.md': re.sub(r'(?m)^(!\[[^\]]*\]\()pictures/', r'\1Pictures/', guide), 'Settings.md': settings, 'Scripts.md': links(read('docs/SCRIPTS.md')).replace('see `[[convert]]` in the README', 'see [Settings with new names](Settings.md#settings-with-new-names)').replace('folder', 'drawer')}
 
 # ---- AmigaGuide ----
 def esc(s): return s.replace('\\', '\\\\').replace('@', '\\@')
