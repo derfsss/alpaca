@@ -109,6 +109,7 @@ devhub('run', '--no-wait', machine, f'{AT}/alpaca *>{AT}/err build {AT}/b/alpaca
 r = script('Status')
 n = re.search(r'Process +(\d+): .*alpaca-both/alpaca', r)
 r = script(f'Break {n[1] if n else 0} C', 'Wait 3', f'Type {AT}/err', f'List {AT}/b NOHEAD LFORMAT "%N"', 'Status')
-check('Ctrl-C stops it, and there is no half of an installer', ('***Break' in r or 'alpaca: stopped' in r) and '\nout' not in r and 'alpaca-both/alpaca' not in r, r)
+# Some versions of clib4 end it without a word, so what it wrote doesn't count.
+check('Ctrl-C stops it, and there is no half of an installer', n and '\nout' not in r and 'alpaca-both/alpaca' not in r, r)
 script(f'"{AT}/x/Uninstall" QUIET', f'Delete {AT} ALL QUIET FORCE')
 print(f'{wrong} wrong'); sys.exit(wrong > 0)
