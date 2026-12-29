@@ -404,11 +404,11 @@ to get the window. With arguments it works in the Shell:
 
 ## With a window
 
-`AlpacaStudio.exe` does the same without a command line. It is new and not finished:
+`AlpacaStudio.exe`, and `AlpacaStudio` on an Amiga, do the same without a command line:
 
 - **New installer** asks for the kind of software, the name, the licence and the folder with the program's files, and makes a package that can be built.
 - **Open template** lists the templates in the folder `Templates` beside the program, and starts a new package as a copy of one.
-  Alpaca's own are put there the first time. Put your own beside them: a folder with an `alpaca.toml` in it, or a `.toml` file alone.
+  Alpaca's own are put there the first time, and new ones after an update. Put your own beside them: a folder with an `alpaca.toml` in it, or a `.toml` file alone.
   **Save as template** puts a copy of the open package there. With `@NAME@` in its texts, a template has the new program's name there.
 - **History** has the last five files that were opened, saved or unpacked.
 - **Open a package** shows its settings in forms, with the installer's pages beside them, nearly as they look on an Amiga.
@@ -427,6 +427,11 @@ to get the window. With arguments it works in the Shell:
   step, and Studio goes back to the section where it was made.
 - **About** in the Project menu shows the version, when this copy was made and from what, and the licences of everything in it.
 - **Unpack an installer** gets the files out of an installer that Alpaca made, or out of an `.lha` with one, without an Amiga.
+
+## On an Amiga
+
+`alpaca` and `AlpacaStudio` are also there for AmigaOS 4.1 Final Edition Update 3, and make the same installers, byte for byte. They need
+clib4.library 2.6 or newer. How they are built is in [amiga/README.md](amiga/README.md).
 
 ## Building
 

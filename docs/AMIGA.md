@@ -53,8 +53,14 @@ The user decided all three on 29 December 2026.
    the slowest took 214 ms (the first visit of a page).*
 5. **What only the Amiga can do.** Start the finished installer from Studio; open a drawer in Workbench; `PROGDIR:Templates`; settings in `ENVARC:`;
    fonts and `LOCALE:` as they belong.
-   *Done so far: "Start it" and "Open its folder" after a build, and the settings in `ENVARC:AlpacaStudio`.*
+   *Done: "Start it" and "Open its folder" after a build, the settings in `ENVARC:AlpacaStudio`, `Templates` beside the program, its own icon
+   from its installer, and long jobs at priority -3, so that the rest of the Amiga goes on. Open: Studio uses its own copy of DejaVu Sans and
+   not the user's font, and its texts are only in English, on both systems, so there is nothing for `LOCALE:` yet.*
 6. **Tests.** Studio's window tests on both systems, the 40 checks of `tests/studio.py`, QEMU and the X5000.
+   *`tests/studio_amiga.py` uses Studio with mouse and keys and compares what it builds with Windows. The window tests themselves need a part of
+   egui that isn't there on AmigaOS, so they run on Windows only, and one of them draws with the Amiga's renderer. `tests/studio.py` tests
+   the installers: those are the same bytes on both systems, so it needn't run twice.*
 7. **Their own installer**, made with Alpaca: both programs, their documents, clib4.library as a requirement. Then it becomes a template (the user's idea).
+   *Done: `Installers/alpaca-studio/alpaca`, with its own test, and the template `suite`. Not released.*
 
 After stage 2 and after stage 4 there is something to try, and the user decides whether it goes on.

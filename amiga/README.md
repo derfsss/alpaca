@@ -4,7 +4,8 @@ It needs Linux or WSL with Docker, rustup with a nightly toolchain (for cargo), 
 
 1. `amiga/toolchain.sh <Rust fork>`: once, and after a change in the fork. It becomes the rustup toolchain `amigaos-alpaca`.
 2. The runtime: see the main README.
-3. `ALPACA_VERSION=1.98 ALPACA_DATE=29.12.2026 amiga/build.sh <folder>` writes `alpaca`, `AlpacaStudio` and `probe` there. It takes
+3. `python release.py --amiga` on Windows builds the programs of both systems from a clean tree into `releases/<version>`. By hand:
+   `ALPACA_VERSION=1.98 ALPACA_DATE=29.12.2026 amiga/build.sh <folder>` writes `alpaca`, `AlpacaStudio` and `probe` there. It takes
    the crate `amigaos4` from beside this repository, or from `AMIGAOS4_CRATE`.
 4. On an Amiga, `probe` prints a line for each thing that Alpaca needs from Rust's standard library. Then, on Windows,
    `tests/both.py` compares all installers of both systems.
