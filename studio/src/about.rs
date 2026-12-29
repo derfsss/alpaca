@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 pub struct Part { pub name: &'static str, pub version: &'static str, pub from: &'static str, pub text: &'static str }
 pub static PARTS: LazyLock<Vec<Part>> = LazyLock::new(|| {
     let mut l = vec![Part { name: "Alpaca Studio", version: VERSION, from: "", text: include_str!("../../LICENSE") }];
-    let all = include_str!("../../LICENCES-STUDIO.txt");
+    let all = if cfg!(target_os = "amigaos") { include_str!("../../LICENCES-AMIGA.txt") } else { include_str!("../../LICENCES-STUDIO.txt") };
     let line = "=".repeat(100);
     let mut others: Vec<Part> = all.split(line.as_str()).skip(1).filter_map(|t| t.trim_start().split_once("\n\n")).flat_map(|(users, text)| users.lines().filter_map(move |u| {
         let (what, from) = u.split_once("  ")?;

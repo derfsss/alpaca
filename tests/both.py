@@ -3,8 +3,9 @@ Usage: both.py <folder> <alpaca.exe> <alpaca for AmigaOS> <DevHub machine>
 
 Both programs have to be the same version, because it is in every installer. The machine has to be booked and running, with
 clib4.library 2.6 or newer. Everything goes to RAM:alpaca-both and is deleted at the end."""
-import hashlib, os, re, shutil, struct, subprocess, sys
+import hashlib, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
+from both_lha import lha
 d, alpaca, amiga = map(os.path.abspath, sys.argv[1:4]); machine = sys.argv[4]
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 hub = os.path.join(os.environ['LOCALAPPDATA'], 'DevHub', 'bin', 'devhub.exe')
@@ -32,18 +33,6 @@ def check(what, ok, more=''):
     wrong += not ok
     print('ok   ' if ok else 'WRONG', what, '' if ok else more, flush=True)
 def pc(*a, cwd=d): return subprocess.run([alpaca, *a], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-def lha(files):
-    """An archive without compression, with names in ISO 8859-1."""
-    out = b''
-    for name, data in files:
-        crc = 0
-        for b in data:
-            crc ^= b
-            for _ in range(8): crc = crc >> 1 ^ (0xa001 if crc & 1 else 0)
-        n = name.encode('latin-1')
-        h = b'-lh0-' + struct.pack('<IIIBBB', len(data), len(data), 0x5c210000, 0x20, 0, len(n)) + n + struct.pack('<H', crc)
-        out += bytes([len(h), sum(h) & 255]) + h + data
-    return out + b'\0'
 
 # The packages: every template, the examples, and one with accents wherever a name can be.
 templates = [t for t in os.listdir(here + '/builder/templates') if os.path.isdir(f'{here}/builder/templates/{t}')]

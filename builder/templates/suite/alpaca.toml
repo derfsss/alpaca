@@ -1,0 +1,65 @@
+# The installer of @NAME@. Build it in this folder with: alpaca build
+# This is a program for Workbench with commands for the Shell that belong to it. Alpaca's own installer is made this way.
+# README.md explains every setting.
+[package]
+id = "org.example.@ID@"         # your web address backwards, such as com.github.yourname, and the program. Change it before the first release, and never again
+name = "@NAME@"
+version = "1.1"                 # major.minor
+drawer = "@DRAWER@"
+# date = 2026-01-31             # gives every file this date, so that the same files always make the same installer
+
+[output]
+make = ["file", "lha"]          # the installer alone, and an .lha that also has an icon for it
+
+[look]
+icon = "art/installer.png"      # the icon of the installer in the .lha
+
+[[page]]                        # .md files are Markdown: headings, bold, lists, links and PNG pictures
+type = "text"
+file = "welcome.md"
+
+[[page]]                        # YOUR licence
+type = "licence"
+file = "licence.txt"
+# known = "MIT"                 # or, in place of file, one that Alpaca knows. "alpaca licences" lists them
+# copyright = "2026 Your Name"
+
+[[page]]                        # the last page
+type = "finish"
+file = "finish.md"
+
+[[component]]
+id = "program"
+name = "@NAME@"
+description = "The program for Workbench"
+required = true
+files = [{ from = "files/program/**" }]
+
+[[component]]                   # with more than one component, the user can choose
+id = "commands"
+name = "Commands for the Shell"
+description = "They go into C:"
+files = [{ from = "files/commands/*", to = "C:" }]  # an older version there is replaced, if both have a $VER:. Uninstalling asks about them
+
+[[component]]
+id = "examples"
+name = "Examples"
+description = "To learn from"
+selected = false                # not chosen at first
+files = [{ from = "files/examples/**", to = "{drawer}/Examples" }]
+
+[[icon]]                        # with any [[icon]] there is also one that uninstalls
+for = "{drawer}"
+picture = "art/installer.png"
+
+# [[icon]]                      # if the program doesn't bring an icon of its own
+# for = "{drawer}/@NAME@"
+# picture = "art/program.png"
+
+[[settings]]                    # what is the user's own. Uninstalling asks whether to keep, copy or remove it
+path = "ENVARC:@NAME@"
+
+# [[requires]]                  # checked before anything is changed. "alpaca check" finds out what your programs need
+# library = "clib4.library"
+# version = "2.6"
+# later = true                  # the user may install it afterwards, but has to agree to that on a page of its own

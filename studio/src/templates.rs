@@ -11,14 +11,24 @@ pub fn program_folder() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.into())
 }
 /// Alpaca's own templates are put there the first time. If nothing can be written beside the program, the folder is where Studio
-/// keeps what it remembers.
+/// keeps what it remembers, but not on the Amiga, where ENVARC: is copied into memory at every start.
 pub fn folder() -> Result<PathBuf, String> {
-    let places: Vec<PathBuf> = [program_folder(), own_file().and_then(|f| Some(f.parent()?.into()))].into_iter().flatten().map(|p| p.join("Templates")).collect();
-    if let Some(p) = places.iter().find(|p| p.is_dir()) { return Ok(p.clone()) }
+    let other = own_file().filter(|_| !cfg!(target_os = "amigaos")).and_then(|f| Some(f.parent()?.into()));
+    let places: Vec<PathBuf> = [program_folder(), other].into_iter().flatten().map(|p| p.join("Templates")).collect();
+    let given = |l: Vec<String>| crate::keep("templates", alpaca::edit::Val::List(l));
+    if let Some(p) = places.iter().find(|p| p.is_dir()) {
+        // A newer Studio may bring more of them. If they can't be written, the others are still there.
+        let mut known = alpaca::edit::Doc::new(&crate::own_text()).map_or(Vec::new(), |d| d.list("templates"));
+        if known.is_empty() { known = FIRST.map(String::from).into() }
+        if alpaca::new::TEMPLATES.iter().any(|t| !known.iter().any(|k| k == t.name)) && let Ok(l) = alpaca::new::newer(p, &known) { given(l) }
+        return Ok(p.clone())
+    }
     let mut why = "There is no place for the templates".to_string();
-    for p in places { match alpaca::new::standard(&p) { Ok(()) => return Ok(p), Err(e) => why = e } }
+    for p in places { match alpaca::new::standard(&p) { Ok(()) => { given(alpaca::new::TEMPLATES.iter().map(|t| t.name.into()).collect()); return Ok(p) } Err(e) => why = e } }
     Err(why)
 }
+/// Those that Studio put into the folder before it wrote down which.
+const FIRST: [&str; 10] = ["simple", "choices", "full", "workbench", "game", "command", "library", "port", "addon", "documents"];
 
 pub struct Templates { pub folder: PathBuf, pub list: Vec<Found>, pub at: usize }
 impl Templates {

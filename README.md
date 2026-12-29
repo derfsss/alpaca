@@ -26,6 +26,7 @@ How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are
 | `port` | A free program by somebody else, with its licence and source code |
 | `addon` | Something for a program that is there already |
 | `documents` | A manual or other documents |
+| `suite` | A program for Workbench with commands for the Shell, as Alpaca itself |
 
 On Windows, in a folder with an `alpaca.toml`:
 

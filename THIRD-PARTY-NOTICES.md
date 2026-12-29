@@ -11,12 +11,19 @@
   (Apache License 2.0) and zlib 1.3.2, as they are in the compiler's image `walkero/amigagccondocker:os4-gcc15-3.7.0`. Part of
   every installer that can download something, which shows these licences too, and so of the builder.
 
+- `third_party/rust`: only the licences of two parts of Rust's standard library, which is in every program that is written in Rust.
+
 ## In the Windows builder
 
-flate2, globset, liblzma, png, serde, sha2, toml, walkdir, and what they use. The full list with every licence text is
+What every installer has, Rust's standard library, flate2, globset, liblzma, png, serde, sha2, toml, walkdir, and what they use. The full list with every licence text is
 [LICENCES-BUILDER.txt](LICENCES-BUILDER.txt), written by `builder/licences.py`. It has to go with `alpaca.exe`.
 
 ## In Alpaca Studio
 
 The builder with everything above, egui, wgpu, winit, rfd, and what they use, and the font DejaVu Sans 2.37. The full list is
 [LICENCES-STUDIO.txt](LICENCES-STUDIO.txt), written by the same script. It is inside `AlpacaStudio.exe`: Project, About.
+
+## In the programs for AmigaOS
+
+`alpaca` and `AlpacaStudio` have the same parts without wgpu and winit, and also the crate amigaos4 and the start of clib4. The full list is
+[LICENCES-AMIGA.txt](LICENCES-AMIGA.txt), written by `builder/licences.py amiga`. It has to go with them. Studio has it in Project, About.

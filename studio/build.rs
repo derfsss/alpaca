@@ -2,7 +2,7 @@
 include!("../builder/version.rs");
 use std::time::{SystemTime, UNIX_EPOCH};
 fn main() {
-    for f in ["build.rs", "src", "fonts", "art", "Cargo.toml", "../builder/src", "../builder/version.rs", "../builder/licences", "../builder/build.rs", "../builder/templates", "../build/runtime", "../Cargo.lock", "../LICENCES-STUDIO.txt", "../.git/logs/HEAD"] {
+    for f in ["build.rs", "src", "fonts", "art", "Cargo.toml", "../builder/src", "../builder/version.rs", "../builder/licences", "../builder/build.rs", "../builder/templates", "../build/runtime", "../Cargo.lock", "../LICENCES-STUDIO.txt", "../LICENCES-AMIGA.txt", "../.git/logs/HEAD"] {
         if std::path::Path::new(f).exists() { println!("cargo:rerun-if-changed={f}") }
     }
     if std::env::var_os("ALPACA_VERSION").is_none() { println!("cargo:rerun-if-changed=../amiga") }

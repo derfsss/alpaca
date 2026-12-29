@@ -46,9 +46,13 @@ const ADDON: Files = &[
 const DOCUMENTS: Files = &[
     file!("alpaca.toml", "templates/documents/alpaca.toml"), WELCOME, LICENCE, file!("files/ReadMe", "templates/simple/ReadMe"), file!("finish.md", "templates/documents/finish.md"),
 ];
+const SUITE: Files = &[
+    file!("alpaca.toml", "templates/suite/alpaca.toml"), WELCOME, LICENCE, file!("finish.md", "templates/suite/finish.md"), file!("files/program/ReadMe", "templates/simple/ReadMe"),
+    file!("files/commands/@DRAWER@.readme", "templates/simple/ReadMe"), file!("files/examples/ReadMe", "templates/simple/ReadMe"), file!("art/installer.png", "art/installer.png"),
+];
 pub struct Template { pub name: &'static str, pub title: &'static str, pub about: &'static str, pub files: Files }
 /// The first three show what Alpaca can do, and the others are for a kind of software.
-pub static TEMPLATES: [Template; 10] = [
+pub static TEMPLATES: [Template; 11] = [
     Template { name: "simple", title: "One program", about: "one program with a welcome page and a licence", files: SIMPLE },
     Template { name: "choices", title: "Components to choose from", about: "the same, and the user chooses components", files: CHOICES },
     Template { name: "full", title: "An example of nearly everything", about: "also questions, German texts, icons, an assign, a script and an .lha", files: FULL },
@@ -59,6 +63,7 @@ pub static TEMPLATES: [Template; 10] = [
     Template { name: "port", title: "A port of a free program", about: "a free program by somebody else, for AmigaOS 4", files: PORT },
     Template { name: "addon", title: "An add-on for another program", about: "something for a program that is there already", files: ADDON },
     Template { name: "documents", title: "Documents", about: "documents, without a program", files: DOCUMENTS },
+    Template { name: "suite", title: "A program with Shell commands", about: "a program for Workbench and the Shell commands that belong to it", files: SUITE },
 ];
 fn template(name: &str) -> Result<&'static Template, String> {
     TEMPLATES.iter().find(|t| t.name == name).ok_or_else(|| format!("there is no template \"{name}\". Use one of {}", TEMPLATES.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")))
@@ -104,6 +109,14 @@ pub fn standard(folder: &Path) -> Result<(), String> {
     let r = all.and_then(|_| std::fs::rename(&part, folder).map_err(|e| format!("{}: {e}", folder.show())));
     if r.is_err() { let _ = std::fs::remove_dir_all(&part); }
     r
+}
+/// Puts Alpaca's templates there that are newer than the folder. known: the names of those that were there once. One that the user
+/// has deleted stays away, and nothing is replaced. Gives the names that are known now.
+pub fn newer(folder: &Path, known: &[String]) -> Result<Vec<String>, String> {
+    for t in TEMPLATES.iter().filter(|t| !known.iter().any(|k| k == t.name) && !folder.at(t.name).exists()) {
+        write(&folder.at(t.name), t.files.iter().map(|(to, data)| (to.to_string(), data.to_vec())).collect())?;
+    }
+    Ok(TEMPLATES.iter().map(|t| t.name.to_string()).collect())
 }
 /// The templates in this folder: folders with an alpaca.toml, and .toml files alone.
 pub fn found(folder: &Path) -> Result<Vec<Found>, String> {

@@ -30,4 +30,8 @@ export CFLAGS_powerpc_unknown_amigaos="-mcrt=clib4 -maix-struct-return"
 for p in src src/amiga/probe; do
     cd "$W/$p"; CARGO_TARGET_DIR="$W/target" cargo +amigaos-alpaca build --offline --release --target $TARGET
 done
-cp "$W/target/$TARGET/release/"{alpaca,AlpacaStudio,probe} "$OUT/"; ls -l "$OUT"/{alpaca,AlpacaStudio,probe}
+cp "$W/target/$TARGET/release/"{alpaca,AlpacaStudio,probe} "$OUT/"
+# Messages about a crash name source files. Whose computer this was is nobody's business, so other letters go in its place, as many.
+LC_ALL=C sed -i "s#$HOME/#/$(printf '%*s' $((${#HOME} - 1)) '' | tr ' ' x)/#g" "$OUT"/{alpaca,AlpacaStudio,probe}
+! LC_ALL=C grep -aqF -e "$HOME" -e "/mnt/c/" "$OUT"/{alpaca,AlpacaStudio,probe} || { echo "error: a path of this computer is still in a program"; exit 1; }
+ls -l "$OUT"/{alpaca,AlpacaStudio,probe}

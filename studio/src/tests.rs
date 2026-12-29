@@ -1337,10 +1337,16 @@ fn about_shows_the_age_and_every_licence() {
     // What Cargo.lock has and the program uses was listed in this version.
     let lock = include_str!("../../Cargo.lock").replace('\r', "");
     let own = ["Alpaca Studio", "Rust-standard-library", "Lua", "XZ-Embedded", "curl", "OpenSSL", "zlib", "DejaVu-Sans"];
-    for p in about::PARTS.iter().filter(|p| !own.contains(&p.name)) {
+    for p in about::PARTS.iter().filter(|p| !own.contains(&p.name) && !p.name.starts_with("Rust-std:")) {
         assert!(lock.contains(&format!("name = \"{}\"\nversion = \"{}\"", p.name, p.version)), "run builder/licences.py: {} {}", p.name, p.version);
     }
     for p in ["egui", "eframe", "winit", "wgpu", "rfd", "toml", "liblzma-sys", "epaint_default_fonts"] { assert!(about::PARTS.iter().any(|x| x.name == p), "{p}") }
+    // The list for AmigaOS was made from the same Cargo.lock, and has the parts that only it has.
+    let amiga = include_str!("../../LICENCES-AMIGA.txt");
+    let l = amiga.split(&"=".repeat(100)).skip(1).flat_map(|t| t.trim_start().lines().take_while(|l| !l.is_empty())).map(|l| { let mut w = l.split_whitespace(); (w.next().unwrap(), w.next().unwrap()) }).collect::<Vec<_>>();
+    for (n, v) in l.iter().filter(|p| !own.contains(&p.0) && !["amigaos4", "clib4"].contains(&p.0) && !p.0.starts_with("Rust-std:")) { assert!(lock.contains(&format!("name = \"{n}\"\nversion = \"{v}\"")), "run builder/licences.py amiga: {n} {v}") }
+    for p in ["amigaos4", "clib4", "egui", "OpenSSL", "Rust-std:gimli"] { assert!(l.iter().any(|x| x.0 == p), "{p}") }
+    assert!(!l.iter().any(|p| ["wgpu", "winit"].contains(&p.0)));
     let d = folder("about");
     let mut h = window(Some(d.join("alpaca.toml")));
     h.state_mut().project.as_mut().unwrap().set("package.name", Some("Other".into()));
@@ -1400,7 +1406,7 @@ fn a_template_is_opened() {
     h.state_mut().templates.as_mut().unwrap().again();
     h.run_steps(3);
     let l = list(&h);
-    assert!(l.len() == 13 && l.contains(&("Mine".into(), "My Program".into(), false)) && l.contains(&("Short".into(), "Small".into(), false)) && l.iter().any(|t| t.0 == "Wrong" && t.2), "{l:?}");
+    assert!(l.len() == 14 && l.contains(&("Mine".into(), "My Program".into(), false)) && l.contains(&("Short".into(), "Small".into(), false)) && l.iter().any(|t| t.0 == "Wrong" && t.2), "{l:?}");
     picture(&mut h, "templates");
     // Behind it nothing listens, and one with a mistake can't be used.
     h.key_press(egui::Key::F5);
@@ -1442,8 +1448,18 @@ fn a_template_is_opened() {
     std::fs::remove_dir_all(t.join("full")).unwrap();
     click(&mut h, "Project menu");
     click(&mut h, "Project: Open template...");
-    assert_eq!(list(&h).len(), 12);
+    assert_eq!(list(&h).len(), 13);
     click(&mut h, "Cancel");
+    // A folder from an older Studio gets what is new, once.
+    std::fs::remove_dir_all(t.join("suite")).unwrap();
+    let text = own_text();
+    std::fs::write(own_file().unwrap(), text.lines().filter(|l| !l.starts_with("templates")).map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+    assert_ne!(text, own_text());
+    let names = |h: &mut H| { click(h, "Project menu"); click(h, "Project: Open template..."); let l = list(h).into_iter().map(|t| t.0).collect::<Vec<_>>(); click(h, "Cancel"); l };
+    let l = names(&mut h);
+    assert!(l.contains(&"suite".into()) && !l.contains(&"full".into()) && l.len() == 13, "{l:?}");
+    std::fs::remove_dir_all(t.join("suite")).unwrap();
+    assert_eq!(names(&mut h).len(), 12);
     assert!(h.state().templates.is_none());
 }
 
@@ -1546,7 +1562,7 @@ fn a_package_is_saved_as_a_template() {
     assert!(!t.join(".new").exists() && !t.join(".old").exists());
     // It is in the list, and a new installer from it can be built.
     let l = templates::Templates::open().unwrap().list;
-    assert!(l.len() == 11 && l.iter().any(|t| t.name == "My own" && t.wrong.is_none()));
+    assert!(l.len() == alpaca::new::TEMPLATES.len() + 1 && l.iter().any(|t| t.name == "My own" && t.wrong.is_none()));
     let f = alpaca::new::make(&d.join("made"), &Answers { name: "Two".into(), version: "1.0".into(), id: "com.github.me.two".into(), own: Some(t.join("My own/alpaca.toml")), ..Default::default() }).unwrap();
     alpaca::write(&f, alpaca::RUNTIME, None).unwrap();
     // With a mistake in the settings there is no template.
