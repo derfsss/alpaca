@@ -6,3 +6,9 @@ version = "0.15.4"
 edition = "2024"
 license = "MIT"
 publish = false
+
+[target.'cfg(target_os = "amigaos")'.dependencies]
+amigaos4 = { path = "../../../rust-amigaos4-crate", features = ["asl"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("amigaos"))'] }

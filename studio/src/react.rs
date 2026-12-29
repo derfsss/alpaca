@@ -168,6 +168,12 @@ pub fn borders(p: &Painter, r: Rect, title: &str, active: bool, scale: f32, righ
 pub fn window(ui: &mut Ui, title: &str) -> (Rect, bool) {
     let ctx = ui.ctx().clone();
     let r = ui.max_rect();
+    // There it is a window of Intuition, with its own frame.
+    if cfg!(target_os = "amigaos") {
+        ctx.send_viewport_cmd(ViewportCommand::Title(title.into()));
+        paper(ui.painter(), r, 1.0);
+        return (r, false);
+    }
     let (active, large) = ctx.input(|i| (i.focused, i.viewport().maximized.unwrap_or(false)));
     let (inside, places) = borders(ui.painter(), r, title, active, 1.0, &[Gadget::Iconify, Gadget::Zoom]);
     paper(ui.painter(), inside, 1.0);
@@ -343,6 +349,15 @@ pub fn chooser(ui: &mut Ui, name: &str, shown: &str, choices: &[&str], width: f3
 /// One menu: its name and its lines, each with its key and whether it can be chosen. An empty line is a groove.
 pub type Menu<'a> = (&'a str, Vec<(&'a str, &'a str, bool)>);
 /// The line with the menus. Gives the name of the line that was chosen. sub: a line that opens a menu of its own, and what is in it.
+/// How much room they need. AmigaOS has them on its screen.
+pub const MENUS: f32 = if cfg!(target_os = "amigaos") { 2.0 } else { 20.0 };
+#[cfg(target_os = "amigaos")]
+pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>], sub: (&str, &'a [String])) -> Option<&'a str> {
+    let all = l.iter().map(|(name, lines)| (name.to_string(), lines.iter().map(|x| (x.0.into(), x.1.into(), x.2, if x.0 == sub.0 { sub.1.to_vec() } else { Vec::new() })).collect())).collect();
+    let hit = eframe::menus(ui.ctx(), all)?;
+    l.iter().flat_map(|m| &m.1).map(|x| x.0).chain(sub.1.iter().map(|s| s.as_str())).find(|t| *t == hit)
+}
+#[cfg(not(target_os = "amigaos"))]
 pub fn menus<'a>(ui: &mut Ui, l: &[Menu<'a>], sub: (&str, &'a [String])) -> Option<&'a str> {
     let mut hit = None;
     let font = || FontId::proportional(SIZE);

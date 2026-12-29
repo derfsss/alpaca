@@ -613,6 +613,7 @@ impl Studio {
 /// What Alpaca Studio itself remembers.
 fn own_file() -> Option<PathBuf> {
     if cfg!(test) { return std::thread::current().name().map(|n| std::env::temp_dir().join("alpaca-studio-tests").join(n.replace(':', "-")).join("studio.toml")) }
+    if cfg!(target_os = "amigaos") { return Some(PathBuf::from("ENVARC:AlpacaStudio").join("studio.toml")) }
     let dir = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
     Some(dir?.join("Alpaca Studio").join("studio.toml"))
 }
@@ -687,7 +688,7 @@ impl Studio {
         if close { self.leave(After::Close) }
         let r = r.shrink(4.0);
         let part = |x0: f32, y0: f32, x1: f32, y1: f32| egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
-        let (bar, top, low) = (r.top() + 20.0, r.top() + 80.0, r.bottom() - 25.0);
+        let (bar, top, low) = (r.top() + react::MENUS, r.top() + react::MENUS + 60.0, r.bottom() - 25.0);
         react::at(ui, part(r.left(), r.top() - 3.0, r.right(), bar), "menus", |ui| self.menus(ui));
         react::at(ui, part(r.left(), bar, r.right(), top), "toolbar", |ui| self.toolbar(ui));
         react::at(ui, part(r.left(), low + 3.0, r.right() - 2.0, r.bottom()), "status", |ui| self.status(ui));

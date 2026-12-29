@@ -4,6 +4,17 @@ pub mod paint;
 #[cfg(target_os = "amigaos")]
 mod window;
 
+/// A line of a menu: its text ("" for a bar), its key, if it can be chosen, and the lines of a menu beside it.
+pub type Line = (String, String, bool, Vec<String>);
+/// The window's menus are these from now on. Gives what the user has chosen since the last time.
+pub fn menus(ctx: &egui::Context, all: Vec<(String, Vec<Line>)>) -> Option<String> {
+    ctx.data_mut(|d| { d.insert_temp(egui::Id::NULL, Menus(all)); d.remove_temp::<Chosen>(egui::Id::NULL).map(|c| c.0) })
+}
+#[derive(Clone, PartialEq)]
+struct Menus(Vec<(String, Vec<Line>)>);
+#[derive(Clone, Default)]
+struct Chosen(String);
+
 pub struct Frame;
 pub trait App {
     fn logic(&mut self, _: &egui::Context, _: &mut Frame) {}

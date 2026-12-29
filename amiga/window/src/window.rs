@@ -1,8 +1,8 @@
 //! The window. Everything about AmigaOS is here and in the crate amigaos4.
-use crate::{CreationContext, Frame, Make, NativeOptions, Result, paint::{Painter, Place}};
-use amigaos4::{library::Library, signal::{Signal, SignalTarget}, sys::{self, APTR, GraphicsIFace, IntuitionIFace, KeymapIFace, TagItem}, timer::{TimerVal, Waited, Waiter}};
+use crate::{Chosen, CreationContext, Frame, Make, Menus, NativeOptions, Result, paint::{Painter, Place}};
+use amigaos4::{library::Library, menu::{Item, Menu, MenuTree, Strip}, port::AmigaMsgPort, signal::{Signal, SignalTarget}, sys::{self, APTR, DOSIFace, GraphicsIFace, IconIFace, IntuitionIFace, KeymapIFace, TagItem, TextClipIFace, WorkbenchIFace}, timer::{TimerVal, Waited, Waiter}};
 use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, ViewportCommand, ViewportEvent, ViewportId, pos2, vec2};
-use std::{ptr::{null, null_mut}, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{ffi::{CStr, OsString}, os::unix::ffi::OsStringExt, path::{Path, PathBuf}, ptr::{null, null_mut}, sync::{Arc, Mutex, atomic::Ordering::SeqCst}, time::{Duration, Instant}};
 
 /// Tags of intuition/intuition.h.
 mod wa {
@@ -12,12 +12,12 @@ mod wa {
     pub const INNER_WIDTH: u32 = D + 0x13; pub const INNER_HEIGHT: u32 = D + 0x14; pub const PUB_SCREEN: u32 = D + 0x16;
     pub const SIZE_GADGET: u32 = D + 0x1E; pub const DRAG_BAR: u32 = D + 0x1F; pub const DEPTH_GADGET: u32 = D + 0x20; pub const CLOSE_GADGET: u32 = D + 0x21;
     pub const REPORT_MOUSE: u32 = D + 0x23; pub const NO_CARE_REFRESH: u32 = D + 0x24; pub const ACTIVATE: u32 = D + 0x26; pub const SMART_REFRESH: u32 = D + 0x2A;
-    pub const SIZE_B_BOTTOM: u32 = D + 0x2C; pub const NEW_LOOK_MENUS: u32 = D + 0x30;
+    pub const SIZE_B_BOTTOM: u32 = D + 0x2C; pub const NEW_LOOK_MENUS: u32 = D + 0x30; pub const ICONIFY_GADGET: u32 = D + 0x60;
 }
 mod idcmp {
-    pub const NEWSIZE: u32 = 0x2; pub const MOUSEBUTTONS: u32 = 0x8; pub const MOUSEMOVE: u32 = 0x10; pub const CLOSEWINDOW: u32 = 0x200; pub const RAWKEY: u32 = 0x400;
+    pub const NEWSIZE: u32 = 0x2; pub const MENUPICK: u32 = 0x100; pub const MOUSEBUTTONS: u32 = 0x8; pub const MOUSEMOVE: u32 = 0x10; pub const CLOSEWINDOW: u32 = 0x200; pub const RAWKEY: u32 = 0x400;
     pub const ACTIVEWINDOW: u32 = 0x4_0000; pub const INACTIVEWINDOW: u32 = 0x8_0000; pub const EXTENDEDMOUSE: u32 = 0x0800_0000;
-    pub const ALL: u32 = NEWSIZE | MOUSEBUTTONS | MOUSEMOVE | CLOSEWINDOW | RAWKEY | ACTIVEWINDOW | INACTIVEWINDOW | EXTENDEDMOUSE;
+    pub const ALL: u32 = NEWSIZE | MOUSEBUTTONS | MOUSEMOVE | MENUPICK | CLOSEWINDOW | RAWKEY | ACTIVEWINDOW | INACTIVEWINDOW | EXTENDEDMOUSE;
 }
 const WHEEL: u16 = 1 << 15;
 /// PIXF_A8R8G8B8
@@ -29,7 +29,7 @@ const ARGB: usize = 6;
 /// `p` is a live structure that has a T at this offset.
 unsafe fn at<T: Copy>(p: *const u8, offset: usize) -> T { unsafe { p.add(offset).cast::<T>().read_unaligned() } }
 
-struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_now: String }
+struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree> }
 impl Window {
     fn open(i: *mut IntuitionIFace, g: *mut GraphicsIFace, title: &str, size: egui::Vec2, least: egui::Vec2) -> Result<Window> {
         let mut own = latin(title);
@@ -46,12 +46,12 @@ impl Window {
                 t(wa::PUB_SCREEN, s as i32), t(wa::LEFT, (sw as i32 - w) / 2), t(wa::TOP, ((sh as i32 - h) / 2 - 12).max(24)), t(wa::INNER_WIDTH, w), t(wa::INNER_HEIGHT, h),
                 t(wa::MIN_WIDTH, (least.x as i32).min(w)), t(wa::MIN_HEIGHT, (least.y as i32).min(h)), t(wa::MAX_WIDTH, -1), t(wa::MAX_HEIGHT, -1),
                 t(wa::TITLE, own.as_ptr() as i32), t(wa::IDCMP, idcmp::ALL as i32), t(wa::CLOSE_GADGET, 1), t(wa::DRAG_BAR, 1), t(wa::DEPTH_GADGET, 1), t(wa::SIZE_GADGET, 1), t(wa::SIZE_B_BOTTOM, 1),
-                t(wa::ACTIVATE, 1), t(wa::REPORT_MOUSE, 1), t(wa::SMART_REFRESH, 1), t(wa::NO_CARE_REFRESH, 1), t(wa::NEW_LOOK_MENUS, 1), t(0, 0),
+                t(wa::ACTIVATE, 1), t(wa::REPORT_MOUSE, 1), t(wa::SMART_REFRESH, 1), t(wa::NO_CARE_REFRESH, 1), t(wa::NEW_LOOK_MENUS, 1), t(wa::ICONIFY_GADGET, 1), t(0, 0),
             ];
             let w = ((*i).OpenWindowTagList)(i, null(), tags.as_ptr());
             ((*i).UnlockPubScreen)(i, null(), s);
             if w.is_null() { return Err("The window can't be opened".into()) }
-            Ok(Window { i, g, w, title: own, title_now: title.into() })
+            Ok(Window { i, g, w, title: own, title_now: title.into(), menus: Menus(Vec::new()), tree: None })
         }
     }
     /// The borders left and above, and the size inside.
@@ -71,6 +71,38 @@ impl Window {
         self.title = own;
         self.title_now = t.into();
     }
+    /// The same menus with other lines switched off stay as they are, because the user may have them open.
+    fn set_menus(&mut self, new: Menus) {
+        if new == self.menus { return }
+        let same = new.0.len() == self.menus.0.len() && new.0.iter().zip(&self.menus.0).all(|(a, b)| a.0 == b.0 && a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(a, b)| a.0 == b.0 && a.1 == b.1 && a.3 == b.3));
+        if let (true, Some(t)) = (same, &self.tree) {
+            for (m, (_, lines)) in new.0.iter().enumerate() { for (l, line) in lines.iter().enumerate() { if line.2 != self.menus.0[m].1[l].2 { t.set_disabled(number(m, l, 0), !line.2); } } }
+            self.menus = new;
+            return;
+        }
+        let mut strip = Strip::new();
+        for (m, (name, lines)) in new.0.iter().enumerate() {
+            let mut menu = Menu::new(&plain(name));
+            for (l, (text, key, on, beside)) in lines.iter().enumerate() {
+                let mut item = if text.is_empty() { Item::separator() }
+                    else if beside.is_empty() { Item::action(number(m, l, 0), &plain(text)) }
+                    else { Item::submenu(&plain(text), beside.iter().enumerate().map(|(n, t)| Item::action(number(m, l, n + 1), &plain(t))).collect()) };
+                // "Ctrl N" is the Amiga key with N here. Ctrl does the same.
+                if !key.is_empty() { item = item.key(key.strip_prefix("Ctrl ").unwrap_or(key)) }
+                menu = menu.item(item.disabled(!on));
+            }
+            strip = strip.menu(menu);
+        }
+        let Ok(tree) = MenuTree::new(&strip) else { return };
+        // SAFETY: our window. The old menus are taken away before they are given up, and the new ones stay with the window.
+        unsafe { ((*self.i).ClearMenuStrip)(self.i, self.w); ((*self.i).SetMenuStrip)(self.i, self.w, tree.as_ptr() as *mut _); }
+        self.tree = Some(tree);
+        self.menus = new;
+    }
+    fn chosen(&self) -> Vec<String> {
+        let name = |id: u32| { let (m, l, n) = ((id >> 16) as usize - 1, (id >> 8 & 255) as usize, (id & 255) as usize); let line = self.menus.0.get(m)?.1.get(l)?; if n == 0 { Some(line.0.clone()) } else { line.3.get(n - 1).cloned() } };
+        self.tree.iter().flat_map(|t| t.selected()).filter_map(name).collect()
+    }
     fn show(&self, p: &Painter, l: &[Place]) {
         let (left, top, w, h) = self.inside();
         for a in l {
@@ -81,13 +113,92 @@ impl Window {
         }
     }
 }
-impl Drop for Window { fn drop(&mut self) { unsafe { ((*self.i).CloseWindow)(self.i, self.w) } } }
+impl Drop for Window { fn drop(&mut self) { unsafe { ((*self.i).ClearMenuStrip)(self.i, self.w); ((*self.i).CloseWindow)(self.i, self.w) } } }
+fn number(menu: usize, line: usize, beside: usize) -> u32 { ((menu + 1) << 16 | line << 8 | beside) as u32 }
+/// The menus take only texts in UTF-8 and show them as ISO 8859-1.
+fn plain(t: &str) -> String { t.chars().map(|c| if c.is_ascii() { c } else { '?' }).collect() }
+
+/// What is on the clipboard, and what else belongs to the whole system.
+struct System<'a> { i: *mut IntuitionIFace, wb: *mut WorkbenchIFace, icon: *mut IconIFace, dos: *mut DOSIFace, clip: *mut TextClipIFace, port: &'a AmigaMsgPort }
+impl System<'_> {
+    fn copy(&self, t: &str) { let t = latin(t); unsafe { ((*self.clip).WriteClipVector)(self.clip, t.as_ptr(), t.len() as u32); } }
+    fn paste(&self) -> Option<String> {
+        // SAFETY: both are filled if it works, and the text is given back after it was copied.
+        unsafe {
+            let (mut p, mut n): (*mut u8, u32) = (null_mut(), 0);
+            if ((*self.clip).ReadClipVector)(self.clip, &mut p, &mut n) == 0 || p.is_null() { return None }
+            let t = std::slice::from_raw_parts(p, n as usize).iter().map(|b| *b as char).collect();
+            ((*self.clip).DisposeClipVector)(self.clip, p);
+            Some(t)
+        }
+    }
+    /// launch-handler starts the browser that the user has chosen.
+    fn open_url(&self, url: &str) {
+        let mut t = latin(&format!("URL:{url}"));
+        t.push(0);
+        unsafe { let f = ((*self.dos).Open)(self.dos, t.as_ptr(), 1006); if f != 0 { ((*self.dos).Close)(self.dos, f); } }
+    }
+    /// A message of Workbench: the files that were dropped, and if our icon was opened.
+    fn message(&self) -> Option<(bool, Vec<PathBuf>)> {
+        let m = self.port.get_raw()?;
+        // SAFETY: Workbench's message (struct AppMessage) with its locks and names, read before it is answered.
+        unsafe {
+            let p: *const u8 = m.cast();
+            let (n, list): (i32, *const u8) = (at(p, 30), at(p, 34));
+            let mut files = Vec::new();
+            for k in 0..if list.is_null() { 0 } else { n.clamp(0, 4096) as usize } {
+                let (lock, name): (u32, *const u8) = (at(list, k * 8), at(list, k * 8 + 4));
+                let mut path = vec![0u8; 4096];
+                if lock != 0 && ((*self.dos).NameFromLock)(self.dos, lock, path.as_mut_ptr(), 4096) == 0 { continue }
+                if !name.is_null() && ((*self.dos).AddPart)(self.dos, path.as_mut_ptr(), name, 4096) == 0 { continue }
+                files.push(OsString::from_vec(CStr::from_bytes_until_nul(&path).unwrap_or_default().to_bytes().to_vec()).into());
+            }
+            let icon = at::<u16>(p, 20) == 8;
+            sys::exec_reply_msg(m);
+            Some((icon, files))
+        }
+    }
+    /// Hides the window and waits for its icon to be opened, or for Ctrl-C.
+    fn iconify(&self, w: &Window) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        // SAFETY: our window and port, and an icon that is ours until it is given back.
+        unsafe {
+            // The program's own icon, or the one that all programs have.
+            let own = std::env::current_exe().ok().map(|f| { let mut f = f.into_os_string().into_vec(); f.push(0); f });
+            let mut icon = own.map_or(null_mut(), |f| ((*self.icon).GetDiskObject)(self.icon, f.as_ptr()));
+            if icon.is_null() { icon = ((*self.icon).GetDefDiskObject)(self.icon, 3) }
+            if icon.is_null() { return files }
+            let app = ((*self.wb).AddAppIconA)(self.wb, 2, 0, c"Alpaca Studio".as_ptr().cast(), self.port.as_ptr(), 0, icon, null());
+            if !app.is_null() {
+                ((*self.i).HideWindow)(self.i, w.w);
+                let end = amigaos4::signal::Cancel::MASK;
+                'wait: loop {
+                    let got = amigaos4::signal::wait(self.port.signal_mask() | end);
+                    while let Some((opened, dropped)) = self.message() { files.extend(dropped); if opened { break 'wait } }
+                    if got & end != 0 { break }
+                }
+                ((*self.wb).RemoveAppIcon)(self.wb, app);
+                // 1 is WINDOW_FRONTMOST.
+                ((*self.i).ShowWindow)(self.i, w.w, 1 as *mut _);
+                ((*self.i).ActivateWindow)(self.i, w.w);
+            }
+            ((*self.icon).FreeDiskObject)(self.icon, icon);
+        }
+        files
+    }
+}
+#[derive(Debug)]
+struct Dropped(PathBuf);
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path { &self.0 }
+    fn bytes(&self) -> std::result::Result<Vec<u8>, String> { std::fs::read(&self.0).map_err(|e| e.to_string()) }
+}
 
 /// AmigaOS has ISO 8859-1.
 fn latin(t: &str) -> Vec<u8> { t.chars().filter(|c| *c != '\0').map(|c| u8::try_from(c).unwrap_or(b'?')).collect() }
 
 /// Intuition's messages as events of egui.
-struct Input { events: Vec<Event>, modifiers: Modifiers, focused: bool, close: bool, sized: bool, mouse: Option<Pos2>, down: bool }
+struct Input { events: Vec<Event>, modifiers: Modifiers, focused: bool, close: bool, sized: bool, iconify: bool, chosen: Vec<String>, mouse: Option<Pos2>, down: bool }
 impl Input {
     fn qualifiers(&mut self, q: u16) {
         // The right Amiga key is for commands, and Ctrl also, as on other systems.
@@ -98,7 +209,7 @@ impl Input {
     /// The mouse's way between two messages doesn't matter, except that it was there when a button was pressed.
     fn moved(&mut self) { if let Some(p) = self.mouse.take() { self.events.push(Event::PointerMoved(p)) } }
     /// Takes what has come. Stops after a mouse button, so that each press and each release has a picture of its own.
-    fn take(&mut self, w: &Window, k: *mut KeymapIFace) {
+    fn take(&mut self, w: &Window, k: *mut KeymapIFace, s: &System) {
         let (left, top, ..) = w.inside();
         loop {
             // SAFETY: a message of our window's port, read before it is answered.
@@ -130,7 +241,9 @@ impl Input {
                     let (dx, dy) = ((extra >> 16) as i16, extra as i16);
                     self.events.push(Event::MouseWheel { unit: MouseWheelUnit::Line, delta: vec2(-dx as f32, -dy as f32), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: self.modifiers });
                 }
-                idcmp::RAWKEY => self.key(code, q, extra, k),
+                idcmp::RAWKEY => self.key(code, q, extra, k, s),
+                idcmp::MENUPICK => self.chosen.extend(w.chosen()),
+                idcmp::CLOSEWINDOW if code == 1 => self.iconify = true,
                 idcmp::CLOSEWINDOW => self.close = true,
                 idcmp::NEWSIZE => self.sized = true,
                 idcmp::ACTIVEWINDOW | idcmp::INACTIVEWINDOW => { self.focused = class == idcmp::ACTIVEWINDOW; self.events.push(Event::WindowFocused(self.focused)) }
@@ -139,7 +252,7 @@ impl Input {
         }
         self.moved();
     }
-    fn key(&mut self, code: u16, q: u16, dead: u32, k: *mut KeymapIFace) {
+    fn key(&mut self, code: u16, q: u16, dead: u32, k: *mut KeymapIFace, s: &System) {
         let (raw, pressed) = (code & 0x7f, code & 0x80 == 0);
         let typed = |code: u16, q: u16| {
             // struct InputEvent: next, class (1: a key), subclass, code, qualifier, address, time
@@ -158,6 +271,10 @@ impl Input {
             // The letter on the key, whatever is pressed with it.
             _ => Key::from_name(&typed(raw, q & 0x100).to_uppercase()),
         };
+        if self.modifiers.command && matches!(key, Some(Key::C | Key::X | Key::V)) {
+            if pressed { match key { Some(Key::C) => self.events.push(Event::Copy), Some(Key::X) => self.events.push(Event::Cut), _ => if let Some(t) = s.paste() { self.events.push(Event::Paste(t)) } } }
+            return;
+        }
         if let Some(key) = key { self.events.push(Event::Key { key, physical_key: None, pressed, repeat: q & 0x200 != 0, modifiers: self.modifiers }) }
         if pressed && !self.modifiers.command {
             let t: String = typed(raw, q).chars().filter(|c| !c.is_control()).collect();
@@ -174,10 +291,18 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     let error = |e| format!("{e:?}");
     let (il, gl, kl) = (Library::open("intuition.library", 54).map_err(error)?, Library::open("graphics.library", 54).map_err(error)?, Library::open("keymap.library", 50).map_err(error)?);
     let (i, g, k) = (il.interface::<IntuitionIFace>("main", 1).map_err(error)?, gl.interface::<GraphicsIFace>("main", 1).map_err(error)?, kl.interface::<KeymapIFace>("main", 1).map_err(error)?);
+    let (wl, ol, dl, cl) = (Library::open("workbench.library", 53).map_err(error)?, Library::open("icon.library", 53).map_err(error)?, Library::open("dos.library", 53).map_err(error)?, Library::open("textclip.library", 0).map_err(error)?);
+    let (wb, icon, dos, clip) = (wl.interface::<WorkbenchIFace>("main", 1).map_err(error)?, ol.interface::<IconIFace>("main", 1).map_err(error)?, dl.interface::<DOSIFace>("main", 1).map_err(error)?, cl.interface::<TextClipIFace>("main", 1).map_err(error)?);
+    let port = AmigaMsgPort::new().map_err(error)?;
+    let system = System { i: i.as_ptr(), wb: wb.as_ptr(), icon: icon.as_ptr(), dos: dos.as_ptr(), clip: clip.as_ptr(), port: &port };
     let (signal, mut waiter) = (Signal::alloc().map_err(error)?, Waiter::new().map_err(error)?);
     let v = &options.viewport;
     let mut w = Window::open(i.as_ptr(), g.as_ptr(), v.title.as_deref().unwrap_or(name), v.inner_size.unwrap_or(vec2(800.0, 600.0)), v.min_inner_size.unwrap_or(vec2(320.0, 200.0)))?;
 
+    // Files that are dropped on it. It is no error if the window isn't on Workbench's screen.
+    // SAFETY: our window and port. The AppWindow is removed before the window is closed.
+    let app_window = unsafe { ((*system.wb).AddAppWindowA)(system.wb, 1, 0, w.w, port.as_ptr(), null()) };
+    rfd::PARENT.store(w.w, SeqCst);
     let ctx = egui::Context::default();
     let wake = Arc::new(Wake { target: Mutex::new(signal.target()), main: std::thread::current().id(), due: Mutex::new(None) });
     let for_threads = wake.clone();
@@ -196,29 +321,36 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
 
     let measure = std::env::var_os("STUDIO_TIMES").is_some();
     let (start, mut painter) = (Instant::now(), Painter::default());
-    let mut input = Input { events: Vec::new(), modifiers: Modifiers::default(), focused: true, close: false, sized: false, mouse: None, down: false };
+    let mut input = Input { events: Vec::new(), modifiers: Modifiers::default(), focused: true, close: false, sized: false, iconify: false, chosen: Vec::new(), mouse: None, down: false };
     let mut due = Some(Instant::now());
+    let mut dropped: Vec<PathBuf> = Vec::new();
     loop {
-        input.take(&w, k.as_ptr());
+        input.take(&w, k.as_ptr(), &system);
+        while let Some((_, files)) = system.message() { dropped.extend(files) }
+        if std::mem::take(&mut input.iconify) { dropped.extend(system.iconify(&w)); input.sized = true }
         if let Some(t) = wake.due.lock().unwrap().take() { due = Some(due.map_or(t, |d| d.min(t))) }
         let now = Instant::now();
-        if input.events.is_empty() && !input.close && !input.sized && due.is_none_or(|d| d > now) {
+        if input.events.is_empty() && !input.close && !input.sized && input.chosen.is_empty() && dropped.is_empty() && due.is_none_or(|d| d > now) {
             let time = due.map(|d| TimerVal::from_micros((d - now).as_micros().max(1000) as u64));
             // Ctrl-C is like the close gadget.
-            match waiter.wait(w.signal() | signal.mask(), time) { Err(_) => input.close = true, Ok(Waited::TimedOut | Waited::Signals(_)) => {} }
+            match waiter.wait(w.signal() | signal.mask() | port.signal_mask(), time) { Err(_) => input.close = true, Ok(Waited::TimedOut | Waited::Signals(_)) => {} }
             continue;
         }
         due = None;
         input.sized = false;
         let (_, _, wide, high) = w.inside();
         painter.size(wide, high);
-        let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, high as f32))), time: Some(start.elapsed().as_secs_f64()), focused: input.focused, events: std::mem::take(&mut input.events), max_texture_side: Some(4096), ..Default::default() };
+        let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, high as f32))), time: Some(start.elapsed().as_secs_f64()), focused: input.focused, events: std::mem::take(&mut input.events), max_texture_side: Some(4096), dropped_files: std::mem::take(&mut dropped).into_iter().map(|f| Arc::new(Dropped(f)) as egui::DroppedFileHandle).collect(), ..Default::default() };
         let what = if measure { format!("{:?}", raw.events).chars().take(60).collect() } else { String::new() };
         let info = raw.viewports.entry(ViewportId::ROOT).or_default();
         info.native_pixels_per_point = Some(1.0);
         info.focused = Some(input.focused);
-        let close = std::mem::take(&mut input.close);
+        // Not while a requester belongs to the window. Only Ctrl-C can ask for that.
+        let close = std::mem::take(&mut input.close) && rfd::OPEN.load(SeqCst) == 0;
         if close { info.events.push(ViewportEvent::Close) }
+
+        // One for each picture.
+        if !input.chosen.is_empty() { let c = Chosen(input.chosen.remove(0)); ctx.data_mut(|d| { d.insert_temp(egui::Id::NULL, c); }) }
 
         let a = Instant::now();
         let mut full = ctx.run_ui(raw, |ui| { let c = ui.ctx().clone(); app.logic(&c, &mut Frame); app.ui(ui, &mut Frame) });
@@ -233,6 +365,8 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
                 _ => {}
             } }
         }
+        for c in &full.platform_output.commands { match c { egui::OutputCommand::CopyText(t) => system.copy(t), egui::OutputCommand::OpenUrl(u) => system.open_url(&u.url), _ => {} } }
+        if let Some(m) = ctx.data_mut(|d| d.get_temp::<Menus>(egui::Id::NULL)) { w.set_menus(m) }
         let l = painter.draw(&ctx, full);
         let c = Instant::now();
         w.show(&painter, &l);
@@ -241,6 +375,9 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
     }
     // The threads may still want to signal a program that has ended.
     ctx.set_request_repaint_callback(|_| {});
-    let _ = null_mut::<u8>();
+    rfd::PARENT.store(null_mut(), SeqCst);
+    // SAFETY: ours, and nothing else uses it.
+    if !app_window.is_null() { unsafe { ((*system.wb).RemoveAppWindow)(system.wb, app_window); } }
+    while system.message().is_some() {}
     Ok(())
 }
