@@ -19,7 +19,7 @@ shutil.rmtree(d, ignore_errors=True); os.makedirs(d + '/p')
 AT = 'RAM:alpaca-window'; wrong = 0
 def devhub(*c): return subprocess.run([hub, *c], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode('utf-8', 'replace')
 def run(c): return devhub('run', '--limit', '60', machine, c)
-def call(m, **p): return devhub('call', machine, m, json.dumps(p))
+def call(m, **p): return re.sub(r'\AYour time with .*\n', '', devhub('call', machine, m, json.dumps(p)))      # without DevHub's notice when a booking ends soon
 def check(what, ok, more=''):
     global wrong
     wrong += not ok; print('ok   ' if ok else 'WRONG', what, '' if ok else str(more)[-1500:], flush=True)
@@ -60,6 +60,13 @@ def times():
     return [(int(m[1]), x) for x in (get(AT + '/times') or b'').decode('latin-1').splitlines() if (m := re.match(r'(\d+) ms: ', x))]
 def shown(l): return sorted(t for t, x in l if 'PointerButton' in x)
 def ended(): return until(lambda: not window() and 'AlpacaStudio' not in call('sys.tasks'))
+# Started from the Shell, its process is only called "Background CLI", so DevHub has to know whether it has ended.
+def shell(package): return re.findall(r'\d+', re.sub(r'(?m)^Your time with .*$', '', devhub('run', '--no-wait', machine, f'{AT}/AlpacaStudio {AT}/{package}/alpaca.toml')))[-1]
+def going(): return re.findall(r'Process +(\d+)[^\n]*AlpacaStudio', run('Status'))
+def cli(): return (going() or ['0'])[-1]
+def state(r): return [x for x in devhub('runs', machine).splitlines() if x.startswith(r)], going()
+def finished(r, limit=15): return until(lambda: not going(), limit)
+def gone(r): return finished(r) and not window()
 def open_package(path):
     key('ramiga+o'); until(lambda: window('Open a package')); time.sleep(.5); devhub('type', machine, path); key('return'); key('return')
     return until(lambda: path in title())
@@ -79,7 +86,7 @@ try:
     check('the same version as alpaca.exe', f'AlpacaStudio {version}' in run(f'Version FILE {AT}/AlpacaStudio'), version)
     run(f'SetEnv STUDIO_TIMES {AT}/times'); run(f'Copy SYS:Utilities/NotePad.info {AT}/AlpacaStudio.info')     # any program's icon: Workbench wants one
     devhub('run', '--no-wait', machine, f'WBRun {AT}/AlpacaStudio')
-    w = until(window); check('it starts from Workbench', w)
+    w = until(window); check('it starts from Workbench', w and 'AlpacaStudio' in call('sys.tasks'))
     if not w: sys.exit(1)
     place = [w.get('left', w.get('x')), w.get('top', w.get('y'))]
     time.sleep(2); n = len(times()); time.sleep(2)
@@ -131,13 +138,23 @@ try:
     os.makedirs(d + '/half'); open(d + '/half/data', 'wb').write(random.Random(2).randbytes(8 << 20))
     open(d + '/half/alpaca.toml', 'w', newline='\n').write('[package]\nid = "org.alpaca.half"\nname = "Half"\nversion = "1.1"\ndrawer = "Half"\n[[component]]\nid = "a"\nname = "A"\nrequired = true\nfiles = [{ from = "data" }]\n')
     devhub('put', machine, f'{d}/half/data={AT}/half/data', f'{d}/half/alpaca.toml={AT}/half/alpaca.toml')
-    devhub('run', '--no-wait', machine, f'{AT}/AlpacaStudio {AT}/half/alpaca.toml'); until(lambda: 'half' in title()); time.sleep(1)
-    click(*BUILD); time.sleep(1.5); picture(); early = '=Install_Half=' not in listed(AT + '/half'); click(*CLOSE)
-    check('closed while it builds, it ends without an installer', early and ended() and '=Install_Half=' not in listed(AT + '/half'), (early, window(), call('sys.tasks')[:300]))
+    for wait in 1.5, .5, 3:
+        r = shell('half'); until(lambda: 'half' in title()); time.sleep(1)
+        click(*BUILD); time.sleep(wait); picture(); early = '=Install_Half=' not in listed(AT + '/half'); click(*CLOSE)
+        check(f'closed after {wait} seconds of building, it ends without an installer', early and gone(r) and '=Install_Half=' not in listed(AT + '/half'), (early, window(), state(r)))
     # From the Shell, and Ctrl-C.
-    f = devhub('run', '--no-wait', machine, f'{AT}/AlpacaStudio {AT}/weather/alpaca.toml')
-    check('it starts from the Shell with a file', until(lambda: 'weather' in title()))
-    time.sleep(1); r = devhub('stop-run', re.findall(r'\d+', f)[-1]); check('it ends after Ctrl-C', 'Ctrl-C' in r and ended(), r)
+    r = shell('weather')
+    check('it starts from the Shell with a file', until(lambda: 'weather' in title()) and not finished(r, 1), state(r))
+    time.sleep(1); said = devhub('stop-run', r); check('it ends after Ctrl-C', 'Ctrl-C' in said and 'ignored' not in said and gone(r), said)
+    # Not while a requester is open: a thread waits for it. After that at once, when the thread has only just ended.
+    for how in 'its close gadget', 'Ctrl-C':
+        r = shell('weather'); until(lambda: 'weather' in title()); time.sleep(1)
+        key('ramiga+o'); opened = until(lambda: window('Open a package')); devhub('stop-run', r); time.sleep(1)
+        check('Ctrl-C does nothing while a requester is open', opened and window('Open a package') and window() and not finished(r, 1), (opened, window()))
+        key('esc'); until(lambda: not window('Open a package'))
+        if how == 'Ctrl-C': run(f'Break {cli()} C')
+        else: click(*CLOSE)
+        check(f'it ends with {how} after the requester', not window('Open a package') and gone(r), (window(), state(r)))
 finally:
     if window(): print('Studio is still open, so its files stay'); wrong += 1
     else: run(f'Delete {AT} ENV:STUDIO_TIMES {"" if had else "ENVARC:AlpacaStudio ENV:AlpacaStudio"} ALL QUIET FORCE')
