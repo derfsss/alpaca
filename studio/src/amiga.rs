@@ -32,9 +32,11 @@ impl Pen {
         let mut job = egui::text::LayoutJob::simple_singleline(t.into(), react::usual(size * self.scale), c);
         job.sections[0].format.italics = italic;
         let g = self.painter.layout_job(job);
-        let at = pos2(self.p(x, y).x, self.p(x, y + high / 2.0).y - g.size().y / 2.0);
+        // Whole pixels, or the two of a bold text could come to lie two apart.
+        let n = self.painter.ctx().pixels_per_point();
+        let at = pos2((self.p(x, y).x * n).round() / n, self.p(x, y + high / 2.0).y - g.size().y / 2.0);
         let w = g.size().x / self.scale;
-        if bold { self.painter.galley(at + vec2(self.scale.max(0.5), 0.0), g.clone(), c) }
+        if bold { self.painter.galley(at + vec2((self.scale * n).round().max(1.0) / n, 0.0), g.clone(), c) }
         self.painter.galley(at, g, c);
         w
     }
