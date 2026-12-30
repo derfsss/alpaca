@@ -32,7 +32,7 @@ That still works, and if your program is one of these, a plain archive is enough
 | Datatypes, gadgets and other classes | `CLASSES:` |
 | Translations | `LOCALE:Catalogs`, in a drawer for each language |
 | Saved settings | `ENVARC:` |
-| Assigns and commands for each start of the Amiga | lines in `S:User-Startup` |
+| Assigns and commands for each start of the Amiga | lines in `S:User-Startup`, or in `S:Network-Startup` and `S:Startup-Sequence` |
 
 AmigaOS 4 added more:
 
@@ -194,7 +194,8 @@ Files can go anywhere on `SYS:`. Some drawers there are special, because AmigaOS
 `C`, `Classes`, `Devs`, `Kickstart`, `L`, `Libs`, `S`, `SObjs` and `System`, with everything in them, and the top of `SYS:` itself. Before
 the installer writes to one of these, it says which files go there and what can go wrong, and the user has to agree. It asks once for each
 drawer, also about files that a script copies or changes, and about `S:User-Startup`. If the user doesn't agree, nothing is changed. You don't
-have to do anything for this, and a package can't turn it off. In the Shell, the user has to add `AGREE`.
+have to do anything for this, and a package can't turn it off. In the Shell, the user has to add `AGREE`. Lines for `S:Startup-Sequence` and
+`S:Network-Startup` have a [question of their own](#lines-in-startup-files), which shows the lines.
 
 Alpaca's own words are there in English and German. For another language, put them in your `texts` file with your own:
 every line of [de.toml](builder/texts/de.toml) can be translated there, and what you leave out stays English. Page texts
@@ -493,6 +494,7 @@ reason = "The settings of version 1"
 It works for files, `[[write]]`, `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[menu]]`, `[[dock]]`, `[[autostart]]` and `[[url]]`. `reason` is
 what the user reads beside it. What needs the program's drawer always goes with the program, so there only `"remove"` is possible.
 
+- Lines that a script added to files of others are taken out too, if nobody has changed them. See [SCRIPTS.md](docs/SCRIPTS.md#files-that-belong-to-others).
 - The user sees everything in one list, and what is in `[[leftover]]` apart from the rest. Nothing there is ticked at first.
 - `[[leftover]]` takes files and drawers, a drawer with everything in it. Alpaca refuses those that belong to AmigaOS.
 - In the Shell, what would be asked stays. `UNINSTALL <id> DRYRUN` shows each with a number, and `REMOVE 1,3` or `REMOVE ALL` removes it too.

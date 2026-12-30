@@ -30,7 +30,7 @@ files = [
 ]
 
 # [[startup]]                   # a line for S:User-Startup, between marks, so that uninstalling finds it
-# line = "@NAME@ QUIET"
+# line = "@NAME@ QUIET"         # S:Network-Startup and S:Startup-Sequence are possible too, see "Lines in startup files" in the README
 
 [[icon]]                        # with any [[icon]] there is also one that uninstalls
 for = "{drawer}"

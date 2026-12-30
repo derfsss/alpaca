@@ -116,6 +116,8 @@ end
 
 - Take paths with the complete name. A file can be changed only once by the same installer. That includes `S:User-Startup`,
   which Alpaca changes itself when the package has assigns or startup lines.
+- For lines in `S:Startup-Sequence` or `S:Network-Startup`, use `[[startup]]` in the settings file and not `edit()`. Then the user sees the exact
+  lines, the old file is kept, and nothing is changed if the right place is missing. See the [README](../README.md#lines-in-startup-files).
 - With `backups = true` in `[package]`, the old file stays as `<name>.bak-<date>`.
 - **Uninstalling takes out the lines that `edit()` added.** If the user has changed them since, or they are there more than once, they stay, and
   the user sees which. Lines that the script changed or removed stay as they are, and the user is told so.

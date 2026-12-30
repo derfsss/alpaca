@@ -44,7 +44,7 @@ That still works, and if your program is one of these, a plain archive is enough
 | Datatypes, gadgets and other classes | `CLASSES:` |
 | Translations | `LOCALE:Catalogs`, in a drawer for each language |
 | Saved settings | `ENVARC:` |
-| Assigns and commands for each start of the Amiga | lines in `S:User-Startup` |
+| Assigns and commands for each start of the Amiga | lines in `S:User-Startup`, or in `S:Network-Startup` and `S:Startup-Sequence` |
 
 AmigaOS 4 added more:
 
@@ -71,7 +71,7 @@ AmigaOS has its own installer program, called Installer. It runs a script that t
 - **Safe updates.** Alpaca remembers what it installed. An update replaces the old files, removes those that are no longer needed, and keeps files that the user has changed.
 - **Every file is checked.** After copying, each file is read again and compared. Later, the user can check the whole installation in the Shell.
 - **Clear about what is missing.** Before it changes anything, the installer lists the libraries that the user still needs, and says where to get them.
-- **The user stays in control.** Nothing goes into a special drawer such as `LIBS:` or `C:` until the user has seen the list of files and agreed to it.
+- **The user stays in control.** Nothing goes into a special drawer such as `LIBS:` or `C:` until the user has seen the list of files and agreed to it. Lines for `S:Startup-Sequence` are shown first too, and the old file is kept.
 
 **When Installer is the better choice:** if your program is also for AmigaOS 3, or for a version before AmigaOS 4.1 Final Edition Update 3. Alpaca's installers don't run there. Installer is also part of AmigaOS, so it adds nothing to your package, while each Alpaca installer has about 800 KB of its own.
 
@@ -321,6 +321,7 @@ The new installer finds the old version by its identifier and updates it. Files 
 - **Updating:** they start the new installer. It finds the installed program and suggests an update.
 - **Repairing:** they start the same installer again. If installed files were changed or damaged, it offers to put them back.
 - **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer. It is there if your package has an icon for the drawer, as in the templates. They can also start `SYS:Alpaca/Alpaca`. It lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
+- **Changes made by a script:** lines that your script added to other files are taken out, unless somebody has changed them since. Lines that it changed or removed stay as they are, and the user is told.
 - **Programs that are only in their own drawer:** if your package puts nothing outside the program's drawer, it has no uninstaller and no Uninstall icon. The installer has a page that tells the user to delete the drawer. If you named settings and saved games in **Updating**, this page lists them, so that the user can copy them first. A package with a script or with commands always has an uninstaller.
 - **What else is removed:** for each thing outside the program's drawer, such as a library, a variable or an entry in AmiDock, you can choose in its form what uninstalling does with it: remove it, ask the user, or keep it. Write a reason, because the user reads it beside the question. In **Updating** you can also list files and drawers that your program or an older version made. The user sees all of this in one list and ticks what should go.
 - **Unpacking:** the button **Unpack...** gets the files out without installing them. A text file, `Manual installation.txt`, then explains where each file belongs.
@@ -401,6 +402,8 @@ The first line starts a package from the template "game". The second one builds 
 Your installers can be used from the Shell, too. An installer that puts files into special drawers needs the word `AGREE` there, because it can't ask:
 
     Install_MyGame TO Work:Games/MyGame AGREE
+
+`AGREE` also counts for lines in `S:Network-Startup` and `S:Startup-Sequence`. `NOSTARTUP` installs the program without these lines. `UPDATE` only updates a program that is installed already.
 
 [The settings file](../README.md#using-alpaca) explains every line of `alpaca.toml`, and [Scripts](../docs/SCRIPTS.md) explains how to add your own steps to an installation.
 

@@ -45,7 +45,7 @@ On QEMU's AmigaOne with AmigaOS 4.1 Final Edition Update 3. These trials aren't 
 | Can an installer be over 2 GB? | Yes. One of 2.35 GB was checked, unpacked and compared |
 | Does our own build of Lua work? | Yes, and a script that never ends can be stopped |
 
-| Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 2,600 cases, with files, a shared library, a variable, startup lines and icons |
+| Is everything put back after a crash? | Yes. The installer was stopped at every step, and again at steps of the undoing, in over 2,600 cases, with files, a shared library, a variable, startup lines and icons. Another 660 cases on 30 December 2026 were for lines in `S:Startup-Sequence` and `S:Network-Startup` |
 | And after a power cut? | Yes, on SFS on QEMU's disks. The machine was cut off at chosen steps and at random moments. An installer that didn't save its plan to the disk lost files in the same test, so the test can notice it |
 | Do the window's pages work? | Yes: keyboard, mouse, wheel, resizing, links, stopping half way, updating, an older version |
 
@@ -437,7 +437,8 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - **Special drawers** (decided by the user, 29 December 2026): files may go anywhere on `SYS:`, but for each special drawer the user has to
   agree to the files that go there. `special.c` has the list: the drawers that AmigaOS needs to start or that all programs use, and the top of
   `SYS:`. The builder has the same one for the preview. What counts is where a file really goes, so `LIBS:`, `SYS:Libs` and a program's drawer
-  in one of them are treated alike, and so are files that a script copies or edits, and the startup lines. It asks after everything is
+  in one of them are treated alike, and so are files that a script copies or edits, and the lines in `S:User-Startup`. Lines for `S:Startup-Sequence` and `S:Network-Startup`
+  have their own question, which shows them. It asks after everything is
   worked out and before anything is changed, once for each drawer, and only about files that will be written. Without the user's agreement
   nothing is installed at all, because a program without its library is of no use. In the Shell `AGREE` says it for all of them, and without
   it the installer names them and stops: a script can't answer a question. The package has no setting for any of this.
@@ -607,13 +608,13 @@ variables, startup lines, small text files, running programs, scripts, all the s
 from the Shell without questions, problem report, command-line builder and checker.
 
 **Added since:** the test run that finds missing files, repair and checking, starter templates, licences in the installer,
+lines in the other startup files, the script for AmiUpdate,
 files that belong to others, Kickstart modules, the "Installed with Alpaca" window, a program in several installers, catalogs.
 
 **Next** (the user, 27 December 2026): what was missing when the graphics drivers were packaged, see "Next steps" below. After
 that, the graphics drivers' package gets what had to be left out.
 
-**Later:** links between files, themes, sound, passwords, signing, online updates,
-AmiUpdate and OS4Depot output, automatic install tests.
+**Later:** links between files, themes, sound, passwords, signing, online updates, OS4Depot output, automatic install tests.
 
 **Not planned:** encrypted packages.
 
