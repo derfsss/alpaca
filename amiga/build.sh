@@ -5,7 +5,7 @@
 # the crates of Cargo.lock. CRATES is the store to take them from, for example /mnt/c/Users/<name>/.cargo
 set -euo pipefail
 REPO=$(readlink -f "$(dirname "$0")/.."); OUT=$(readlink -f "$1"); W=$HOME/alpaca-amiga; TARGET=powerpc-unknown-amigaos
-export PATH="$HOME/.cargo/bin:$PATH" CARGO_HOME=$W/cargo-home AMIGA_GCC_IMAGE="${AMIGA_GCC_IMAGE:-clib4-dev:os4-gcc15}"
+export PATH="$HOME/.cargo/bin:$PATH" CARGO_HOME=$W/cargo-home AMIGA_GCC_IMAGE="${AMIGA_GCC_IMAGE:-alpaca-os4:clib4-os4depot-2.6}"
 mkdir -p "$W/cargo-home/registry" "$W/src" "$OUT"
 CRATES=${CRATES:-$HOME/.cargo}; rsync -a "$CRATES/registry/index" "$CRATES/registry/cache" "$W/cargo-home/registry/"
 rsync -a --delete --exclude /.git --exclude /target --exclude /releases --exclude /Cargo.lock --exclude /Cargo.toml --exclude /patches "$REPO/" "$W/src/"
@@ -28,6 +28,11 @@ sed -i '/^\[dev-dependencies\]/,/^$/d' "$W/src/studio/Cargo.toml"
 export CC_powerpc_unknown_amigaos="$REPO/amiga/gcc" CARGO_TARGET_POWERPC_UNKNOWN_AMIGAOS_LINKER="$REPO/amiga/gcc"
 # This toolchain returns small structures from C as gcc does with this option.
 export CFLAGS_powerpc_unknown_amigaos="-mcrt=clib4 -maix-struct-return"
+# The SDK has to be the one of the clib4.library that users have: see sdk-image.sh. The version number doesn't tell.
+LIB=$(AMIGA_TOOL=sha256sum "$REPO/amiga/gcc" /opt/ppc-amigaos/ppc-amigaos/SDK/clib4/lib/libpthread.a | cut -d' ' -f1)
+[ "$LIB" = "${CLIB4_PTHREAD:-a8a4667f4677407698f8385e27239770e1df1e00acb68dd46c174d38418139c1}" ] || { echo "error: $AMIGA_GCC_IMAGE has another clib4 SDK than OS4Depot's 2.6. Make the image with amiga/sdk-image.sh"; exit 1; }
+# Nothing stays that was made with another one.
+[ "$(cat "$W/sdk" 2>/dev/null)" = "$LIB" ] || { rm -rf "$W/target/$TARGET" "$W/start"; echo "$LIB" > "$W/sdk"; }
 # What is seen if clib4.library is missing: start/start.c in front of clib4's own start.
 S=$W/start; G=$REPO/amiga/gcc; mkdir -p "$S"; cp "$REPO/amiga/start/start.c" "$S/"
 OWN=$("$G" -mcrt=clib4 -### "$S/start.c" -o "$S/none" 2>&1 | grep -o '[^ "]*/crtbegin\.o' | head -1)
