@@ -365,6 +365,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
     f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Only if it is needed"), ("none", "Not because of these files"), ("warm", "Warm restart"), ("cold", "Cold restart: for files in SYS:Kickstart")]);
     f.text(ui, &format!("{at}.comment"), "Comment", "The comment of the files, as AmigaOS shows it", "none", false);
+    crate::system::uninstalling(ui, f, &at, "to");
     match f.p.found.get(&get(f.p, &format!("{at}.from"))) {
         None => weak(ui, "Looking for the files..."),
         Some(Err(e)) => wrong(ui, e),
@@ -658,6 +659,15 @@ fn earlier(ui: &mut Ui, f: &mut Form) {
     let (add, i) = f.list(ui, "settings", "file or drawer", 129.0, &[("", 1.0)], &line, &["Add"]);
     if add.is_some() { f.p.add("settings", &[("path", "{drawer}/".into())]) }
     if let Some(i) = i { f.text(ui, &format!("settings.{i}.path"), "File or drawer", "{drawer}/ is the program's drawer, and ENVARC: the place for settings", "{drawer}/saves", true) }
+    react::title(ui, "Left behind outside the drawer");
+    weak(ui, "Files and drawers that the installer doesn't make, but your program or an older version. Uninstalling shows them apart from the rest, and removes only what the user ticks.");
+    let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.path")), get(p, &format!("{at}.reason"))], ..Default::default() };
+    let (add, i) = f.list(ui, "leftover", "left file or drawer", 78.0, &[("File or drawer", 1.0), ("What it is", 1.0)], &line, &["Add"]);
+    if add.is_some() { f.p.add("leftover", &[("path", "ENVARC:".into())]) }
+    if let Some(i) = i {
+        f.text(ui, &format!("leftover.{i}.path"), "File or drawer", "A complete name. A drawer goes with everything in it", "ENVARC:MyProgram", true);
+        f.text(ui, &format!("leftover.{i}.reason"), "What it is", "The user sees it beside the question", "The settings of version 1", false);
+    }
     react::title(ui, "Settings with new names");
     weak(ui, "If this version calls its settings something else, the user's old file is changed to the new names. The old one stays as a copy.");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.file")), p.doc.as_ref().map_or(0, |d| d.pairs(&format!("{at}.names")).len()).to_string()], ..Default::default() };

@@ -28,6 +28,7 @@ SETUP = {   # what is there before, and the command that is interrupted
                   U + 'v3 AGREE COMPONENTS all BACKUPS Test:t/Kept DRAWERS "sdk=Test:t/Sdk" QUIET'),
     'takeover':  (['MakeDir Test:t', 'MakeDir Test:t/App', 'MakeDir Test:t/App/docs Test:t/App/tools Test:t/App/tools/deep', *(f'Copy {U}user Test:t/App/{n} CLONE QUIET' for n in ('prog', 'conf', 'docs/guide', 'oldtool', 'mine', 'tools/deep/a', 'tools/b')),
                    f'Join {U}keep {U}oldstart AS S:User-Startup'], U + 'v4 TO Test:t/App AGREE QUIET'),    # installed without Alpaca
+    'choices':   ([U + 'v5 TO Test:t/App AGREE QUIET', *OWN, 'MakeDir ENVARC:alpacatest/left', f'Copy {U}user ENVARC:alpacatest/left/a CLONE QUIET', f'Copy {U}user LIBS:alpacatest/left CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo REMOVE 1,3,4,5 QUIET'),    # some of what is asked about, and things that Alpaca didn't install
     'moved':     ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN, 'Rename Test:t/App Test:t/Moved'], U + 'v4 TO Test:t/Moved AGREE QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'
@@ -65,15 +66,16 @@ startup = ["Undo Old"]
     put('oldstart', b';BEGIN Undo Old\nEcho >NIL: old\n;END Undo Old\n')
     for v, files in ((1, one), (2, two)):
         for n, b in files.items(): put(f'src{v}/{n}', b)
-    for w in (1, 2, 3, 4):
-        v = min(w, 2)                                             # the third is the second with choices, the fourth with [earlier]
-        put(f'v{w}.toml', f'''[package]
+    asks = lambda s: s.replace('to = "LIBS:alpacatest" }', 'to = "LIBS:alpacatest", uninstall = "ask", reason = "why" }').replace('[[variable]]', '[[variable]]\nuninstall = "ask"').replace('[[settings]]\npath = "ENVARC:alpacatest/mine"', '[[startup]]\nline = "Echo >NIL: stays"\nuninstall = "keep"\n[[leftover]]\npath = "ENVARC:alpacatest/left"\n[[leftover]]\npath = "LIBS:alpacatest/left"')
+    for w in (1, 2, 3, 4, 5):
+        v = 1 if w == 5 else min(w, 2)                                             # the third is the second with choices, the fourth with [earlier]
+        put(f'v{w}.toml', (asks if w == 5 else str)(f'''[package]
 id = "org.alpaca.undo"
 name = "Undo test"
 version = "1.{v}"
 drawer = "App"
 date = 2026-01-0{v}
-backups = {("false", "true", chr(34) + "ask" + chr(34), "false")[w - 1]}
+backups = {("false", "true", chr(34) + "ask" + chr(34), "false", "false")[w - 1]}
 [[licence]]
 name = "Zlib test"
 file = "zlib.txt"
@@ -106,7 +108,7 @@ path = "ENVARC:alpacatest/mine"
 [[icon]]
 for = "{{drawer}}"
 picture = "icon{v}.png"
-{more if w == 3 else earlier if w == 4 else ""}'''.encode())
+{more if w == 3 else earlier if w == 4 else ""}''').encode())
         subprocess.run([alpaca, 'build', os.path.join(d, f'v{w}.toml'), '-o', os.path.join(d, f'v{w}'), '--runtime', runtime if v == 1 else newer], check=True)
     noflush = os.path.join(os.path.dirname(runtime), 'alpaca-runtime-noflush')
     subprocess.run([alpaca, 'build', os.path.join(d, 'v2.toml'), '-o', os.path.join(d, 'v2-noflush'), '--runtime', noflush], check=True)

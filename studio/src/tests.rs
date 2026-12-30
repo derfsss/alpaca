@@ -833,12 +833,14 @@ copyright = "2026 A"
 "##;
     let questions = "[[page]]\ntype = \"form\"\n[[page.field]]\nid = \"a\"\nlabel = \"A\"\ntype = \"text\"\n[[page.field]]\nid = \"b\"\nlabel = \"B\"\ntype = \"choice\"\nchoices = [\"1\", \"2\"]\n";
     let icons = "[[icon]]\nfor = \"{drawer}/a\"\npicture = \"a.png\"\ntype = \"project\"\n[[icon]]\nfor = \"{drawer}/b\"\npicture = \"b.info\"\n";
-    let rest = "[output]\nmake = [\"file\", \"lha\"]\nbeside = [\"files/ReadMe\"]\n[[requires]]\nmemory = 64\n[[requires]]\nfile = \"FONTS:x.font\"\nlater = true\n[[settings]]\npath = \"{drawer}/s\"\n[[ignore]]\nname = \"x\"\nreason = \"y\"\n[[licence]]\nname = \"L\"\nfile = \"welcome.md\"\n[[licence]]\nname = \"M\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[licence]]\nname = \"N\"\nknown = \"Apache-2.0\"\ncopyright = \"2026 A\"\n[[page]]\ntype = \"licence\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[autostart]]\nprogram = \"{drawer}/a\"\ncomponent = \"b\"\n[earlier]\nprogram = \"Old\"\n";
+    let rest = "[output]\nmake = [\"file\", \"lha\"]\nbeside = [\"files/ReadMe\"]\n[[requires]]\nmemory = 64\n[[requires]]\nfile = \"FONTS:x.font\"\nlater = true\n[[settings]]\npath = \"{drawer}/s\"\n[[ignore]]\nname = \"x\"\nreason = \"y\"\n[[licence]]\nname = \"L\"\nfile = \"welcome.md\"\n[[licence]]\nname = \"M\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[licence]]\nname = \"N\"\nknown = \"Apache-2.0\"\ncopyright = \"2026 A\"\n[[page]]\ntype = \"licence\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[autostart]]\nprogram = \"{drawer}/a\"\ncomponent = \"b\"\n[[leftover]]\npath = \"ENVARC:Old\"\n[earlier]\nprogram = \"Old\"\n";
     let t = std::fs::read_to_string(&f).unwrap();
     std::fs::write(&f, format!("{t}{more}{questions}{icons}{rest}")).unwrap();
     let mut h = window(Some(f.clone()));
     assert!(h.state().project.as_ref().unwrap().doc.is_some());
-    h.set_size(vec2(1400.0, 2200.0));
+    // Its reason is only there once something is chosen.
+    for of in ["component.0.files.0", "assign.0", "startup.0", "variable.0", "write.0", "menu.0", "dock.0", "autostart.0", "url.0"] { h.state_mut().project.as_mut().unwrap().set(&format!("{of}.uninstall"), Some("remove".into())) }
+    h.set_size(vec2(1400.0, 2400.0));
     for part_of in [true, false] {
         if !part_of { h.state_mut().project.as_mut().unwrap().remove("part_of") }
         for i in 0..8 {
@@ -849,7 +851,7 @@ copyright = "2026 A"
     }
     let drawn = forms::FIELDS.with(|f| f.borrow().clone());
     // The structures of the settings file, and where they are in it.
-    let places = [("Package", "package"), ("MenuEntry", "menu"), ("DockEntry", "dock"), ("Autostart", "autostart"), ("UrlEntry", "url"), ("PartOf", "part_of"), ("Earlier", "earlier"), ("Drawer", "drawer"), ("IconFor", "icon"), ("Output", "output"), ("Look", "look"), ("Page", "page"), ("Field", "page.field"),
+    let places = [("Package", "package"), ("MenuEntry", "menu"), ("DockEntry", "dock"), ("Autostart", "autostart"), ("UrlEntry", "url"), ("Leftover", "leftover"), ("PartOf", "part_of"), ("Earlier", "earlier"), ("Drawer", "drawer"), ("IconFor", "icon"), ("Output", "output"), ("Look", "look"), ("Page", "page"), ("Field", "page.field"),
         ("Write", "write"), ("Convert", "convert"), ("Own", "settings"), ("Scripts", "scripts"), ("Language", "language"), ("Component", "component"), ("Licence", "licence"), ("Requires", "requires"), ("Download", "requires.download"), ("Assign", "assign"), ("Startup", "startup"), ("Variable", "variable"), ("Run", "run"), ("Files", "component.files"), ("Ignore", "ignore")];
     let lists = ["component.files", "page.field", "requires.download"];
     let (mut at, mut renamed, mut n) = (None, None, 0);

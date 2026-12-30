@@ -309,6 +309,7 @@ The new installer finds the old version by its identifier and updates it. Files 
 - **Updating:** they start the new installer. It finds the installed program and suggests an update.
 - **Repairing:** they start the same installer again. If installed files were changed or damaged, it offers to put them back.
 - **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer. It is there if your package has an icon for the drawer, as in the templates. They can also start `SYS:Alpaca/Alpaca`. It lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
+- **What else is removed:** for each thing outside the program's drawer, such as a library, a variable or an entry in AmiDock, you can choose in its form what uninstalling does with it: remove it, ask the user, or keep it. Write a reason, because the user reads it beside the question. In **Updating** you can also list files and drawers that your program or an older version made. The user sees all of this in one list and ticks what should go.
 - **Unpacking:** the button **Unpack...** gets the files out without installing them. A text file, `Manual installation.txt`, then explains where each file belongs.
 
 The first installer creates the drawer `SYS:Alpaca`. It contains the records that are needed for updating and uninstalling.

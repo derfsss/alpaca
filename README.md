@@ -123,6 +123,8 @@ Everything else is optional:
 | A document that opens from the last page | a link in its text: `[Read me]({drawer}/ReadMe)` | [pages](examples/pages/finish.md) |
 | New names for the user's settings | `[[convert]]` with `file` and `names` | [below](#settings-with-new-names) |
 | An entry in Workbench's context menu, or in AmiDock | `[[menu]]`, `[[dock]]` with `name` and `program` | [below](#the-context-menu-and-amidock) |
+| What uninstalling removes, asks about or keeps | `uninstall` and `reason` for the item, `[[leftover]]` | [below](#what-uninstalling-does-with-each-thing) |
+| A program that starts with Workbench | `[[autostart]]` with `program` and `component` | [below](#starting-with-workbench) |
 | A browser or another program that opens addresses | `[[url]]` with `name` and `program` | [below](#programs-for-web-addresses) |
 | A well-known licence, with its official text | `known` in `[[page]]` or `[[licence]]` | [below](#well-known-licences) |
 | Licences of other people's code in your program | `[[licence]]` with `name`, `file` and `copy` | [template](builder/templates/simple/alpaca.toml) |
@@ -381,6 +383,57 @@ program = "{drawer}/MyDocky.docky"
 The menu is that of the commodity ContextMenus. A program can have one entry in each. Both can have a `component`. Uninstalling takes only these entries out again.
 What the user renamed stays, and what the user took out doesn't come back with an update. If there is no place for an entry, the
 rest is installed all the same. AmiDock needs an icon for a program that isn't a `.docky`.
+
+### Starting with Workbench
+
+```toml
+[[component]]
+id = "autostart"
+name = "Start with the Amiga"
+selected = false
+files = []
+
+[[autostart]]
+program = "{drawer}/MyProgram"
+component = "autostart"
+```
+
+This adds the program to the list in `SYS:Prefs/WBStartup`. The user decides what starts with their Amiga, so it needs a component
+that can be left out. If the program doesn't end by itself, its icon needs the tool type `DONOTWAIT`.
+
+### What uninstalling does with each thing
+
+Uninstalling removes the program and its entries, assigns and startup lines. It asks about files in places that all programs use, and
+about the user's settings. For each thing outside the program's drawer you can choose something else:
+
+```toml
+files = [ { from = "my.library", to = "LIBS:", uninstall = "ask", reason = "MyOtherGame needs it too" } ]
+
+[[variable]]
+name = "MyGame/language"
+value = "english"
+uninstall = "remove"
+
+[[leftover]]                              # not made by the installer, but by the program or an older version
+path = "ENVARC:MyGameOld"
+reason = "The settings of version 1"
+```
+
+| `uninstall` | What happens |
+|---|---|
+| `"remove"` | It is removed. For a file in a place that all programs use, the user sees it first, ticked if nothing speaks against it |
+| `"ask"` | The user can tick it. Without that it stays |
+| `"keep"` | It stays, and the user is told so |
+
+It works for files, `[[write]]`, `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[menu]]`, `[[dock]]`, `[[autostart]]` and `[[url]]`. `reason` is
+what the user reads beside it. What needs the program's drawer always goes with the program, so there only `"remove"` is possible.
+
+- The user sees everything in one list, and what is in `[[leftover]]` apart from the rest. Nothing there is ticked at first.
+- `[[leftover]]` takes files and drawers, a drawer with everything in it. Alpaca refuses those that belong to AmigaOS.
+- In the Shell, what would be asked stays. `UNINSTALL <id> DRYRUN` shows each with a number, and `REMOVE 1,3` or `REMOVE ALL` removes it too.
+  `ALL` leaves what another program uses, what was there before, and what has changed since.
+- If a new version of your program no longer has something with `"ask"` or `"keep"`, updating leaves it there, and uninstalling still
+  knows it. Assigns and startup lines are always those of the new version.
 
 ### Programs for web addresses
 
