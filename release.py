@@ -13,6 +13,8 @@ if out('git', 'status', '--porcelain'): sys.exit('There are changes that are not
 version = '1.' + out('git', 'rev-list', '--count', 'HEAD')
 date = datetime.date.fromisoformat(out('git', 'log', '-1', '--format=%cs')).strftime('%d.%m.%Y').lstrip('0').replace('.0', '.')
 to = os.path.join('releases', version); os.makedirs(to, exist_ok=True)
+# Every program is told its version. Left to itself, one counts a file that is changed during the build as a new version.
+os.environ.update(ALPACA_VERSION=version, ALPACA_DATE=date); commit = out('git', 'rev-parse', 'HEAD')
 target = os.path.abspath(sys.argv[sys.argv.index('--studio-target') + 1]) if '--studio-target' in sys.argv else os.path.join(root, 'target')
 jobs = [subprocess.Popen(['cargo', 'build', '--offline', '--release', '-p', 'alpaca']),
         subprocess.Popen(['cargo', 'build', '--offline', '--release', '-p', 'alpaca-studio', '--target-dir', target])]
@@ -22,6 +24,7 @@ if '--amiga' in sys.argv:
     jobs.append(subprocess.Popen(['wsl', '-d', 'Ubuntu', '--', 'env', 'ALPACA_VERSION=' + version, 'ALPACA_DATE=' + date, 'CRATES=' + wsl(os.path.expanduser('~/.cargo')),
         'bash', wsl(root + '/amiga/build.sh'), wsl(os.path.abspath(to + '/amiga'))], stdout=subprocess.DEVNULL))
 if any([j.wait() for j in jobs]): sys.exit('FAILED')
+if out('git', 'status', '--porcelain') or out('git', 'rev-parse', 'HEAD') != commit: sys.exit('FAILED: the source was changed during the build')
 name = os.path.basename(os.path.expanduser('~')).encode()
 for d, f in ((os.path.join(root, 'target'), 'alpaca.exe'), (target, 'AlpacaStudio.exe')):
     b = open(os.path.join(d, 'release', f), 'rb').read()
@@ -36,6 +39,8 @@ if '--amiga' in sys.argv:
         if not v or version.encode() not in v[1]: sys.exit(f'FAILED: {f} is {v and v[1]}')
         print('amiga/' + v[1].decode())
 run(os.path.join(to, 'alpaca.exe'), 'templates', stdout=subprocess.DEVNULL)
+if (v := out(os.path.join(to, 'alpaca.exe'), '--version')) != f'alpaca {version} ({date})': sys.exit(f'FAILED: alpaca.exe is {v}')
+if version.encode() not in open(to + '/AlpacaStudio.exe', 'rb').read(): sys.exit(f'FAILED: AlpacaStudio.exe is not {version}')
 
 README = f'''Alpaca Studio {version} for Windows
 A program that creates installers for AmigaOS 4, by Richard Gibbs with help from Claude, Anthropic's AI agent.

@@ -31,7 +31,7 @@ export CFLAGS_powerpc_unknown_amigaos="-mcrt=clib4 -maix-struct-return"
 # What is seen if clib4.library is missing: start/start.c in front of clib4's own start.
 S=$W/start; G=$REPO/amiga/gcc; mkdir -p "$S"; cp "$REPO/amiga/start/start.c" "$S/"
 OWN=$("$G" -mcrt=clib4 -### "$S/start.c" -o "$S/none" 2>&1 | grep -o '[^ "]*/crtbegin\.o' | head -1)
-AMIGA_TOOL=ppc-amigaos-objcopy "$G" --redefine-sym _start=clib4_first "$OWN" "$S/clib4.o"
+AMIGA_TOOL=ppc-amigaos-objcopy "$G" --redefine-sym _start=clib4_first --redefine-sym main=clib4_main "$OWN" "$S/clib4.o"
 read -r V R <<< "$(LC_ALL=C grep -aoE 'clib4\.library [0-9]+\.[0-9]+' "$S/clib4.o" | head -1 | sed 's/.* //; s/\./ /')"
 # The documents and the installer name this version too.
 [ "$V.$R" = 2.6 ] || { echo "error: programs made with this clib4 need version $V.$R, and not 2.6"; exit 1; }

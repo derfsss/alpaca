@@ -1,6 +1,6 @@
-/* Runs before clib4's own start. Without clib4.library, or with one that is too old, that only prints a line, so after a double
+/* Runs around clib4's own start. Without clib4.library, or with one that is too old, that only prints a line, so after a double
  * click nothing at all would be seen. Here the user is told what is missing. Nothing of a C library may be used in this file.
- * build.sh puts it into a copy of clib4's crtbegin.o, whose _start is called clib4_first there. */
+ * build.sh puts it into a copy of clib4's crtbegin.o. There _start is called clib4_first, and main is called clib4_main. */
 #define __NOLIBBASE__
 #define __NOGLOBALIFACE__
 #include <exec/exec.h>
@@ -18,6 +18,8 @@
 #define WHERE "You can get it from os4depot.net:\ndevelopment/library/misc/clib4.lha"
 
 int clib4_first(STRPTR args, int32 length, struct ExecBase *sys);
+int clib4_main(int count, char **args, char **env);
+int main(int count, char **args, char **env);
 
 static struct Interface *get(struct ExecIFace *IExec, CONST_STRPTR name, struct Library **base)
 {
@@ -30,15 +32,39 @@ static void give(struct ExecIFace *IExec, struct Library *base, struct Interface
     if (base) IExec->CloseLibrary(base);
 }
 
+/* What Workbench waits for. It unloads the program when it gets it back. */
+static struct Message *message;
+static struct MsgPort *workbench;
+static BOOL started;
+
+/* clib4 accepts its library, and calls this in place of main. From here on everything is as it would be without this file. */
+int clib4_main(int count, char **args, char **env)
+{
+    started = TRUE;
+    if (message) message->mn_ReplyPort = workbench;
+    return main(count, args, env);
+}
+
 int _start(STRPTR args, int32 length, struct ExecBase *sys)
 {
     struct ExecIFace *IExec = (struct ExecIFace *)sys->MainInterface;
-    struct Library *base = IExec->OpenLibrary("clib4.library", 0);
-    LONG has[2] = {0, 0};
-    if (base) { has[0] = base->lib_Version; has[1] = base->lib_Revision; IExec->CloseLibrary(base); }
-    if (has[0] > VERSION || (has[0] == VERSION && has[1] >= REVISION)) return clib4_first(args, length, sys);
-
     struct Process *me = (struct Process *)IExec->FindTask(NULL);
+    /* If clib4's start gives up, some versions of it send the message back, and others don't. Without a port to go to it stays here,
+     * so that the user can be told first. */
+    if (!me->pr_CLI && (message = IExec->WaitPort(&me->pr_MsgPort))) { workbench = message->mn_ReplyPort; message->mn_ReplyPort = NULL; }
+
+    /* clib4 comes first, and nothing is asked before. A version that opened and closed its library here first lost Workbench's message
+     * on an X5000: clib4's start then waited for it for ever, and no window came. */
+    int result = clib4_first(args, length, sys);
+    if (started) return result;
+
+    /* A library that is too old was opened just now, so it is still in the system's list. */
+    LONG has[2] = {0, 0};
+    IExec->Forbid();
+    struct Library *base = (struct Library *)IExec->FindName(&sys->LibList, "clib4.library");
+    if (base) { has[0] = base->lib_Version; has[1] = base->lib_Revision; }
+    IExec->Permit();
+
     CONST_STRPTR text = base ? NEEDS "This Amiga has version %ld.%ld.\n\n" WHERE : NEEDS "This Amiga doesn't have it.\n\n" WHERE;
     if (me->pr_CLI) {
         struct DOSIFace *IDOS = (struct DOSIFace *)get(IExec, "dos.library", &base);
@@ -46,9 +72,6 @@ int _start(STRPTR args, int32 length, struct ExecBase *sys)
         give(IExec, base, (struct Interface *)IDOS);
         return RETURN_FAIL;
     }
-    /* Workbench waits for its message, and unloads the program when it gets it back. */
-    IExec->WaitPort(&me->pr_MsgPort);
-    struct Message *m = IExec->GetMsg(&me->pr_MsgPort);
     struct IntuitionIFace *IIntuition = (struct IntuitionIFace *)get(IExec, "intuition.library", &base);
     if (IIntuition) {
         struct EasyStruct e = {sizeof e, 0, "Alpaca", text, "OK", NULL, NULL};
@@ -56,6 +79,7 @@ int _start(STRPTR args, int32 length, struct ExecBase *sys)
     }
     give(IExec, base, (struct Interface *)IIntuition);
     IExec->Forbid();
-    IExec->ReplyMsg(m);
+    message->mn_ReplyPort = workbench;
+    IExec->ReplyMsg(message);
     return RETURN_FAIL;
 }
