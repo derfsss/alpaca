@@ -32,6 +32,8 @@ id = "main"
 name = "Main"
 required = true
 files = [{ from = "alpaca-prog" }, { from = "alpaca-same" }, { from = "text" }]
+[[leftover]]
+path = "ENVARC:alpacatest-none"
 ''')
 subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, 'v1'), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 if there('SYS:Alpaca/records'): sys.exit('Something is installed with Alpaca on this machine')
