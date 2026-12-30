@@ -10,9 +10,7 @@ The guide shows Alpaca Studio on AmigaOS 4. There is also a version for Windows.
 
 ## What Alpaca Studio does
 
-If you want to share a program, your users have to get its files into the right places. Some files belong in the program's own drawer. Others, such as libraries, belong in system drawers. Doing this by hand is slow, and mistakes are easy to make.
-
-An **installer** does this work for them. With Alpaca Studio you build one without writing any code:
+If you want to share a program, your users have to get its files into the right places. An **installer** does this work for them. With Alpaca Studio you build one without writing any code:
 
 1. You tell Alpaca Studio which files belong to your program.
 2. You write the text of the pages, for example a short welcome.
@@ -29,6 +27,32 @@ Every installer that you build can also:
 - show its pages in other languages, if you add translations
 
 You can use Alpaca Studio for programs, games, Shell commands, libraries, add-ons and documents.
+
+### Why a drawer is often not enough
+
+In the past, installing an Amiga program was often simple: unpack the `.lha` archive, and drag the program's drawer to where you want it. Everything the program needed was in that drawer, which programs know as `PROGDIR:`. To remove the program, you deleted the drawer.
+
+That still works for some programs, and if yours is one of them, a plain archive is enough. But many modern AmigaOS 4 programs also need files or settings outside their own drawer:
+
+| What | Where it goes |
+|---|---|
+| Shared libraries | `LIBS:` |
+| Shared objects (`.so` files) | `SOBJS:` |
+| Gadgets, images, datatypes and other classes | `CLASSES:` |
+| Shell commands | `C:` |
+| Device drivers | `DEVS:` |
+| Handlers and file systems | `L:` |
+| Fonts | `FONTS:` |
+| Translations | `LOCALE:Catalogs`, in a drawer for each language |
+| Saved settings | `ENVARC:` |
+| Dockies, commodities and screen blankers | their drawers in `SYS:Utilities` |
+| Kickstart modules | `SYS:Kickstart`, with a line in `Kicklayout` |
+| Assigns and commands for each start of the Amiga | lines in `S:User-Startup` |
+| Entries in AmiDock and in Workbench's context menu | their settings in `ENVARC:` |
+
+Copying these by hand is easy to get wrong. A file in the wrong place means that the program doesn't start. An old library copied over a newer one can break other programs. And when the program's drawer is deleted, everything outside it stays behind.
+
+An installer puts each file in its place, never replaces a newer library with an older one, and remembers what it did. So it can also remove it again.
 
 ### Why not use the standard Installer?
 

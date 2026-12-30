@@ -16,6 +16,32 @@ There are two programs, for Windows and for AmigaOS 4, and both make the same in
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
 How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are in [docs/SCRIPTS.md](docs/SCRIPTS.md).
 
+## Why an installer
+
+In the past, installing an Amiga program was often simple: unpack the `.lha` archive, and drag the program's drawer to where you want it. Everything the program needed was in that drawer, which programs know as `PROGDIR:`. To remove the program, you deleted the drawer.
+
+That still works for some programs, and if yours is one of them, a plain archive is enough. But many modern AmigaOS 4 programs also need files or settings outside their own drawer:
+
+| What | Where it goes |
+|---|---|
+| Shared libraries | `LIBS:` |
+| Shared objects (`.so` files) | `SOBJS:` |
+| Gadgets, images, datatypes and other classes | `CLASSES:` |
+| Shell commands | `C:` |
+| Device drivers | `DEVS:` |
+| Handlers and file systems | `L:` |
+| Fonts | `FONTS:` |
+| Translations | `LOCALE:Catalogs`, in a drawer for each language |
+| Saved settings | `ENVARC:` |
+| Dockies, commodities and screen blankers | their drawers in `SYS:Utilities` |
+| Kickstart modules | `SYS:Kickstart`, with a line in `Kicklayout` |
+| Assigns and commands for each start of the Amiga | lines in `S:User-Startup` |
+| Entries in AmiDock and in Workbench's context menu | their settings in `ENVARC:` |
+
+Copying these by hand is easy to get wrong. A file in the wrong place means that the program doesn't start. An old library copied over a newer one can break other programs. And when the program's drawer is deleted, everything outside it stays behind.
+
+Alpaca puts each file in its place, never replaces a newer library with an older one, and remembers what it did. So it can also remove it again.
+
 ## Compared with the standard Installer
 
 AmigaOS has its own installer program, called Installer. It runs a script that the developer writes. It is a good tool, and many programs use it. This is what an installer built with Alpaca does better:
