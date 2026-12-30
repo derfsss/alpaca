@@ -91,6 +91,12 @@ try:
     go(UN); check('and uninstalled', both(LIST) == (was, was))
     moved(b'\x10\0\1\0'); go(f'{AT}/v2 TO {MOVED}'); check('moved and switched off: it stays off', both(LIST) == (was + entry(NEW, b'\x10\0\1\0'),) * 2)
     go(UN); check('and uninstalled too', both(LIST) == (was, was))
+    moved(); l = was + entry(b'Test:My Moved/one', b'\x10\0\1\0'); put('ENVARC:' + LIST, l); put('ENV:' + LIST, l)
+    go(f'{AT}/v1 TO {MOVED}'); check('moved, and the user has corrected the path: it stays as it is', both(LIST) == (l, l))
+    go(UN); check('and is taken out, because it is the program\'s', both(LIST) == (was, was))
+    mine = was + entry(ONE); put('ENVARC:' + LIST, mine); put('ENV:' + LIST, mine)
+    run(f'Delete {HERE} ALL QUIET FORCE'); go(f'{AT}/v1 TO {HERE} COMPONENTS auto'); go(UN); check('one that was there before the first installation is the user\'s', both(LIST) == (mine, mine))
+    put('ENVARC:' + LIST, was); put('ENV:' + LIST, was)
     run(f'Delete {MOVED} ALL QUIET FORCE'); go(f'{AT}/v3 TO {HERE} COMPONENTS auto'); O = b'\x10\0\1\0'
     l = was + entry(ONE, O) + entry(TWO); put('ENVARC:' + LIST, l); put('ENV:' + LIST, l); run(f'Rename {HERE} {MOVED}')
     go(f'{AT}/v4 TO {MOVED}'); check('two programs: each keeps its own state', both(LIST) == (was + entry(b'Test:My Moved/one', O) + entry(NEW),) * 2)

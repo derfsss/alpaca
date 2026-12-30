@@ -701,6 +701,9 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             if (!new_entry(o, &o->p->actions[i], kind, protocol, &room, &e)) continue;
             int ours = 0;
             for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
+            /* The user has moved the drawer, and has put the new path there already. */
+            if (!ours && o->old.moved && text && entry_there(kind, text, &e))
+                for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && same_name(IDOS->FilePart(w.program), IDOS->FilePart(e.program)) && !strcmp(e.name, w.name);
             if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
                 if (text && entry_there(kind, text, &e)) continue;
                 for (uint32_t k = 0; first && k < o->old.nentries; k++)
