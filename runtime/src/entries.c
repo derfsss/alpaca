@@ -1,5 +1,6 @@
 #include "entries.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -213,6 +214,64 @@ static int url_remove(Text *out, const char *text, const Entry *e)
     return 0;
 }
 
-int entry_there(int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_there(text, e) : kind == IN_DOCK ? dock_there(text, e) : url_there(text, e); }
-int entry_add(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_add(out, text, e) : kind == IN_DOCK ? dock_add(out, text, e) : url_add(out, text, e); }
-int entry_remove(Text *out, int kind, const char *text, const Entry *e) { return kind == IN_MENU ? menu_remove(out, text, e) : kind == IN_DOCK ? dock_remove(out, text, e) : url_remove(out, text, e); }
+/* ---- Workbench's start list, ENVARC:Sys/wbstartup.prefs, which SYS:Prefs/WBStartup writes. Seen on AmigaOS 4.1 Final Edition
+   Update 3: 000c6fbd, 4 bytes for the progress window, and for each program 4 bytes (10000000, or 10000100 if it is switched off),
+   the length of its path in 4 bytes, and the path. Everything we don't know stays as it is. ---- */
+
+#define START_MARK "\0\x0c\x6f\xbd"
+static uint32_t big(const char *p) { const uint8_t *b = (const uint8_t *)p; return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+char *start_to_text(const char *data, size_t n)
+{
+    Text t = {0};
+    if (n < 8 || memcmp(data, START_MARK, 4)) return NULL;
+    text_add(&t, "%08lx\n", (unsigned long)big(data + 4));
+    for (size_t i = 8; i < n;) {
+        const uint32_t len = n - i >= 8 ? big(data + i + 4) : 0;
+        if (!len || len > 2000 || len > n - i - 8) { text_free(&t); return NULL; }
+        for (uint32_t k = 0; k < len; k++) if ((uint8_t)data[i + 8 + k] < 32) { text_free(&t); return NULL; }
+        text_add(&t, "%08lx %.*s\n", (unsigned long)big(data + i), (int)len, data + i + 8);
+        i += 8 + len;
+    }
+    if (t.bad) text_free(&t);
+    return t.s;
+}
+char *start_to_file(const char *text, size_t *n)
+{
+    char *out = malloc(strlen(text) + 16), *p = out;
+    Line l;
+    if (!out) return NULL;
+    memcpy(p, START_MARK, 4); p += 4;
+    for (int first = 1; line_at(text, &l); text = l.next, first = 0) {
+        const uint32_t bits = (uint32_t)strtoul(l.all, NULL, 16), len = first ? 0 : (uint32_t)(strcspn(l.all, "\n") - 9);
+        for (int s = 24; s >= 0; s -= 8) *p++ = (char)(bits >> s);
+        if (first) continue;
+        for (int s = 24; s >= 0; s -= 8) *p++ = (char)(len >> s);
+        memcpy(p, l.all + 9, len); p += len;
+    }
+    *n = (size_t)(p - out);
+    return out;
+}
+/* The user may have switched it off, and it is ours all the same. */
+static int start_line(const Line *l, const Entry *e) { size_t n = strcspn(l->all, "\n"); return n == strlen(e->program) + 9 && !strncasecmp(l->all + 9, e->program, n - 9); }
+static int start_there(const char *text, const Entry *e)
+{
+    Line l;
+    for (; line_at(text, &l); text = l.next) if (start_line(&l, e)) return 1;
+    return 0;
+}
+static int start_add(Text *out, const char *text, const Entry *e)
+{
+    text_add(out, "%s10000000 %s\n", text, e->program);
+    return 1;
+}
+static int start_remove(Text *out, const char *text, const Entry *e)
+{
+    Line l;
+    for (const char *p = text; line_at(p, &l); p = l.next)
+        if (start_line(&l, e)) { text_add(out, "%.*s%s", (int)(l.all - text), text, l.next); return 1; }
+    return 0;
+}
+
+int entry_there(int kind, const char *text, const Entry *e) { if (kind == IN_START) return start_there(text, e); return kind == IN_MENU ? menu_there(text, e) : kind == IN_DOCK ? dock_there(text, e) : url_there(text, e); }
+int entry_add(Text *out, int kind, const char *text, const Entry *e) { if (kind == IN_START) return start_add(out, text, e); return kind == IN_MENU ? menu_add(out, text, e) : kind == IN_DOCK ? dock_add(out, text, e) : url_add(out, text, e); }
+int entry_remove(Text *out, int kind, const char *text, const Entry *e) { if (kind == IN_START) return start_remove(out, text, e); return kind == IN_MENU ? menu_remove(out, text, e) : kind == IN_DOCK ? dock_remove(out, text, e) : url_remove(out, text, e); }

@@ -81,6 +81,21 @@ int main(int c, char **v)
     check("a renamed one stays", !entry_remove(&t, IN_URL, "ClientName=\"Mine\" ClientPath=\"APPDIR:MyBrowser\"\n", &u));
     check("lines that end anywhere", !entry_there(IN_URL, "ClientName=\nClientName\nClientName=\"\nClientName=\"*\nClientPath=\"a*", &u));
     if (c > 3) there_and_back("real URL settings", IN_URL, load(v[3]), u);
+    /* Workbench's start list: the bytes were written by SYS:Prefs/WBStartup */
+    static const char list[] = "\0\x0c\x6f\xbd\0\0\0\x03" "\x10\0\0\0\0\0\0\x05" "SYS:A" "\x10\0\1\0\0\0\0\x07" "SYS:B c";
+    size_t n = 0;
+    char *start = start_to_text(list, sizeof list - 1), *file = start ? start_to_file(start, &n) : NULL;
+    SAME("the start list as a text", start, "00000003\n10000000 SYS:A\n10000100 SYS:B c\n");
+    check("and the same bytes again", file && n == sizeof list - 1 && !memcmp(file, list, n));
+    Entry prog = {"p", "Work:My App/p", "", "", ""}, off = {"B c", "sys:b C", "", "", ""}, begin = {"", "SYS:B", "", "", ""};
+    there_and_back("start: there and back", IN_START, start, prog);
+    SAME("start: at the end", add(IN_START, start, prog), "00000003\n10000000 SYS:A\n10000100 SYS:B c\n10000000 Work:My App/p\n");
+    check("start: one that is switched off is there", entry_there(IN_START, start, &off) && !entry_there(IN_START, start, &begin));
+    check("start: cut off", !start_to_text(list, sizeof list - 2) && !start_to_text(list, 12) && !start_to_text(list, 7));
+    check("start: another kind of file", !start_to_text("\0\x0c\x6f\xbe\0\0\0\3", 8));
+    char *none = start_to_text(list, 8);
+    check("start: an empty list", none && !strcmp(none, "00000003\n"));
+    free(start); free(file); free(none);
     printf("%d wrong\n", wrong);
     return wrong != 0;
 }

@@ -320,3 +320,7 @@
 "\"%s\" in Workbench's context menu" = "\"%s\" im Kontextmenü der Workbench"
 "\"%s\" in AmiDock" = "\"%s\" in AmiDock"
 "\"%s\" in SYS:Prefs/URL" = "\"%s\" in SYS:Prefs/URL"
+"This can't be added to the programs that start with Workbench, because their list can't be read: %s" = "Dies kann nicht in die Liste der Programme eingetragen werden, die mit der Workbench starten, weil sie nicht gelesen werden kann: %s"
+"Starts with Workbench: %s" = "Startet mit der Workbench: %s"
+"\"%s\" in SYS:Prefs/WBStartup" = "\"%s\" in SYS:Prefs/WBStartup"
+"It adds this to the programs that start with Workbench (SYS:Prefs/WBStartup):" = "Es trägt dies bei den Programmen ein, die mit der Workbench starten (SYS:Prefs/WBStartup):"

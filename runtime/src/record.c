@@ -33,7 +33,7 @@ int record_read(const char *id, Record *r)
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
-        if ((!strncmp(line, "menu ", 5) || !strncmp(line, "dock ", 5) || !strncmp(line, "link ", 5)) && strchr(line, '\t')) { r->entries[r->nentries++] = line; continue; }
+        if ((!strncmp(line, "menu ", 5) || !strncmp(line, "dock ", 5) || !strncmp(line, "link ", 5) || !strncmp(line, "auto ", 5)) && strchr(line, '\t')) { r->entries[r->nentries++] = line; continue; }
         char *v = strchr(line, ' ');
         if (!v) { ok = 0; break; }
         *v++ = 0;

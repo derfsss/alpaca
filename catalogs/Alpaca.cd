@@ -131,6 +131,9 @@ MSG_10AB2F4D (279654221//)
 MSG_10E3D113 (283365651//)
 There is not enough free memory.
 ;
+MSG_10F0B402 (284210178//)
+This can't be added to the programs that start with Workbench, because their list can't be read: %s
+;
 MSG_112BDBFB (288087035//)
 Uninstalling %s %s
 ;
@@ -199,6 +202,9 @@ The drawer that %.100s is in:
 ;
 MSG_1928BD0F (422100239//)
 , optional, not chosen at first
+;
+MSG_1A0527AC (436545452//)
+It adds this to the programs that start with Workbench (SYS:Prefs/WBStartup):
 ;
 MSG_1B257796 (455440278//)
 An unfinished installation can't be undone, because this disk is missing.\nInsert it, or add FORGET to give up undoing it. Missing
@@ -725,6 +731,9 @@ AmigaOS and all programs use the files in this drawer. A wrong one can keep them
 MSG_5B8B9835 (1535875125//)
 These files have been removed too:
 ;
+MSG_5BDF0DDC (1541344732//)
+"%s" in SYS:Prefs/WBStartup
+;
 MSG_5BF348D4 (1542670548//)
 Installation complete
 ;
@@ -940,6 +949,9 @@ Keeping the files that are replaced
 ;
 MSG_7B2EC90B (2066663691//)
 It needs %s. %s has only %s free.
+;
+MSG_7C2E6B8F (2083416975//)
+Starts with Workbench: %s
 ;
 MSG_7C708D7F (2087751039//)
 and %lu more

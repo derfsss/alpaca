@@ -269,9 +269,9 @@ static const char *write_text(Job *o, const Edit *e)
     int ok = IDOS->Write(fh, e->text.s, (int32)e->text.len) == (int32)e->text.len;
     ok = IDOS->Close(fh) && ok;
     if (!ok) return fail("Could not write", to);
-    int problem;
-    char *is = read_text(to, &problem);
-    ok = is && !strcmp(is, e->text.s);
+    size_t n = 0;
+    char *is = read_bytes(to, &n);
+    ok = is && n == e->text.len && !memcmp(is, e->text.s, n);
     free(is);
     if (!ok) return fail("This file was not written correctly", to);
     if (step("text written")) return TESTED;
@@ -602,12 +602,22 @@ static void set_now(Job *o)
 
 /* ---- entries in the settings of other programs, see entries.h ---- */
 
-static const char *const entry_lines[] = {NULL, "menu ", "dock ", "link "};
+static const char *const entry_lines[] = {NULL, "menu ", "dock ", "link ", "auto "};
 /* Where the entries are, in ENVARC: or ENV:. launch-handler has a file for each protocol. */
 static void entry_file(char *path, size_t size, const char *in, int kind, const char *protocol)
 {
     if (kind == IN_URL) snprintf(path, size, "%slaunch-handler/URL/%s.LH", in, protocol);
-    else snprintf(path, size, "%s%s", in, kind == IN_MENU ? "contextmenus.cfg" : "Sys/AmiDock.amiga.com.xml");
+    else snprintf(path, size, "%s%s", in, kind == IN_MENU ? "contextmenus.cfg" : kind == IN_START ? "Sys/wbstartup.prefs" : "Sys/AmiDock.amiga.com.xml");
+}
+static char *read_entries(const char *path, int kind, int *problem)
+{
+    if (kind != IN_START) return read_text(path, problem);
+    *problem = 0;
+    size_t n = 0;
+    char *data = read_bytes(path, &n), *text = data ? start_to_text(data, n) : NULL;
+    IDOS->SetIoErr(0);
+    free(data);
+    return text;                                                 /* one that isn't understood is as if it weren't there */
 }
 static void go_live(Job *o, int kind, int remove, const Entry *e)
 {
@@ -644,7 +654,7 @@ static int old_entry(const char *line, int kind, const char *protocol, char *roo
 /* The entry of the package. room holds its lines: program, submenu, before, path. */
 static int new_entry(Job *o, const Action *a, int kind, const char *protocol, Text *room, Entry *e)
 {
-    if (a->kind != (kind == IN_MENU ? DO_MENU : kind == IN_DOCK ? DO_DOCK : DO_URL) || !wanted(o, a)) return 0;
+    if (a->kind != (kind == IN_MENU ? DO_MENU : kind == IN_DOCK ? DO_DOCK : kind == IN_START ? DO_AUTOSTART : DO_URL) || !wanted(o, a)) return 0;
     text_free(room);
     fill_in(room, a, &o->fill);
     if (room->bad || !room->s) { o->j.bad = 1; return 0; }
@@ -669,7 +679,7 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
         if (!any) { text_free(&room); continue; }
         entry_file(line, sizeof line, "ENVARC:", kind, protocol);
         if (!full_path(line, path, sizeof path)) { text_free(&room); return LONG_NAME; }
-        char *text = read_text(path, &problem);
+        char *text = read_entries(path, kind, &problem);
         if (kind == IN_URL && !text && !problem) {               /* AmigaOS makes it from this one when it is needed, so we start with that too */
             snprintf(line, sizeof line, "ENVARC:launch-handler/URL/defaults/%s.LH", protocol);
             if (!(text = read_text(line, &problem)) && !problem) text = strdup("");
@@ -690,13 +700,15 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
                 if (text && entry_there(kind, text, &e)) continue;
                 if (!text || !change_entry(&text, kind, 0, &e)) {
-                    if (kind == IN_URL) tell("This can't be added to the URL settings, because they can't be read: %s", e.name);
+                    if (kind == IN_START) tell("This can't be added to the programs that start with Workbench, because their list can't be read: %s", e.name);
+                    else if (kind == IN_URL) tell("This can't be added to the URL settings, because they can't be read: %s", e.name);
                     else tell(kind == IN_MENU ? "This can't be added to the context menu, because there is no place for it: %s" : "This can't be added to AmiDock, because there is no place for it: %s", e.name);
                     continue;
                 }
                 changed = 1;
                 go_live(o, kind, 0, &e);
-                if (kind == IN_URL) tell("Entry in the URL settings for %s: %s", protocol, e.name);
+                if (kind == IN_START) tell("Starts with Workbench: %s", e.program);
+                else if (kind == IN_URL) tell("Entry in the URL settings for %s: %s", protocol, e.name);
                 else tell(kind == IN_MENU ? "Entry in the context menu: %s" : "Entry in AmiDock: %s", e.name);
             }
             text_add(&o->record, "%s%s\t%s%s%s\n", entry_lines[kind], e.program, e.name, protocol ? "\t" : "", protocol ? protocol : "");
@@ -704,7 +716,8 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
         if (changed && kind == IN_URL && is_blank(text)) journal_add(&o->j, MOVE_AWAY, path);    /* a protocol that only we had */
         else if (changed) {
             Text t = {0};
-            text_add(&t, "%s", text);
+            if (kind != IN_START) text_add(&t, "%s", text);
+            else if (!(t.s = start_to_file(text, &t.len))) t.bad = 1;
             plan_text(o, path, &t, 1);
             text_free(&t);
         }
@@ -717,6 +730,7 @@ static const char *plan_entries(Job *o)
 {
     const char *err = plan_entry_file(o, IN_MENU, NULL);
     if (!err) err = plan_entry_file(o, IN_DOCK, NULL);
+    if (!err) err = plan_entry_file(o, IN_START, NULL);
     Text done = {0}, room = {0};
     static char line[PATHLEN + 200];
     const uint32_t n = o->p ? o->p->nactions : 0;
@@ -747,7 +761,7 @@ static void entries_now(Job *o)
         for (uint32_t i = 0; i < first; i++) done |= SAME_FILE(&o->live[i]);
         if (done) continue;
         entry_file(path, sizeof path, "ENV:", kind, protocol);
-        char *text = read_text(path, &problem);                  /* launch-handler copies a file that isn't there from ENVARC: */
+        char *text = read_entries(path, kind, &problem);         /* launch-handler copies a file that isn't there from ENVARC: */
         for (uint32_t i = first; i < o->nlive; i++) {
             const Live *l = &o->live[i];
             const Entry e = {l->name, l->program, l->submenu, l->before, l->path};
@@ -758,7 +772,10 @@ static void entries_now(Job *o)
         const int gone = changed && kind == IN_URL && is_blank(text);
         if (gone) IDOS->Delete(path);
         BPTR fh = changed && !gone ? IDOS->Open(path, MODE_NEWFILE) : 0;
-        if (fh) { IDOS->Write(fh, text, (int32)strlen(text)); IDOS->Close(fh); }
+        size_t len = fh ? strlen(text) : 0;
+        char *file = fh && kind == IN_START ? start_to_file(text, &len) : NULL;
+        if (fh) { IDOS->Write(fh, file ? file : text, (int32)len); IDOS->Close(fh); }
+        free(file);
         if (kind == IN_DOCK) dock_tell();                        /* the files are right now */
         free(text);
     }
@@ -1371,7 +1388,7 @@ int by_hand_list(const Record *r, Text *t)
         const char *e = r->entries[i], *name = strchr(e, '\t') + 1;
         char only[100];
         snprintf(only, sizeof only, "%.*s", (int)strcspn(name, "\t"), name);
-        text_add(t, translate(*e == 'm' ? "\"%s\" in Workbench's context menu" : *e == 'd' ? "\"%s\" in AmiDock" : "\"%s\" in SYS:Prefs/URL"), only);
+        text_add(t, translate(*e == 'm' ? "\"%s\" in Workbench's context menu" : *e == 'd' ? "\"%s\" in AmiDock" : *e == 'a' ? "\"%s\" in SYS:Prefs/WBStartup" : "\"%s\" in SYS:Prefs/URL"), only);
         text_add(t, "\n");
     }
     return n;

@@ -828,3 +828,23 @@ command = "Echo hi"
     std::fs::write(d.join("m.txt"), "x").unwrap();
     error(&d, &format!("instructions = true\nmanual = \"m.txt\"\n{}", one("{ from = \"p\" }")), "only one of them");
 }
+
+/// Workbench's start list: only with a component that can be left out, and the check asks for DONOTWAIT.
+#[test]
+fn starts_with_workbench() {
+    let d = folder("autostart", &[("p", b"x")]);
+    let with = |more: &str, second: &str| format!("{}\n[[component]]\nid = \"auto\"\nname = \"Auto\"\n{second}\nfiles = []\n{more}", one("{ from = \"p\" }"));
+    let auto = "[[autostart]]\nprogram = \"{drawer}/p\"\ncomponent = \"auto\"\n";
+    let out = make(&d, &with(auto, "selected = false")).unwrap();
+    assert!(out.windows(17).any(|w| w == b"\x16\0\x01\0\x01p\0\0\x0a{drawer}"), "the action");
+    error(&d, &with(auto, "required = true"), "can leave out");
+    error(&d, &with(&auto.replace("\"auto\"", "\"other\""), ""), "has no files");
+    error(&d, &with(&auto.repeat(2), ""), "twice");
+    error(&d, &with(&auto.replace("/p", "/q"), ""), "isn't a file");
+    let notes = |icon: &str| {
+        std::fs::write(d.join("alpaca.toml"), format!("[package]\nid = \"org.x\"\nname = \"X\"\nversion = \"1.1\"\ndrawer = \"X\"\n{}{icon}", with(auto, ""))).unwrap();
+        format!("{:?}", alpaca::check(&d.join("alpaca.toml"), None).unwrap())
+    };
+    assert!(notes("").contains("DONOTWAIT"));
+    assert!(!notes("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"i.png\"\ntooltypes = [\"donotwait\"]\n").contains("DONOTWAIT"));
+}

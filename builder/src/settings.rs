@@ -46,6 +46,8 @@ pub struct Settings {
     pub docks: Vec<DockEntry>,
     #[serde(default, rename = "url")]
     pub urls: Vec<UrlEntry>,
+    #[serde(default, rename = "autostart")]
+    pub autostarts: Vec<Autostart>,
     #[serde(default)]
     pub scripts: Scripts,
     #[serde(default, rename = "language")]
@@ -125,6 +127,15 @@ pub struct DockEntry {
     pub name: String,
     pub program: String,
     pub component: Option<String>,
+}
+
+/// A program that Workbench starts each time, as in SYS:Prefs/WBStartup.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Autostart {
+    pub program: String,
+    /// It has to be one that the user can leave out, because the user decides what starts with the Amiga.
+    pub component: String,
 }
 
 /// A program that opens web addresses, in the settings of launch-handler (SYS:Prefs/URL).
@@ -612,7 +623,11 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         }
         shown(&c.name)?;
         shown(&c.description)?;
-        if c.files.is_empty() {
+        // Such as "Start with the Amiga": then something else has to belong to it.
+        let of = |x: &Option<String>| x.as_deref() == Some(c.id.as_str());
+        let more = s.autostarts.iter().any(|x| x.component == c.id) || s.menus.iter().any(|x| of(&x.component)) || s.docks.iter().any(|x| of(&x.component)) || s.urls.iter().any(|x| of(&x.component))
+            || s.assigns.iter().any(|x| of(&x.component)) || s.startup.iter().any(|x| of(&x.component)) || s.variables.iter().any(|x| of(&x.component));
+        if c.files.is_empty() && !more {
             return Err(format!("component \"{}\" has no files", c.id));
         }
     }

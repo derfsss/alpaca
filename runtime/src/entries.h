@@ -3,11 +3,15 @@
 #ifndef ALPACA_ENTRIES_H
 #define ALPACA_ENTRIES_H
 #include "util.h"
-enum { IN_MENU = 1, IN_DOCK, IN_URL };
+enum { IN_MENU = 1, IN_DOCK, IN_URL, IN_START };
 /* submenu and before are for a menu and can be "". For IN_URL they are the protocol and the arguments, and path is the program itself */
 typedef struct { const char *name, *program, *submenu, *before, *path; } Entry;
 int entry_there(int kind, const char *text, const Entry *e);                  /* does anything in it start this program? */
 int entry_add(Text *out, int kind, const char *text, const Entry *e);         /* 0: there is no place for it, or the text isn't understood */
 int entry_remove(Text *out, int kind, const char *text, const Entry *e);      /* 0: it isn't there as we wrote it */
+/* Workbench's list of what it starts isn't a text. These make one of it, with a line "<8 hex digits> <path>" for each program, and
+   the file again. Both return NULL if it isn't built as expected, and then it is left alone. */
+char *start_to_text(const char *data, size_t n);
+char *start_to_file(const char *text, size_t *n);
 int dock_tell(void);
 #endif

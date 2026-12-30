@@ -25,8 +25,8 @@ impl Val {
 }
 
 /// A new table goes after the tables that come before it here.
-const ORDER: [&str; 24] = ["package", "part_of", "earlier", "output", "look", "language", "requires", "page", "licence", "component", "drawer", "icon", "write", "convert",
-    "settings", "assign", "startup", "variable", "run", "menu", "dock", "url", "scripts", "ignore"];
+const ORDER: [&str; 25] = ["package", "part_of", "earlier", "output", "look", "language", "requires", "page", "licence", "component", "drawer", "icon", "write", "convert",
+    "settings", "assign", "startup", "variable", "run", "menu", "dock", "autostart", "url", "scripts", "ignore"];
 
 enum Node<'a> { Table(&'a Table), Many(&'a ArrayOfTables), Value(&'a Value) }
 enum NodeMut<'a> { Table(&'a mut Table), Many(&'a mut ArrayOfTables), Value(&'a mut Value) }

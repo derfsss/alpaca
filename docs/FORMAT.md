@@ -57,6 +57,7 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 9 restart | | `warm` or `cold` |
     | 10 drawer | Path in the program's drawer | |
     | 11 needed, but can be installed later | Name of a library, or a complete name with `:` | Lowest version (0.0 for any); then, after a space, a note in the form of a page text, in UTF-8 |
+    | 22 started with Workbench | Name of the program | The program |
     | 12 entry in the context menu | Name | Program, submenu and the entry it stands before, a line for each; the last two can be empty |
     | 13 entry in AmiDock | Name | Program |
     | 14 new names for settings | File | The character between name and value (a space for spaces and tabs), then a line for each: old name, tab, new name or nothing |

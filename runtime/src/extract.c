@@ -115,6 +115,7 @@ static void notes(Text *t, const Package *p)
     actions(t, p, DO_VARIABLE, "It sets these variables, in ENV: and ENVARC:");
     actions(t, p, DO_MENU, "It adds this to the context menu:");
     actions(t, p, DO_DOCK, "It adds this to AmiDock:");
+    actions(t, p, DO_AUTOSTART, "It adds this to the programs that start with Workbench (SYS:Prefs/WBStartup):");
     actions(t, p, DO_URL, "It adds this to the URL settings:");
     actions(t, p, DO_RUN, "It runs these commands at the end:");
     if (t->len != work) text_add(t, "\n%s\n", tr("{drawer} stands for the program's drawer, and any other word in { } for an answer to a question of the installer."));

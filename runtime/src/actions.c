@@ -60,17 +60,23 @@ void block_edit(Text *out, const char *old, const char *name, const char *lines)
     text_add(out, "%s", "");
 }
 
-char *read_text(const char *path, int *problem)
+char *read_bytes(const char *path, size_t *size)
 {
-    *problem = 0;
-    if (look(path, NULL) == NOTHING) { IDOS->SetIoErr(0); return NULL; }
     BPTR fh = IDOS->Open(path, MODE_OLDFILE);
     int64 n = fh ? IDOS->GetFileSize(fh) : -1;
     char *s = n >= 0 && n < (4 << 20) ? malloc((size_t)n + 1) : NULL;
     if (s && IDOS->Read(fh, s, (int32)n) != (int32)n) { free(s); s = NULL; }
     if (fh) IDOS->Close(fh);
-    if (s) s[n] = 0;
-    if (!s || strlen(s) != (size_t)n) { *problem = 1; free(s); return NULL; }
+    if (s) { s[n] = 0; *size = (size_t)n; }
+    return s;
+}
+char *read_text(const char *path, int *problem)
+{
+    size_t n = 0;
+    *problem = 0;
+    if (look(path, NULL) == NOTHING) { IDOS->SetIoErr(0); return NULL; }
+    char *s = read_bytes(path, &n);
+    if (!s || strlen(s) != n) { *problem = 1; free(s); return NULL; }
     return s;
 }
 

@@ -84,6 +84,20 @@ pub fn workbench(ui: &mut Ui, f: &mut Form) {
         f.text(ui, &format!("{at}.program"), "Program", "A docky, or a program that has an icon", "{drawer}/MyDocky.docky", true);
         component(ui, f, &at);
     }
+    react::title(ui, "Start with Workbench");
+    weak(ui, "Workbench starts these each time, as in SYS:Prefs/WBStartup. The user decides about it, so each belongs to a component that can be left out.");
+    let line = |p: &Project, at: &str| { let t = get(p, &format!("{at}.program")); Row { name: format!("Entry program {t}"), cells: vec![t], ..Default::default() } };
+    let (add, i) = f.list(ui, "autostart", "program that starts with Workbench", 78.0, &[("Program", 1.0)], &line, &["Add"]);
+    if add.is_some() {
+        let has = (0..count(f.p, "component")).any(|c| get(f.p, &format!("component.{c}.id")) == "autostart");
+        if !has { f.p.add("component", &[("id", "autostart".into()), ("name", "Start with the Amiga".into()), ("description", "The program starts each time the Amiga starts".into()), ("selected", false.into()), ("files", Val::List(Vec::new()))]) }
+        f.p.add("autostart", &[("program", "{drawer}/".into()), ("component", "autostart".into())]);
+    }
+    if let Some(i) = i {
+        let at = format!("autostart.{i}");
+        f.text(ui, &format!("{at}.program"), "Program", "Its icon needs the tool type DONOTWAIT, or Workbench waits until the program ends", "{drawer}/MyProgram", true);
+        component(ui, f, &at);
+    }
     react::title(ui, "Web addresses");
     weak(ui, "For browsers, mail programs and others that open addresses. They are added in SYS:Prefs/URL, and the user's own ones stay.");
     if let Some(at) = many(ui, f, "url", "program for addresses", &[("Name", 1.0, "name"), ("Program", 2.0, "program")], &[("name", "".into()), ("program", "{drawer}/".into())]) {

@@ -77,6 +77,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if !s.variables.is_empty() { steps.push(format!("Set these variables, in ENV: and ENVARC: both:\n{}", list(s.variables.iter().map(|v| format!("{} = {}{}", v.name, v.value, only(&v.component))).collect()))) }
     if !s.menus.is_empty() { steps.push(format!("If you like, add this to Workbench's context menu:\n{}", list(s.menus.iter().map(|m| format!("{}: {}{}", m.name, m.program, only(&m.component))).collect()))) }
     if !s.docks.is_empty() { steps.push(format!("If you like, add this to AmiDock, by dropping its icon there:\n{}", list(s.docks.iter().map(|m| format!("{}: {}{}", m.name, m.program, only(&m.component))).collect()))) }
+    if !s.autostarts.is_empty() { steps.push(format!("If you want it to start with the Amiga, add this in SYS:Prefs/WBStartup:\n{}", list(s.autostarts.iter().map(|m| m.program.clone()).collect()))) }
     if !s.urls.is_empty() { steps.push(format!("If you like, add this in SYS:Prefs/URL, so that it opens addresses:\n{}", list(s.urls.iter().map(|m| format!("{}: {} ({}){}", m.name, m.program, m.protocols.join(", "), only(&m.component))).collect()))) }
     if !s.run.is_empty() { steps.push(format!("Enter {} in a Shell:\n{}", if s.run.len() == 1 { "this command" } else { "these commands" }, list(s.run.iter().map(|r| format!("{}{}", r.command, only(&r.component))).collect()))) }
     let cold = p.restart == Restart::Cold || s.components.iter().any(|c| c.files.iter().any(|f| f.restart == Restart::Cold));
@@ -92,6 +93,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     let mut places: Vec<String> = Vec::new();
     if !s.menus.is_empty() { places.push("Workbench's context menu".into()) }
     if !s.docks.is_empty() { places.push("AmiDock".into()) }
+    if !s.autostarts.is_empty() { places.push("SYS:Prefs/WBStartup".into()) }
     if !s.urls.is_empty() { places.push("SYS:Prefs/URL".into()) }
     if !places.is_empty() { undo.push(format!("Take its entries out again. They are in:\n{}", list(places))) }
     let mut others = names(&system);

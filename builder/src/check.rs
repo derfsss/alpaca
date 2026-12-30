@@ -161,6 +161,14 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
         if e.debug { notes.push(Finding::Note(format!("{who} contains debug information. ppc-amigaos-strip makes it smaller"))) }
         if e.soname.is_none() && crate::actions::version(&f.data, &f.name).is_empty() { notes.push(Finding::Note(format!("{who} has no $VER text, so AmigaOS's Version command can't tell its version"))) }
     }
+    for a in &s.autostarts {
+        let of = |n: &str| a.program.eq_ignore_ascii_case(n);
+        let name = a.program.strip_prefix("{drawer}/").unwrap_or(&a.program).to_string() + ".info";
+        let word = b"DONOTWAIT";
+        let ready = s.icons.iter().any(|i| of(&i.of) && i.tooltypes.iter().any(|t| t.trim().eq_ignore_ascii_case("DONOTWAIT")))
+            || files.iter().any(|f| f.name.eq_ignore_ascii_case(name.as_bytes()) && f.data.windows(word.len()).any(|w| w.eq_ignore_ascii_case(word)));
+        if !ready { notes.push(Finding::Note(format!("{} starts with Workbench, and has no icon with the tool type DONOTWAIT. Without it, Workbench waits until the program ends, and the Amiga's start stops with a message", a.program))) }
+    }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
     if s.package.manual.is_none() && !s.package.instructions { notes.push(Finding::Note("there is no text about installing by hand (package.manual), so EXTRACT writes a short one. With package.instructions = true Alpaca writes a complete one, also about removing it".into())) }
     for i in &s.ignore {

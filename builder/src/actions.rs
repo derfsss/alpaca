@@ -26,6 +26,7 @@ pub enum Kind {
     OldFile = 19,
     OldStartup = 20,
     Manual = 21,
+    Autostart = 22,
 }
 
 #[derive(Debug)]
@@ -211,6 +212,12 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     for x in &s.docks {
         entry("dock", &[&x.name])?;
         out.push(Action { kind: Kind::Dock, component: part(&x.component)?, a: amiga_text(&x.name)?, b: template(&x.program, &[])? });
+    }
+    for (i, x) in s.autostarts.iter().enumerate() {
+        let wrong = |why: &str| Err(format!("autostart \"{}\": {why}", x.program));
+        if s.components.iter().any(|c| c.id == x.component && c.required) || s.components.len() == 1 { return wrong("its component has to be one that the user can leave out, so without required = true") }
+        if s.autostarts[..i].iter().any(|y| y.program.eq_ignore_ascii_case(&x.program)) { return wrong("it is there twice") }
+        out.push(Action { kind: Kind::Autostart, component: part(&Some(x.component.clone()))?, a: amiga_text(x.program.rsplit(['/', ':']).next().unwrap())?, b: template(&x.program, &[])? });
     }
     for (i, x) in s.urls.iter().enumerate() {
         let file = |p: &str| p.rsplit(['/', ':']).next().unwrap().to_ascii_lowercase();
