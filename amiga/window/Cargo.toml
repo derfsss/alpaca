@@ -9,6 +9,9 @@ publish = false
 
 [dependencies]
 egui = { version = "0.38", features = ["default_fonts"] }
+# Those of egui, to try a font before egui does.
+skrifa = "0.49"
+harfrust = "0.15"
 
 [target.'cfg(target_os = "amigaos")'.dependencies]
 rfd = { path = "../requesters" }

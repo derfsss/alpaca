@@ -276,6 +276,9 @@ fn program(ui: &mut Ui, f: &mut Form) {
         if changed && (one || lha) { f.p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
     });
     f.text(ui, "output.name", "File name", "The part after Install_. If it is empty, the name of the drawer is used", &get(f.p, "package.drawer"), false);
+    if !get(f.p, "output.beside").is_empty() || f.p.doc.as_ref().is_some_and(|d| d.list("output.make").iter().any(|k| k == "lha") || !d.list("output.beside").is_empty()) {
+        f.lines(ui, "output.beside", "Also in the .lha", "Files that lie beside the installer in the .lha, one in each line, for example a text to read first. They aren't installed", "ReadMe.txt");
+    }
     field_of("package.date");
     row(ui, "Date of the files", "All files get this date, so the same files always give the same installer. If it is empty, each file keeps its own date", |ui, l| {
         let id = ui.scope_id().with("date");

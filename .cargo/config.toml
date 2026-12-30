@@ -1,3 +1,7 @@
 # On a PC with the Vulkan SDK, its validation layer sometimes crashes while the tests of Alpaca Studio draw their pictures.
 [env]
 VK_LOADER_LAYERS_DISABLE = "VK_LAYER_KHRONOS_validation"
+
+# A PC without Microsoft's "Visual C++ Redistributable" has no vcruntime140.dll, so it goes into the programs.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -120,6 +120,15 @@ pub struct Studio {
 impl Studio {
     pub fn new(ctx: &egui::Context) -> Studio {
         react::style(ctx);
+        // The same at any time, also while a requester is open: a file T:fail1 for this program, T:fail2 for a thread.
+        if option_env!("STUDIO_FAILS").is_some() {
+            let c = ctx.clone();
+            std::thread::spawn(move || loop {
+                std::thread::park_timeout(std::time::Duration::from_secs(1));
+                if std::path::Path::new("T:fail2").exists() { panic!("on purpose, in a thread") }
+                if std::path::Path::new("T:fail1").exists() { c.request_repaint() }
+            });
+        }
         let (send, receive) = channel();
         Studio {
             ctx: ctx.clone(), project: None, section: Section::Program, step: 0, scroll: 0.0, mine: remembered().unwrap_or("org.example".into()), viewing: false, tree: false, case: (0, 0), at: HashMap::new(), page: 0, new: None, package: None, said: None, about: None, templates: None, saving: None, history: templates::history(&own_text()), ask: None, outside: Vec::new(), checked: None, built: None, busy: None,
@@ -681,6 +690,7 @@ fn picture(ctx: &egui::Context, all: &mut Pictures, f: &Path) -> Result<TextureH
 impl Drop for Studio { fn drop(&mut self) { self.stop.store(true, Relaxed) } }
 impl eframe::App for Studio {
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if option_env!("STUDIO_FAILS").is_some() && std::path::Path::new("T:fail1").exists() { panic!("on purpose") }
         self.was = self.place();
         if let Some(p) = &mut self.project { p.begin() }
         self.hear();

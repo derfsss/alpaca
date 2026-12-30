@@ -3,7 +3,7 @@
 use alpaca::preview::{Body, Line, Preview, Row, Span};
 use alpaca::settings::FieldKind;
 use crate::react::{self, Gadget, Look};
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, pos2, vec2};
 use std::path::Path;
 
 const fn grey(n: u8) -> Color32 { Color32::from_gray(n) }
@@ -25,11 +25,11 @@ impl Pen {
     fn r(&self, x: f32, y: f32, w: f32, h: f32) -> Rect { Rect::from_min_size(self.p(x, y), vec2(w, h) * self.scale) }
     fn fill(&self, r: Rect, c: Color32) { self.painter.rect_filled(r, 0.0, c); }
     fn frame(&self, r: Rect, c: Color32) { self.painter.rect_stroke(r, 0.0, Stroke::new(1.0, c), StrokeKind::Inside); }
-    fn width(&self, t: &str, font: usize) -> f32 { self.painter.layout_no_wrap(t.into(), FontId::proportional(FONTS[font].0 * self.scale), INK).size().x / self.scale }
+    fn width(&self, t: &str, font: usize) -> f32 { self.painter.layout_no_wrap(t.into(), react::usual(FONTS[font].0 * self.scale), INK).size().x / self.scale }
     /// y is the top of the line. Bold is drawn as AmigaOS does it: twice, one pixel apart.
     fn text(&self, x: f32, y: f32, t: &str, font: usize, c: Color32, bold: bool, italic: bool) -> f32 {
         let (size, high) = FONTS[font];
-        let mut job = egui::text::LayoutJob::simple_singleline(t.into(), FontId::proportional(size * self.scale), c);
+        let mut job = egui::text::LayoutJob::simple_singleline(t.into(), react::usual(size * self.scale), c);
         job.sections[0].format.italics = italic;
         let g = self.painter.layout_job(job);
         let at = pos2(self.p(x, y).x, self.p(x, y + high / 2.0).y - g.size().y / 2.0);
@@ -41,7 +41,7 @@ impl Pen {
     /// In the middle of a box, and never wider than it.
     fn middle(&self, r: Rect, t: &str, c: Color32) {
         let p = self.painter.with_clip_rect(r.intersect(self.painter.clip_rect()));
-        p.text(r.center(), Align2::CENTER_CENTER, t, FontId::proportional(FONTS[0].0 * self.scale), c);
+        p.text(r.center(), Align2::CENTER_CENTER, t, react::usual(FONTS[0].0 * self.scale), c);
     }
     fn button(&self, r: Rect, t: &str, on: bool) {
         react::face(&self.painter, r, Look::Up, true);
@@ -142,7 +142,7 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mu
     let all = Rect::from_min_size(ui.available_rect_before_wrap().min + vec2(((room.x - size.x) / 2.0).max(0.0).round(), 0.0), size);
     ui.allocate_rect(all, Sense::hover());
     let pen = Pen { painter: ui.painter_at(all), at: all.min, scale };
-    let (inside, _) = react::borders(&pen.painter, all, &p.title, true, scale, &[Gadget::Zoom, Gadget::Depth]);
+    let (inside, _) = react::borders(&pen.painter, all, &p.title, react::usual, true, scale, &[Gadget::Zoom, Gadget::Depth]);
     react::paper(&pen.painter, inside, scale);
     if let Some(Ok(t)) = &banner {
         let s = t.resolution_vec2();
@@ -186,7 +186,7 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mu
         let page = pen.r(x, top, right - x, low - top);
         react::well(&pen.painter, page, react::WELL);
         let t = if c.then == alpaca::flow::Then::End { "No page: the installer ends here" } else { "This page is left out" };
-        let g = pen.painter.layout(t.into(), FontId::proportional(FONTS[1].0 * scale), INK, page.width() - 20.0);
+        let g = pen.painter.layout(t.into(), react::usual(FONTS[1].0 * scale), INK, page.width() - 20.0);
         pen.painter.galley(page.center() - g.size() / 2.0, g, INK);
         return;
     }
@@ -255,13 +255,13 @@ pub fn show(ui: &mut Ui, p: &Preview, step: &mut usize, case: usize, scroll: &mu
         }
     }
     let Some(a) = c.and_then(|c| c.ask.as_ref()) else { return };
-    let g = pen.painter.layout(a.text.clone(), FontId::proportional(FONTS[0].0 * scale), INK, 430.0 * scale);
+    let g = pen.painter.layout(a.text.clone(), react::usual(FONTS[0].0 * scale), INK, 430.0 * scale);
     let w = (a.buttons.iter().map(|t| pen.width(t, 0)).fold(96.0, f32::max) + 24.0) * scale;
     let wide = (g.size().x / scale + 44.0).max(a.buttons.len() as f32 * (w / scale + 10.0) + 20.0).max(264.0);
     let high = g.size().y / scale + 116.0;
     let r = pen.r((W - wide) / 2.0, (H + extra - high) / 2.0, wide, high);
     pen.fill(r.translate(vec2(4.0, 4.0) * scale), Color32::from_black_alpha(60));
-    let (inside, _) = react::borders(&pen.painter, r, "Alpaca", true, scale, &[]);
+    let (inside, _) = react::borders(&pen.painter, r, "Alpaca", react::usual, true, scale, &[]);
     react::paper(&pen.painter, inside, scale);
     let text = Rect::from_min_max(inside.min + vec2(4.0, 4.0) * scale, inside.max - vec2(4.0, 31.0) * scale);
     react::well(&pen.painter, text, react::WELL);

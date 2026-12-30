@@ -30,13 +30,21 @@ pub fn folder_of(settings: &Path) -> &Path {
     settings.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
-/// The installer and its icon in an .lha, for users who start it from Workbench.
+/// The installer and its icon in an .lha, for users who start it from Workbench, and what lies beside it.
 pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]) -> Result<Vec<u8>, String> {
     let picture = match &s.look.icon { Some(f) => icon::load(&root.at(f))?, None => files::builtin(INSTALLER)? };
     let i = icon::Icon { kind: icon::Type::Tool, picture, selected: None, tool: "", tooltypes: &[], stack: 131072 };
     let date = settings::dos_date(s.package.date.as_ref())?;
     let (name, info) = (files::check_part(name)?, files::check_part(&format!("{name}.info"))?);
-    lha::pack(&[lha::Member { name: &name, protection: 0, date, data: installer }, lha::Member { name: &info, protection: 2, date, data: &icon::make(&i)? }])
+    let mut beside = Vec::new();
+    for b in &s.output.beside {
+        let f = root.at(b);
+        beside.push((files::check_part(b.rsplit(['/', '\\']).next().unwrap())?, std::fs::read(&f).map_err(|e| format!("output.beside: {}: {e}", f.show()))?));
+    }
+    let icon = icon::make(&i)?;
+    let mut l = vec![lha::Member { name: &name, protection: 0, date, data: installer }, lha::Member { name: &info, protection: 2, date, data: &icon }];
+    l.extend(beside.iter().map(|(name, data)| lha::Member { name, protection: 2, date, data }));
+    lha::pack(&l)
 }
 
 /// Makes the installer and writes it where the settings say, or to this file. Gives the files with their sizes.

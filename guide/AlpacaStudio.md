@@ -6,7 +6,7 @@ Alpaca Studio creates installers for AmigaOS 4 software. Choose your files, desi
 
 This guide is for beginners. You don't need to know how to program, and you don't need to have made an installer before. If you want to see results quickly, go straight to [Your first installer](#your-first-installer). It takes only a few steps, and you don't need any files of your own to try it.
 
-The guide shows Alpaca Studio on AmigaOS 4. The Windows version has the same window and builds the same installers. It doesn't need `clib4.library`. To try an installer that you built on Windows, copy it to an Amiga.
+The guide shows Alpaca Studio on AmigaOS 4. There is also a version for Windows. It has the same window, with the menus below its title, and it builds the same installers. [Using Windows](#using-windows) says how to start it.
 
 ## What Alpaca Studio does
 
@@ -47,6 +47,17 @@ You can use Alpaca Studio for programs, games, Shell commands, libraries, add-on
 3. One part, the Shell command `alpaca`, goes into the system drawer `C:`. The installer asks for your permission before it puts a file there. If you don't want the command, leave out "alpaca, for the Shell".
 
 To start Alpaca Studio, double-click its icon in the drawer that you chose.
+
+### Using Windows
+
+The Windows version is in the file `AlpacaStudio-Windows.zip`, beside `Install_AlpacaStudio` in the archive that you downloaded. It needs Windows 10 or newer (64-bit) and nothing else.
+
+1. Unpack the `.zip` file into a folder of your choice.
+2. Double-click `AlpacaStudio.exe`.
+
+Windows may warn you that it doesn't know the program, because the program has no digital signature. Choose **More info**, and then **Run anyway**.
+
+The installers that you build are for AmigaOS 4. To try one, copy it to an Amiga.
 
 ## Your first installer
 
@@ -236,7 +247,7 @@ If an installation fails, everything is put back as it was. The installer then w
 | `Install_My_Program` | The installer. It is complete, and this one file is enough |
 | `My-Program-1.0-Install.lha` | An archive with the installer and its icon. Use this for downloads, and for OS4Depot |
 
-A file that comes from the internet without an archive can lose its icon and its protection bits, so users can't always double-click it. The archive avoids this. You choose what is built in **Program**.
+A file that comes from the internet without an archive can lose its icon and its protection bits, so users can't always double-click it. The archive avoids this. You choose what is built in **Program**. With "Also in the .lha" you can put more files into the archive, for example a text that people can read before they install.
 
 ### Releasing a new version
 
@@ -272,11 +283,11 @@ Two finished examples are in the drawer `Examples`. Open `weather/alpaca.toml` t
 
 ### Alpaca Studio doesn't start
 
-If nothing happens after the double-click, `clib4.library` is missing or too old. Alpaca Studio needs version 2.6 or newer. To see which one you have, open a Shell window and enter:
+If a message says that Alpaca needs `clib4.library`, this library is missing or too old. [Before you start](#before-you-start) says where to get it. After you install a newer version, restart the Amiga.
 
-    Version clib4.library
+### The text is too small or too large
 
-If AmigaOS can't find it, or shows an older version, [Before you start](#before-you-start) says where to get it.
+On AmigaOS, Alpaca Studio uses the font and the size that you chose for the screen in the preferences program `Font`, in the drawer `Prefs`. Quit Alpaca Studio, change the font there, and start Alpaca Studio again. If it can't use the font, it takes its own in the same size. The preview always shows the standard font, because your users may have other settings.
 
 ### Do my users need Alpaca Studio or clib4.library?
 
@@ -336,11 +347,11 @@ Your installers can be used from the Shell, too. An installer that puts files in
 
 ## Removing Alpaca Studio
 
-Double-click the **Uninstall** icon in its drawer. It asks whether to keep your settings and your templates. The packages and installers that you made elsewhere are never touched.
+Double-click the **Uninstall** icon in its drawer. It asks whether to keep your settings and your templates. On Windows, delete the folder. The packages and installers that you made elsewhere are never touched.
 
 ## Licence
 
-Copyright (c) 2026 Richard Gibbs. Alpaca Studio is under the MIT licence. The text is in the file `LICENSE`. Alpaca Studio contains software by other people. The file `LICENCES-AMIGA.txt` lists it with its licences, and so does **About...** in the menu "Project".
+Copyright (c) 2026 Richard Gibbs. Alpaca Studio is under the MIT licence. The text is in the file `LICENSE`. Alpaca Studio contains software by other people. The files whose names begin with `LICENCES` list it with its licences, and so does **About...** in the menu "Project".
 
 The source code is on GitHub: [github.com/derfsss/alpaca](https://github.com/derfsss/alpaca).
 

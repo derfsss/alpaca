@@ -30,7 +30,7 @@ const CLUT: usize = 1;
 /// `p` is a live structure that has a T at this offset.
 unsafe fn at<T: Copy>(p: *const u8, offset: usize) -> T { unsafe { p.add(offset).cast::<T>().read_unaligned() } }
 
-struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_before: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree>, pens: Option<Pens> }
+struct Window { i: *mut IntuitionIFace, g: *mut GraphicsIFace, w: *mut sys::Window, title: Vec<u8>, title_before: Vec<u8>, title_now: String, menus: Menus, tree: Option<MenuTree>, pens: Option<Pens>, /** Pixels for each of the program's own units. */ zoom: f32, font: Option<egui::epaint::text::FontInsert> }
 impl Window {
     fn open(i: *mut IntuitionIFace, g: *mut GraphicsIFace, title: &str, size: egui::Vec2, least: egui::Vec2) -> Result<Window> {
         let mut own = latin(title);
@@ -40,11 +40,14 @@ impl Window {
             let s = ((*i).LockPubScreen)(i, null());
             if s.is_null() { return Err("There is no public screen".into()) }
             let (sw, sh): (i16, i16) = (at(s.cast(), 12), at(s.cast(), 14));
+            // Workbench's title and the window's have the height of the font.
+            let (zoom, bar, font) = users_font(i, g, s, vec2(sw as f32 - 20.0, sh as f32), least);
+            let (size, least) = (size * zoom, least * zoom);
             // Room for the borders, and for Workbench's title.
-            let (w, h) = ((size.x as i32).min(sw as i32 - 20), (size.y as i32).min(sh as i32 - 70));
+            let (w, h) = ((size.x as i32).min(sw as i32 - 20), (size.y as i32).min(sh as i32 - 3 * bar));
             let t = |tag: u32, data: i32| TagItem { ti_Tag: tag, ti_Data: data as u32 };
             let tags = [
-                t(wa::PUB_SCREEN, s as i32), t(wa::LEFT, (sw as i32 - w) / 2), t(wa::TOP, ((sh as i32 - h) / 2 - 12).max(24)), t(wa::INNER_WIDTH, w), t(wa::INNER_HEIGHT, h),
+                t(wa::PUB_SCREEN, s as i32), t(wa::LEFT, (sw as i32 - w) / 2), t(wa::TOP, ((sh as i32 - h) / 2 - 12).max(bar)), t(wa::INNER_WIDTH, w), t(wa::INNER_HEIGHT, h),
                 t(wa::MIN_WIDTH, (least.x as i32).min(w)), t(wa::MIN_HEIGHT, (least.y as i32).min(h)), t(wa::MAX_WIDTH, -1), t(wa::MAX_HEIGHT, -1),
                 t(wa::TITLE, own.as_ptr() as i32), t(wa::IDCMP, idcmp::ALL as i32), t(wa::CLOSE_GADGET, 1), t(wa::DRAG_BAR, 1), t(wa::DEPTH_GADGET, 1), t(wa::SIZE_GADGET, 1), t(wa::SIZE_B_BOTTOM, 1),
                 t(wa::ACTIVATE, 1), t(wa::REPORT_MOUSE, 1), t(wa::SMART_REFRESH, 1), t(wa::NO_CARE_REFRESH, 1), t(wa::NEW_LOOK_MENUS, 1), t(wa::ICONIFY_GADGET, 1), t(0, 0),
@@ -52,7 +55,7 @@ impl Window {
             let w = ((*i).OpenWindowTagList)(i, null(), tags.as_ptr());
             ((*i).UnlockPubScreen)(i, null(), s);
             if w.is_null() { return Err("The window can't be opened".into()) }
-            Ok(Window { i, g, w, title: own, title_before: Vec::new(), title_now: title.into(), menus: Menus(Vec::new()), tree: None, pens: Pens::new(g, w) })
+            Ok(Window { i, g, w, title: own, title_before: Vec::new(), title_now: title.into(), menus: Menus(Vec::new()), tree: None, pens: Pens::new(g, w), zoom, font })
         }
     }
     /// The borders left and above, and the size inside.
@@ -148,6 +151,35 @@ impl Pens {
     }
 }
 impl Drop for Pens { fn drop(&mut self) { for p in &self.ours { unsafe { ((*self.g).ReleasePen)(self.g, self.map, *p as _); } } } }
+/// The screen's font, as the installers use it: how much larger than usual, and its letters if they are in a file that can be read.
+/// Without that the program keeps its own letters.
+///
+/// # Safety
+/// The interfaces are open and the screen is locked.
+unsafe fn users_font(i: *mut IntuitionIFace, g: *mut GraphicsIFace, s: *mut sys::Screen, room: egui::Vec2, least: egui::Vec2) -> (f32, i32, Option<egui::epaint::text::FontInsert>) {
+    unsafe {
+        let d = ((*i).GetScreenDrawInfo)(i, s);
+        if d.is_null() { return (1.0, 30, None) }
+        // struct DrawInfo: dri_Font. struct TextFont: its name and tf_YSize.
+        let font: *mut u8 = at(d.cast(), 8);
+        let name: *const std::ffi::c_char = at(font, 10);
+        let name = if name.is_null() { Vec::new() } else { CStr::from_ptr(name).to_bytes().to_vec() };
+        let bar = at::<u16>(font, 20) as i32 + 14;
+        let zoom = crate::font::zoom(at(font, 20), room - vec2(0.0, 3.0 * bar as f32), least);
+        // struct RastPort has 100 bytes.
+        let mut port = [0u32; 32];
+        ((*g).InitRastPort)(g, port.as_mut_ptr().cast());
+        ((*g).SetFont)(g, port.as_mut_ptr().cast(), font.cast());
+        let wide = ((*g).TextLength)(g, port.as_mut_ptr().cast(), crate::font::SAMPLE.as_ptr().cast(), crate::font::SAMPLE.len() as u16);
+        ((*i).FreeScreenDrawInfo)(i, s, d);
+        let name = name.strip_suffix(b".font").unwrap_or(&name);
+        // The program has a newer copy of AmigaOS's usual font.
+        if name.is_empty() || name == b"DejaVu Sans" { return (zoom, bar, None) }
+        let read = |f: Vec<u8>| std::fs::read(OsString::from_vec(f)).ok();
+        let font = read([b"FONTS:", name, b".otag"].concat()).and_then(|t| crate::font::file(&t)).and_then(|f| read(latin(&f))).and_then(|data| crate::font::insert(data, wide as f32, zoom));
+        (zoom, bar, font)
+    }
+}
 fn number(menu: usize, line: usize, beside: usize) -> u32 { ((menu + 1) << 16 | line << 8 | beside) as u32 }
 /// The menus take only texts in UTF-8 and show them as ISO 8859-1.
 fn plain(t: &str) -> String { t.chars().map(|c| if c.is_ascii() { c } else { '?' }).collect() }
@@ -258,7 +290,7 @@ impl Input {
                 r
             };
             let _ = address;
-            let p = pos2((x as i32 - left) as f32, (y as i32 - top) as f32);
+            let p = pos2((x as i32 - left) as f32, (y as i32 - top) as f32) / w.zoom;
             if matches!(class, idcmp::MOUSEMOVE | idcmp::MOUSEBUTTONS | idcmp::RAWKEY | idcmp::EXTENDEDMOUSE) { self.qualifiers(q) }
             match class {
                 idcmp::MOUSEMOVE => self.mouse = Some(p),
@@ -350,12 +382,14 @@ fn when_it_fails() {
             if let Ok(mut f) = FAILED.try_lock() { *f = Some(said) }
             // SAFETY: the main program is there until it has seen this.
             unsafe { o.main.send() }
-            loop { std::thread::sleep(Duration::from_secs(1)) }
+            // Not sleep(): in a thread, clib4 then tells the program that Ctrl-C was pressed.
+            loop { std::thread::park() }
         }
         // SAFETY: the libraries stay open, because nothing is given back any more, and nothing else uses the window from now on.
         unsafe {
             if !o.app.is_null() { ((*o.wb).RemoveAppWindow)(o.wb, o.app); }
-            // A requester in a thread still belongs to the window. Then it stays, but without its title.
+            // A requester runs in a thread and belongs to the window, so it has to go first. If it doesn't, the window stays without its title.
+            for _ in 0..50 { if rfd::OPEN.load(SeqCst) == 0 { break } rfd::cancel(); std::thread::sleep(Duration::from_millis(100)) }
             if rfd::OPEN.load(SeqCst) == 0 { ((*o.i).ClearMenuStrip)(o.i, o.w); ((*o.i).CloseWindow)(o.i, o.w) } else { ((*o.i).SetWindowTitles)(o.i, o.w, null(), usize::MAX as _) }
         }
         tell(o.i, &said);
@@ -437,6 +471,8 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         unsafe { for_threads.target.lock().unwrap().send() }
     });
     let mut app = make(&CreationContext { egui_ctx: ctx.clone() })?;
+    // After the program's own font, so before it. A letter that it doesn't have is taken from there.
+    if let Some(f) = w.font.take() { ctx.add_font(f) }
     // Each step of an animation would be a picture of its own.
     ctx.all_styles_mut(|s| { s.animation_time = 0.0; s.visuals.text_cursor.blink = false });
 
@@ -451,7 +487,7 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         while let Some((_, files)) = system.message() { dropped.extend(files) }
         if std::mem::take(&mut input.iconify) { dropped.extend(system.iconify(&w)); input.sized = true }
         if STOP.swap(false, SeqCst) { input.close = true }
-        if FAILED.lock().unwrap().is_some() && rfd::OPEN.load(SeqCst) == 0 { break }
+        if FAILED.lock().unwrap().is_some() { if rfd::OPEN.load(SeqCst) == 0 { break } rfd::cancel() }
         if let Some(t) = wake.due.lock().unwrap().take() { due = Some(due.map_or(t, |d| d.min(t))) }
         let now = Instant::now();
         if input.events.is_empty() && !input.close && !input.sized && input.chosen.is_empty() && dropped.is_empty() && due.is_none_or(|d| d > now) {
@@ -464,10 +500,10 @@ pub fn run(name: &str, options: NativeOptions, make: Make) -> Result {
         input.sized = false;
         let (_, _, wide, high) = w.inside();
         painter.size(wide, high);
-        let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, high as f32))), time: Some(start.elapsed().as_secs_f64()), focused: input.focused, events: std::mem::take(&mut input.events), max_texture_side: Some(4096), dropped_files: std::mem::take(&mut dropped).into_iter().map(|f| Arc::new(Dropped(f)) as egui::DroppedFileHandle).collect(), ..Default::default() };
+        let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(wide as f32, high as f32) / w.zoom)), time: Some(start.elapsed().as_secs_f64()), focused: input.focused, events: std::mem::take(&mut input.events), max_texture_side: Some(4096), dropped_files: std::mem::take(&mut dropped).into_iter().map(|f| Arc::new(Dropped(f)) as egui::DroppedFileHandle).collect(), ..Default::default() };
         let what = if measure.is_some() { format!("{:?}", raw.events).chars().take(60).collect() } else { String::new() };
         let info = raw.viewports.entry(ViewportId::ROOT).or_default();
-        info.native_pixels_per_point = Some(1.0);
+        info.native_pixels_per_point = Some(w.zoom);
         info.focused = Some(input.focused);
         // Not while a requester belongs to the window. Only Ctrl-C can ask for that.
         let close = std::mem::take(&mut input.close) && rfd::OPEN.load(SeqCst) == 0;

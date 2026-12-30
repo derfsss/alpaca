@@ -67,6 +67,7 @@ Everything else is optional:
 | Other languages | `[[language]]` | [weather](examples/weather/alpaca.toml) |
 | Icons, and one that uninstalls | `[[icon]]` | [weather](examples/weather/alpaca.toml) |
 | An `.lha` with the installer and its icon | `[output]` | [weather](examples/weather/alpaca.toml) |
+| Files beside the installer in the `.lha`, such as a text to read first | `beside = ["ReadMe.txt"]` in `[output]` | |
 | Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
 | Settings and saved work that stay the user's own | `[[settings]]` with `path` | [template](builder/templates/full/alpaca.toml) |
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |

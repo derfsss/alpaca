@@ -13,7 +13,9 @@ in `AMIGA_GCC_IMAGE`. The Windows programs, and the installers that they build, 
 4. On an Amiga, `probe` prints a line for each thing that Alpaca needs from Rust's standard library. Then, on Windows,
    `tests/both.py` compares all installers of both systems.
 
-The program needs clib4.library 2.6 or newer. Finished installers need nothing.
+The program needs clib4.library 2.6 or newer. Finished installers need nothing. clib4's own start code ends a program without a word if the
+library is missing. So `start/start.c` runs before it: it opens the library itself, and otherwise says what is missing, in the Shell or in a
+requester. `build.sh` joins the two, and stops if the SDK's clib4 is another version than the text says.
 
 | Part | Version |
 |---|---|
@@ -24,11 +26,12 @@ The program needs clib4.library 2.6 or newer. Finished installers need nothing.
 
 Studio's own source is the same on all systems. In place of two crates it gets a folder from here:
 
-- `window` for `eframe`: the window with AmigaOS's border and menus, mouse, keys, clipboard, dropped files, iconify, and a renderer that
+- `window` for `eframe`: the window with the user's font (`font.rs`), with AmigaOS's border and menus, mouse, keys, clipboard, dropped files, iconify, and a renderer that
   draws only what has changed (`paint.rs`, which is also tested on Windows). With `SetEnv STUDIO_TIMES RAM:times` Studio writes there how long each picture took.
   Rust ends a program that fails at once here, without cleaning up. So `window` closes the window itself and shows the reason: a window
   that stays has a title in memory that is gone, and the next program that lists the windows crashes. To see it, build with `STUDIO_FAILS=1`:
-  then About fails in the main program, and each background job in its thread.
+  then About fails in the main program, and each background job in its thread. A file `T:fail1` makes the main program fail at any time,
+  also while a file requester is open, and `T:fail2` a thread.
 - `requesters` for `rfd`: the file requesters of asl.library.
 
 The two commits in Rust's standard library:

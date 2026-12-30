@@ -24,6 +24,8 @@ pub struct Painter {
     tiles: Vec<u64>,
     /// The last picture's shapes. A text is recognised by its address, so it has to stay alive until the next picture is made.
     shapes: Vec<ClippedShape>,
+    /// Pixels for each unit.
+    scale: f32,
 }
 
 fn argb(c: Color32) -> u32 { let [r, g, b, a] = c.to_array(); u32::from_be_bytes([a, r, g, b]) }
@@ -104,12 +106,15 @@ impl Painter {
     /// Draws what is different from the last picture, and says where that was.
     pub fn draw(&mut self, ctx: &Context, mut full: FullOutput) -> Vec<Place> {
         self.textures(&mut full);
+        // Shapes and vertices are in the program's units, and everything else is in pixels.
+        let n = ctx.pixels_per_point();
+        if n != self.scale { self.scale = n; self.tiles.clear() }
         let (across, down) = (self.w.div_ceil(TILE), self.h.div_ceil(TILE));
         let whole = Rect::from_min_max(Pos2::ZERO, pos2(self.w as f32, self.h as f32));
         let mut tiles = vec![0u64; across * down];
         let places: Vec<Option<Rect>> = full.shapes.iter().map(|s| {
             let moved = s.transform_after_tessellation;
-            let r = (moved * s.shape.visual_bounding_rect()).expand(1.0).intersect(s.clip_rect).intersect(whole);
+            let r = ((moved * s.shape.visual_bounding_rect()).expand(1.0).intersect(s.clip_rect) * n).intersect(whole);
             if !r.is_positive() { return None }
             let mut n = Sum(0); n.r(s.clip_rect); n.shape(&s.shape); n.f(moved.scaling); n.f(moved.translation.x); n.f(moved.translation.y);
             for y in r.min.y as usize / TILE..(r.max.y.ceil() as usize).div_ceil(TILE) {
@@ -124,12 +129,13 @@ impl Painter {
         for p in &l {
             let r = Rect::from_min_max(pos2(p.x0 as f32, p.y0 as f32), pos2(p.x1 as f32, p.y1 as f32));
             let some = full.shapes.iter().zip(&places).filter(|(_, at)| at.is_some_and(|a| { let b = a.intersect(r); b.is_positive() }))
-                .map(|(s, _)| ClippedShape { clip_rect: s.clip_rect.intersect(r), ..s.clone() }).collect();
+                .map(|(s, _)| ClippedShape { clip_rect: s.clip_rect.intersect(r / n), ..s.clone() }).collect();
             for y in p.y0..p.y1 { self.pixels[y * self.w + p.x0..y * self.w + p.x1].fill(0xff000000) }
-            for c in ctx.tessellate(some, 1.0) {
-                let Primitive::Mesh(m) = &c.primitive else { continue };
+            for mut c in ctx.tessellate(some, n) {
+                let Primitive::Mesh(m) = &mut c.primitive else { continue };
+                if n != 1.0 { for v in &mut m.vertices { v.pos *= n } }
                 let Some(t) = self.textures.get(&m.texture_id).filter(|t| !t.pixels.is_empty()) else { continue };
-                let c = c.clip_rect;
+                let c = c.clip_rect * n;
                 let clip = Place { x0: (c.min.x.round().max(0.0) as usize).max(p.x0), y0: (c.min.y.round().max(0.0) as usize).max(p.y0), x1: (c.max.x.round().max(0.0) as usize).min(p.x1), y1: (c.max.y.round().max(0.0) as usize).min(p.y1) };
                 if clip.x0 >= clip.x1 || clip.y0 >= clip.y1 { continue }
                 let v = |i: u32| &m.vertices[i as usize];

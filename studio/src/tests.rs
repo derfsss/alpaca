@@ -833,7 +833,7 @@ copyright = "2026 A"
 "##;
     let questions = "[[page]]\ntype = \"form\"\n[[page.field]]\nid = \"a\"\nlabel = \"A\"\ntype = \"text\"\n[[page.field]]\nid = \"b\"\nlabel = \"B\"\ntype = \"choice\"\nchoices = [\"1\", \"2\"]\n";
     let icons = "[[icon]]\nfor = \"{drawer}/a\"\npicture = \"a.png\"\ntype = \"project\"\n[[icon]]\nfor = \"{drawer}/b\"\npicture = \"b.info\"\n";
-    let rest = "[[requires]]\nmemory = 64\n[[requires]]\nfile = \"FONTS:x.font\"\nlater = true\n[[settings]]\npath = \"{drawer}/s\"\n[[ignore]]\nname = \"x\"\nreason = \"y\"\n[[licence]]\nname = \"L\"\nfile = \"welcome.md\"\n[[licence]]\nname = \"M\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[licence]]\nname = \"N\"\nknown = \"Apache-2.0\"\ncopyright = \"2026 A\"\n[[page]]\ntype = \"licence\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[earlier]\nprogram = \"Old\"\n";
+    let rest = "[output]\nmake = [\"file\", \"lha\"]\nbeside = [\"files/ReadMe\"]\n[[requires]]\nmemory = 64\n[[requires]]\nfile = \"FONTS:x.font\"\nlater = true\n[[settings]]\npath = \"{drawer}/s\"\n[[ignore]]\nname = \"x\"\nreason = \"y\"\n[[licence]]\nname = \"L\"\nfile = \"welcome.md\"\n[[licence]]\nname = \"M\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[[licence]]\nname = \"N\"\nknown = \"Apache-2.0\"\ncopyright = \"2026 A\"\n[[page]]\ntype = \"licence\"\nknown = \"GPL-3.0-only\"\ncopyright = \"2026 A\"\nsource = \"https://a.b\"\n[earlier]\nprogram = \"Old\"\n";
     let t = std::fs::read_to_string(&f).unwrap();
     std::fs::write(&f, format!("{t}{more}{questions}{icons}{rest}")).unwrap();
     let mut h = window(Some(f.clone()));
@@ -1657,6 +1657,8 @@ fn a_package_is_saved_as_a_template() {
 
 #[path = "../../amiga/window/src/paint.rs"]
 mod paint;
+#[path = "../../amiga/window/src/font.rs"]
+mod font;
 /// AmigaOS's window draws only what has changed. That has to be the same picture as a completely new one.
 #[test]
 fn the_title_lets_the_window_rest() {
@@ -1672,9 +1674,12 @@ fn the_title_lets_the_window_rest() {
 }
 
 #[test]
-fn only_changes_are_drawn_on_amigaos() {
+fn only_changes_are_drawn_on_amigaos() { changes_are_drawn(1.0) }
+#[test]
+fn with_a_large_font_too() { changes_are_drawn(1.25) }
+fn changes_are_drawn(zoom: f32) {
     use egui::{Event as E, Key, Modifiers, PointerButton as B, pos2};
-    let d = folder("painter");
+    let d = folder(&format!("painter{zoom}"));
     let ctx = egui::Context::default();
     let mut s = Studio::new(&ctx);
     ctx.all_styles_mut(|s| { s.animation_time = 0.0; s.visuals.text_cursor.blink = false });
@@ -1685,7 +1690,8 @@ fn only_changes_are_drawn_on_amigaos() {
     let all_pixels = std::cell::RefCell::new(Vec::new());
     let mut show = |s: &mut Studio, events: Vec<E>, size: (usize, usize)| {
         time += 0.1;
-        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(size.0 as f32, size.1 as f32))), time: Some(time), focused: true, events, ..Default::default() };
+        let mut raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(size.0 as f32, size.1 as f32) / zoom)), time: Some(time), focused: true, events, ..Default::default() };
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(zoom);
         let full = ctx.run_ui(raw, |ui| { s.hear(); s.draw(ui) });
         some.size(size.0, size.1);
         all.size(size.0, size.1);
@@ -1699,7 +1705,7 @@ fn only_changes_are_drawn_on_amigaos() {
         if let Ok(d) = std::env::var("STUDIO_PICTURES") {
             let mut out = format!("P6 {} {} 255\n", size.0, size.1).into_bytes();
             for p in &some.pixels { out.extend(&p.to_be_bytes()[1..]) }
-            std::fs::write(Path::new(&d).join("painter.ppm"), out).unwrap();
+            std::fs::write(Path::new(&d).join(format!("painter{zoom}.ppm")), out).unwrap();
         }
         n
     };
@@ -1708,7 +1714,7 @@ fn only_changes_are_drawn_on_amigaos() {
     assert_eq!(show(&mut s, vec![], size), 0, "nothing has changed");
     // The background goes on where its picture ends, and isn't the last row and column of it again and again.
     let paper = (700..1300).map(|x| all_pixels.borrow()[775 * size.0 + x]).collect::<Vec<_>>();
-    assert!(paper.windows(2).filter(|p| p[0] != p[1]).count() > 200 && paper[..100] == paper[128..228], "the background is smeared");
+    assert!(zoom != 1.0 || paper.windows(2).filter(|p| p[0] != p[1]).count() > 200 && paper[..100] == paper[128..228], "the background is smeared");
     for y in [150.0, 167.0, 184.0, 201.0, 218.0, 235.0, 337.0, 354.0, 150.0] {
         let button = |pressed| E::PointerButton { pos: pos2(60.0, y), button: B::Primary, pressed, modifiers: Modifiers::default() };
         for e in [vec![E::PointerMoved(pos2(60.0, y))], vec![button(true)], vec![button(false)], vec![]] { show(&mut s, e, size); }
@@ -1727,6 +1733,54 @@ fn only_changes_are_drawn_on_amigaos() {
     let mut p = paint::Painter::default();
     p.size(300, 200);
     p.draw(&ctx, full);
+}
+
+#[test]
+fn the_user_s_font_is_found() {
+    // As AmigaOS writes it: the size of the file, the engine, the file with the letters.
+    let otag = |tags: &[(u32, u32)], text: &[u8]| { let mut b: Vec<u8> = tags.iter().flat_map(|t| [t.0.to_be_bytes(), t.1.to_be_bytes()].concat()).collect(); b.extend([0; 8]); b.extend(text); let n = b.len() as u32; b[4..8].copy_from_slice(&n.to_be_bytes()); b };
+    let good = otag(&[(0x8000_1001, 0), (0x8000_9002, 32), (0x8000_a024, 36)], b"ft2\0FONTS:_TrueType/B\xe9.ttf\0more");
+    assert_eq!(font::file(&good).as_deref(), Some("FONTS:_TrueType/B\u{e9}.ttf"));
+    // Without the file, with a place outside, cut off, and no description at all.
+    assert_eq!(font::file(&otag(&[(0x8000_1001, 0), (0x8000_9002, 24)], b"ft2\0")), None);
+    assert_eq!(font::file(&otag(&[(0x8000_1001, 0), (0x8000_a024, 9999)], b"x\0")), None);
+    for n in 0..good.len() { assert_eq!(font::file(&good[..n]), None) }
+    assert_eq!(font::file(b"something else that is long enough"), None);
+}
+#[test]
+fn everything_is_as_large_as_the_user_wants() {
+    let (large, least) = (vec2(1900.0, 1000.0), vec2(640.0, 480.0));
+    assert_eq!((font::zoom(16, large, least), font::zoom(24, large, least), font::zoom(8, large, least)), (1.0, 1.5, 0.8));
+    // The smallest window still fits on the screen.
+    assert!(font::zoom(60, large, least) * least.y <= 1000.0 && font::zoom(24, vec2(780.0, 530.0), least) * least.y <= 530.5 && font::zoom(24, vec2(620.0, 400.0), least) == 1.0);
+}
+#[test]
+fn a_font_that_can_t_be_read_is_left_out() {
+    let own = include_bytes!("../fonts/DejaVuSans.ttf").to_vec();
+    let mut l = vec![vec![], b"%!PS-AdobeFont-1.0".to_vec(), vec![0; 1000], own[..500].to_vec(), own[..5000].to_vec()];
+    // Its list of parts is there, and what they should be is not.
+    let mut b = own.clone(); b[400..].fill(0xff); l.push(b);
+    for data in l { let n = data.len(); assert!(font::insert(data, 800.0, 1.0).is_none(), "{n}") }
+    // Damaged in the middle: it may be used or not, but the program goes on and shows texts.
+    for from in (1000..own.len()).step_by(own.len() / 40) {
+        let mut b = own.clone(); let to = (from + 3000).min(b.len()); b[from..to].fill(0xa5);
+        let Some(f) = font::insert(b, 800.0, 1.0) else { continue };
+        let ctx = egui::Context::default(); crate::react::style(&ctx); ctx.add_font(f);
+        for _ in 0..2 { let mut o = ctx.run_ui(egui::RawInput::default(), |ui| { ui.label("Alpaca Studio \u{e4}\u{20ac} 123"); }); let l = ctx.tessellate(std::mem::take(&mut o.shapes), 1.0); assert!(!l.is_empty()); o.textures_delta.clear(); }
+    }
+}
+#[test]
+fn the_user_s_font_is_used_and_as_wide_as_on_amigaos() {
+    let ctx = egui::Context::default();
+    crate::react::style(&ctx);
+    let wide = |ctx: &egui::Context, id: egui::FontId| { let mut w = 0.0; for _ in 0..2 { let mut o = ctx.run_ui(egui::RawInput::default(), |ui| w = ui.painter().layout_no_wrap(font::SAMPLE.into(), id.clone(), egui::Color32::BLACK).size().x); o.textures_delta.clear(); } w };
+    let before = wide(&ctx, egui::FontId::proportional(crate::react::SIZE));
+    // The same letters, a fifth wider than usual: only a font that is really used can show that.
+    ctx.add_font(font::insert(include_bytes!("../fonts/DejaVuSans.ttf").to_vec(), before * 1.2, 1.0).unwrap());
+    let after = wide(&ctx, egui::FontId::proportional(crate::react::SIZE));
+    assert!((after / before - 1.2).abs() < 0.03, "{before} {after}");
+    // The installer's window keeps the usual ones.
+    assert!((wide(&ctx, crate::react::usual(crate::react::SIZE)) / before - 1.0).abs() < 0.001);
 }
 
 #[test]

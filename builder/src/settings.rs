@@ -219,10 +219,13 @@ pub struct Output {
     pub make: Vec<Kind>,
     /// In the name of the installer, in place of the drawer: Install_<name>.
     pub name: Option<String>,
+    /// Files that lie beside the installer in the .lha, such as a text to read first. They aren't installed.
+    #[serde(default)]
+    pub beside: Vec<String>,
 }
 fn a_file() -> Vec<Kind> { vec![Kind::File] }
 impl Default for Output {
-    fn default() -> Self { Output { make: a_file(), name: None } }
+    fn default() -> Self { Output { make: a_file(), name: None, beside: Vec::new() } }
 }
 
 #[derive(Deserialize, Debug, Default)]
@@ -528,6 +531,14 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if p.instructions && p.manual.is_some() { return Err("package.instructions lets Alpaca write the text that package.manual has. Use only one of them".into()) }
     if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
     if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
+    let installer = crate::format::installer_name(&s).to_lowercase();
+    let mut names = vec![format!("{installer}.info"), installer];
+    for b in &s.output.beside {
+        let n = b.rsplit(['/', '\\']).next().unwrap();
+        check_part(n).map_err(|e| format!("output.beside: {e}"))?;
+        if names.contains(&n.to_lowercase()) { return Err(format!("output.beside: the .lha already has a file named \"{n}\"")) }
+        names.push(n.to_lowercase());
+    }
     if let Some(h) = &s.part_of {
         if h.id == p.id || h.id.is_empty() { return Err(format!("part_of id \"{}\": it has to be the id of another package", h.id)) }
         if h.name.is_empty() { return Err("part_of name is empty".into()) }

@@ -64,6 +64,23 @@ fn with(data: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Files can lie beside the installer in the .lha, and it is still found there.
+#[test]
+fn files_beside_the_installer() {
+    let (d, data) = made("unpack-beside");
+    let with = |l: &str| { std::fs::write(d.join("b.toml"), format!("{SETTINGS}\n[output]\nmake = [\"lha\"]\nbeside = [{l}]\n")).unwrap(); alpaca::write(&d.join("b.toml"), alpaca::RUNTIME, Some(&d.join("b.lha"))) };
+    std::fs::write(d.join("Read me"), b"first").unwrap();
+    with("\"Read me\", \"lib/x.library\"").unwrap();
+    let a = std::fs::read(d.join("b.lha")).unwrap();
+    for t in [&b"Read me"[..], b"first", b"x.library"] { assert!(a.windows(t.len()).any(|w| w == t)) }
+    assert!(!a.windows(4).any(|w| w == b"lib/"));
+    let mut p = Package::open(&d.join("b.lha")).unwrap();
+    all(&mut p, &d.join("beside")).unwrap();
+    assert!(std::fs::read(d.join("beside/Program/prog")).unwrap() == std::fs::read(d.join("p/prog")).unwrap() && !data.is_empty());
+    assert!(with("\"none\"").unwrap_err().contains("output.beside: "));
+    assert!(with("\"lib/x.library\", \"X.library\"").unwrap_err().contains("already has a file"));
+}
+
 #[test]
 fn everything_comes_out_as_it_went_in() {
     let (d, _) = made("unpack-all");

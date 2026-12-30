@@ -31,6 +31,8 @@ pub fn icon() -> egui::IconData {
 }
 /// It for a place of this size.
 pub fn picture(ctx: &egui::Context, size: usize) -> egui::TextureHandle {
+    // In pixels, which are more than its units if the user has a large font.
+    let size = (size as f32 * ctx.pixels_per_point()).round() as usize;
     let id = egui::Id::unique(("studio's icon", if cfg!(target_os = "amigaos") { size } else { 0 }));
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) { return t }
     let i = icon();

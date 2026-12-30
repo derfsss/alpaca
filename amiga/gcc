@@ -1,3 +1,4 @@
 #!/bin/bash
-# gcc for AmigaOS from a Docker image, with the same paths inside as outside.
-exec docker run --rm -i -u "$(id -u):$(id -g)" -v "$HOME:$HOME" -v /tmp:/tmp -v /mnt:/mnt -w "$PWD" "${AMIGA_GCC_IMAGE:-clib4-dev:os4-gcc15}" ppc-amigaos-gcc "$@"
+# gcc for AmigaOS from a Docker image, with the same paths inside as outside. AMIGA_TOOL is another program of it, and AMIGA_START
+# <file>:<path in the image> is a file in place of the one there.
+exec docker run --rm -i -u "$(id -u):$(id -g)" -v "$HOME:$HOME" -v /tmp:/tmp -v /mnt:/mnt -w "$PWD" ${AMIGA_START:+-v "$AMIGA_START:ro"} "${AMIGA_GCC_IMAGE:-clib4-dev:os4-gcc15}" "${AMIGA_TOOL:-ppc-amigaos-gcc}" "$@"

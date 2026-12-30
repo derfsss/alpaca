@@ -28,6 +28,18 @@ sed -i '/^\[dev-dependencies\]/,/^$/d' "$W/src/studio/Cargo.toml"
 export CC_powerpc_unknown_amigaos="$REPO/amiga/gcc" CARGO_TARGET_POWERPC_UNKNOWN_AMIGAOS_LINKER="$REPO/amiga/gcc"
 # This toolchain returns small structures from C as gcc does with this option.
 export CFLAGS_powerpc_unknown_amigaos="-mcrt=clib4 -maix-struct-return"
+# What is seen if clib4.library is missing: start/start.c in front of clib4's own start.
+S=$W/start; G=$REPO/amiga/gcc; mkdir -p "$S"; cp "$REPO/amiga/start/start.c" "$S/"
+OWN=$("$G" -mcrt=clib4 -### "$S/start.c" -o "$S/none" 2>&1 | grep -o '[^ "]*/crtbegin\.o' | head -1)
+AMIGA_TOOL=ppc-amigaos-objcopy "$G" --redefine-sym _start=clib4_first "$OWN" "$S/clib4.o"
+read -r V R <<< "$(LC_ALL=C grep -aoE 'clib4\.library [0-9]+\.[0-9]+' "$S/clib4.o" | head -1 | sed 's/.* //; s/\./ /')"
+# The documents and the installer name this version too.
+[ "$V.$R" = 2.6 ] || { echo "error: programs made with this clib4 need version $V.$R, and not 2.6"; exit 1; }
+"$G" -mcrt=clib4 -O2 -Wall -Werror -Wno-pointer-sign -fno-builtin -msdata=none -DVERSION=$V -DREVISION=$R -c "$S/start.c" -o "$S/start.o"
+AMIGA_TOOL=ppc-amigaos-ld "$G" -r "$S/clib4.o" "$S/start.o" -o "$S/new.o"
+# cargo doesn't know this file, so after a change the programs are made again.
+cmp -s "$S/new.o" "$S/crtbegin.o" || { cp "$S/new.o" "$S/crtbegin.o"; find "$W/src" -name main.rs -exec touch {} +; }
+export AMIGA_START=$S/crtbegin.o:$OWN
 for p in src src/amiga/probe; do
     cd "$W/$p"; CARGO_TARGET_DIR="$W/target" cargo +amigaos-alpaca build --offline --release --target $TARGET
 done

@@ -2,12 +2,20 @@
 //! belongs into a thread. Names stay as AmigaOS has them, in ISO 8859-1.
 #![cfg(target_os = "amigaos")]
 use amigaos4::{library::Library, sys::{self, AslIFace, TagItem}};
-use std::{ffi::{CStr, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}, sync::atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst}};
+use std::{ffi::{CStr, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst}}};
 
 /// The program's window: a requester opens on its screen, and the window sleeps meanwhile. Null for none.
 pub static PARENT: AtomicPtr<sys::Window> = AtomicPtr::new(std::ptr::null_mut());
 /// How many are open. The parent must not be closed before that is 0.
 pub static OPEN: AtomicUsize = AtomicUsize::new(0);
+/// The interface and the requester of each, as addresses.
+static THEM: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+/// Asks all to close, as if the user had cancelled them. That takes a moment: see OPEN. One that has only just begun may not hear it, so ask again.
+pub fn cancel() {
+    let Ok(l) = THEM.try_lock() else { return };
+    // SAFETY: a requester is given back only after it has left the list, and that needs the lock.
+    for (i, r) in l.iter() { let i = *i as *mut AslIFace; unsafe { ((*i).AbortAslRequest)(i, *r as _) } }
+}
 
 /// Tags of libraries/asl.h.
 mod tag {
@@ -53,7 +61,9 @@ impl FileDialog {
             if r.is_null() { return Vec::new() }
             let mut l = Vec::new();
             OPEN.fetch_add(1, SeqCst);
+            THEM.lock().unwrap().push((i as usize, r as usize));
             let yes = ((*i).AslRequest)(i, r, tags.as_ptr()) != 0;
+            THEM.lock().unwrap().retain(|t| t.1 != r as usize);
             OPEN.fetch_sub(1, SeqCst);
             if yes {
                 let r = r as *const u8;

@@ -184,7 +184,9 @@ dependencies = [
  "alpaca",
  "eframe",
  "egui_kittest",
+ "harfrust",
  "rfd",
+ "skrifa",
 ]
 
 [[package]]

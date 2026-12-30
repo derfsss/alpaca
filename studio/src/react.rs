@@ -20,9 +20,13 @@ pub const HIGH: f32 = 22.0;
 const LINE: f32 = 17.0;
 pub const BAR: f32 = 17.0;
 
+const USUAL: &str = "DejaVu Sans";
+/// AmigaOS's usual letters, for the installer's window. Studio itself has the user's on AmigaOS.
+pub fn usual(size: f32) -> FontId { FontId::new(size, egui::FontFamily::Name(USUAL.into())) }
+
 pub fn style(ctx: &egui::Context) {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-    ctx.add_font(FontInsert::new("DejaVu Sans", egui::FontData::from_static(include_bytes!("../fonts/DejaVuSans.ttf")), vec![InsertFontFamily { family: egui::FontFamily::Proportional, priority: FontPriority::Highest }]));
+    ctx.add_font(FontInsert::new("DejaVu Sans", egui::FontData::from_static(include_bytes!("../fonts/DejaVuSans.ttf")), [egui::FontFamily::Proportional, egui::FontFamily::Name(USUAL.into())].map(|family| InsertFontFamily { family, priority: FontPriority::Highest }).into()));
     ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|s| {
         s.visuals.hyperlink_color = hex(0x2f62b0);
@@ -125,7 +129,7 @@ pub fn paper(p: &Painter, r: Rect, scale: f32) {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Gadget { Iconify, Zoom, Depth }
 /// A window's borders and title. Gives what is inside, and the places of the gadgets: closing first, then those at the right.
-pub fn borders(p: &Painter, r: Rect, title: &str, active: bool, scale: f32, right: &[Gadget]) -> (Rect, Vec<Rect>) {
+pub fn borders(p: &Painter, r: Rect, title: &str, font: fn(f32) -> FontId, active: bool, scale: f32, right: &[Gadget]) -> (Rect, Vec<Rect>) {
     let r = sharp(p, r);
     let (dark, light, band, inner) = if active { (hex(0x18204a), hex(0x94beff), FILL, hex(0x214d8c)) } else { (hex(0x4a4a4a), hex(0xefefef), hex(0xbdbebd), hex(0x7b7d7b)) };
     p.rect_filled(r, 0.0, band);
@@ -155,7 +159,7 @@ pub fn borders(p: &Painter, r: Rect, title: &str, active: bool, scale: f32, righ
         places.push(Rect::from_center_size(pos2(x + 7.0 * scale, r.top() + 15.0 * scale), vec2(19.0, 26.0) * scale));
     }
     let end = r.right() - (12.0 + 20.0 * right.len() as f32) * scale;
-    p.with_clip_rect(Rect::from_min_max(top.min, pos2(end, top.bottom())).intersect(p.clip_rect())).text(pos2(r.left() + indent * scale, top.center().y), Align2::LEFT_CENTER, title, FontId::proportional(SIZE * scale), ink);
+    p.with_clip_rect(Rect::from_min_max(top.min, pos2(end, top.bottom())).intersect(p.clip_rect())).text(pos2(r.left() + indent * scale, top.center().y), Align2::LEFT_CENTER, title, font(SIZE * scale), ink);
     if right.is_empty() { return (inside, places) }
     let c = r.max - vec2(7.0, 6.0) * scale;
     p.add(Shape::convex_polygon(vec![c, c - vec2(11.0, 0.0) * scale, c - vec2(0.0, 11.0) * scale], pale, line));
@@ -184,7 +188,7 @@ pub fn window(ui: &mut Ui, title: &str) -> (Rect, bool) {
         return (r, false);
     }
     let (active, large) = ctx.input(|i| (i.focused, i.viewport().maximized.unwrap_or(false)));
-    let (inside, places) = borders(ui.painter(), r, title, active, 1.0, &[Gadget::Iconify, Gadget::Zoom]);
+    let (inside, places) = borders(ui.painter(), r, title, FontId::proportional, active, 1.0, &[Gadget::Iconify, Gadget::Zoom]);
     paper(ui.painter(), inside, 1.0);
     let bar = ui.interact(Rect::from_min_size(r.min, vec2(r.width(), 30.0)), Id::unique("title bar"), Sense::click_and_drag());
     if bar.drag_started() { ctx.send_viewport_cmd(ViewportCommand::StartDrag) }
@@ -240,7 +244,7 @@ pub fn panel(ctx: &egui::Context, title: &str, size: Vec2, buttons: &[&str], add
     m.backdrop_color = Color32::from_black_alpha(40);
     m.show(ctx, |ui| {
         let (r, _) = ui.allocate_exact_size(size, Sense::hover());
-        let (inside, _) = borders(ui.painter(), r, title, true, 1.0, &[]);
+        let (inside, _) = borders(ui.painter(), r, title, FontId::proportional, true, 1.0, &[]);
         paper(ui.painter(), inside, 1.0);
         at(ui, Rect::from_min_max(inside.min + vec2(4.0, 4.0), pos2(inside.right() - 4.0, inside.bottom() - HIGH - 9.0)), "inside", add);
         at(ui, Rect::from_min_max(pos2(inside.left() + 4.0, inside.bottom() - HIGH - 4.0), inside.max - vec2(4.0, 4.0)), "buttons", |ui| spread(ui, buttons))

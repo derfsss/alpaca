@@ -1,5 +1,6 @@
 //! What Alpaca Studio needs of the crate eframe, for AmigaOS 4.
 pub use egui;
+pub mod font;
 pub mod paint;
 #[cfg(target_os = "amigaos")]
 mod window;
