@@ -18,27 +18,32 @@ How changes are undone is in [docs/JOURNAL.md](docs/JOURNAL.md), and scripts are
 
 ## Why an installer
 
-In the past, installing an Amiga program was often simple: unpack the `.lha` archive, and drag the program's drawer to where you want it. Everything the program needed was in that drawer, which programs know as `PROGDIR:`. To remove the program, you deleted the drawer.
+Many Amiga programs have always been easy to install: unpack the `.lha` archive, and drag the program's drawer to where you want it. Everything the program needs is in that drawer, which programs know as `PROGDIR:`. To remove the program, you delete the drawer.
 
-That still works for some programs, and if yours is one of them, a plain archive is enough. But many modern AmigaOS 4 programs also need files or settings outside their own drawer:
+That still works, and if your program is one of these, a plain archive is enough. But other programs need files or settings outside their own drawer. That is nothing new. These places have been part of AmigaOS since long before AmigaOS 4:
 
 | What | Where it goes |
 |---|---|
 | Shared libraries | `LIBS:` |
-| Shared objects (`.so` files) | `SOBJS:` |
-| Gadgets, images, datatypes and other classes | `CLASSES:` |
 | Shell commands | `C:` |
 | Device drivers | `DEVS:` |
 | Handlers and file systems | `L:` |
 | Fonts | `FONTS:` |
+| Datatypes, gadgets and other classes | `CLASSES:` |
 | Translations | `LOCALE:Catalogs`, in a drawer for each language |
 | Saved settings | `ENVARC:` |
-| Dockies, commodities and screen blankers | their drawers in `SYS:Utilities` |
-| Kickstart modules | `SYS:Kickstart`, with a line in `Kicklayout` |
 | Assigns and commands for each start of the Amiga | lines in `S:User-Startup` |
-| Entries in AmiDock and in Workbench's context menu | their settings in `ENVARC:` |
 
-Copying these by hand is easy to get wrong. A file in the wrong place means that the program doesn't start. An old library copied over a newer one can break other programs. And when the program's drawer is deleted, everything outside it stays behind.
+AmigaOS 4 added more:
+
+| What | Where it goes |
+|---|---|
+| Shared objects (`.so` files) | `SOBJS:` |
+| Kickstart modules | `SYS:Kickstart`, with a line in `Kicklayout` |
+| Dockies for AmiDock | `SYS:Utilities/Dockies` |
+| Entries in Workbench's context menu | its settings in `ENVARC:` |
+
+So there is more to get right today than there used to be, and copying by hand makes mistakes easy. A file in the wrong place means that the program doesn't start. An old library copied over a newer one can break other programs. And when the program's drawer is deleted, everything outside it stays behind.
 
 Alpaca puts each file in its place, keeps a newer library that is already there (unless you set it to always replace), and remembers what it did. So it can also remove it again.
 
@@ -48,15 +53,15 @@ AmigaOS has its own installer program, called Installer. It runs a script that t
 
 - **No programming.** Installer needs a script in its own language. In Alpaca Studio you choose files and fill in forms. A script is possible, but most programs don't need one.
 - **One file.** Installer needs the script and all files unpacked beside it. An Alpaca installer is a single compressed file that the user double-clicks.
-- **Better pages.** Installer shows plain text in one font, and leaves out lines that don't fit on the page. Alpaca pages have headings, bold text, pictures and links, and long text scrolls. You see every page in the preview while you write it.
-- **Everything is put back.** If something goes wrong, if the user cancels, or even if the power fails, Alpaca restores the files and settings that it had changed. With Installer, every script has to do this itself.
-- **Uninstalling is included.** Your program gets an Uninstall icon. It removes what was installed, and asks what to do with the user's settings. Installer has no function for this.
+- **Better pages.** The text that a script shows in Installer is plain, and lines that don't fit on a page are left out. Alpaca pages have headings, bold text, pictures and links, and long text scrolls. You see every page in the preview while you write it.
+- **Everything is put back.** If something goes wrong or the user cancels, Alpaca restores the files and settings that it had changed. After a power cut, the next start of any installer made with Alpaca does this. With Installer, every script has to do this itself.
+- **Uninstalling is built in.** Your program can have an Uninstall icon. It removes what was installed, and asks what to do with the user's settings. Installer has no function for this.
 - **Safe updates.** Alpaca remembers what it installed. An update replaces the old files, removes those that are no longer needed, and keeps files that the user has changed.
 - **Every file is checked.** After copying, each file is read again and compared. Later, the user can check the whole installation in the Shell.
 - **Clear about what is missing.** Before it changes anything, the installer lists the libraries that the user still needs, and says where to get them.
 - **The user stays in control.** Nothing goes into a special drawer such as `LIBS:` or `C:` until the user has seen the list of files and agreed to it.
 
-**When Installer is the better choice:** if your program is also for AmigaOS 3, or for a version before AmigaOS 4.1 Final Edition Update 3. Alpaca's installers don't run there. Installer is also part of AmigaOS, so it adds nothing to your package, while each Alpaca installer has about 750 KB of its own.
+**When Installer is the better choice:** if your program is also for AmigaOS 3, or for a version before AmigaOS 4.1 Final Edition Update 3. Alpaca's installers don't run there. Installer is also part of AmigaOS, so it adds nothing to your package, while each Alpaca installer has about 800 KB of its own.
 
 ## Using alpaca
 
