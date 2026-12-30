@@ -30,19 +30,37 @@ pub fn folder_of(settings: &Path) -> &Path {
     settings.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
+/// What AmiUpdate runs in the drawer where it has unpacked the archive. If it fails, or isn't there, AmiUpdate gives the archive to the user.
+pub fn auto_install(s: &settings::Settings, installer: &str) -> Result<Option<Vec<u8>>, String> {
+    if !s.output.amiupdate || s.asks_the_user().is_some() { return Ok(None) }
+    let t = format!(".KEY platform\n.BRA {{\n.KET }}\n; AmiUpdate runs this. It updates {} where it is installed. If that isn't possible,\n; nothing is changed, and AmiUpdate keeps the archive so that you can install it yourself.\nFailAt 10\n\"{installer}\" UPDATE QUIET\n", s.package.name);
+    Ok(Some(t.lines().map(files::amiga_text).collect::<Result<Vec<_>, _>>()?.iter().flat_map(|l| [&l[..], b"
+"].concat()).collect()))
+}
+/// Why the archive has no AutoInstall although the settings ask for one.
+pub fn no_auto_install(s: &settings::Settings) -> Option<String> {
+    if !s.output.amiupdate { return None }
+    if let Some(why) = s.asks_the_user() { return Some(format!("no AutoInstall for AmiUpdate, because the user has to agree to {why}. AmiUpdate then keeps the archive, and the user installs it by hand")) }
+    (!s.output.make.contains(&settings::Kind::Lha)).then(|| "amiupdate = true does nothing without an .lha: use make = [\"lha\"]".into())
+}
+
 /// The installer and its icon in an .lha, for users who start it from Workbench, and what lies beside it.
 pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]) -> Result<Vec<u8>, String> {
     let picture = match &s.look.icon { Some(f) => icon::load(&root.at(f))?, None => files::builtin(INSTALLER)? };
     let i = icon::Icon { kind: icon::Type::Tool, picture, selected: None, tool: "", tooltypes: &[], stack: 131072 };
     let date = settings::dos_date(s.package.date.as_ref())?;
+    let name_shown = name;
     let (name, info) = (files::check_part(name)?, files::check_part(&format!("{name}.info"))?);
     let mut beside = Vec::new();
+    if s.output.amiupdate && s.output.beside.iter().any(|b| b.rsplit(['/', '\\']).next().unwrap().eq_ignore_ascii_case("AutoInstall")) { return Err("output.beside has an AutoInstall, and with amiupdate = true Alpaca makes one".into()) }
     for b in &s.output.beside {
         let f = root.at(b);
         beside.push((files::check_part(b.rsplit(['/', '\\']).next().unwrap())?, std::fs::read(&f).map_err(|e| format!("output.beside: {}: {e}", f.show()))?));
     }
     let icon = icon::make(&i)?;
+    let auto = auto_install(s, name_shown)?;
     let mut l = vec![lha::Member { name: &name, protection: 0, date, data: installer }, lha::Member { name: &info, protection: 2, date, data: &icon }];
+    if let Some(a) = &auto { l.push(lha::Member { name: b"AutoInstall", protection: 0, date, data: a }) }
     l.extend(beside.iter().map(|(name, data)| lha::Member { name, protection: 2, date, data }));
     lha::pack(&l)
 }
@@ -50,7 +68,8 @@ pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]
 /// Makes the installer and writes it where the settings say, or to this file. Gives the files with their sizes.
 pub fn write(settings_file: &Path, runtime: &[u8], out: Option<&Path>) -> Result<(format::Summary, Vec<(std::path::PathBuf, usize)>), String> {
     use settings::Kind;
-    let (s, data, sum) = build(settings_file, runtime)?;
+    let (s, data, mut sum) = build(settings_file, runtime)?;
+    sum.note = no_auto_install(&s);
     let name = format!("{}-{}-Install", s.output.name.as_ref().unwrap_or(&s.package.name).replace([' ', '/', ':', '\\'], "-").replace(['"', '<', '>', '|', '?', '*'], ""), s.package.version);
     let installer = format::installer_name(&s);
     let folder = folder_of(settings_file);

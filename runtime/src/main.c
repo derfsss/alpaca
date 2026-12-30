@@ -72,8 +72,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, NO_STARTUP, UPDATE, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K,NOSTARTUP/S,UPDATE/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -197,13 +197,24 @@ static const char *work(Package *p, LONG *a)
                                              : "Nothing was changed. Install these files first, or add LATER to install them afterwards.";
         }
         text_free(&missing);
-        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0));
+        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0) | (a[NO_STARTUP] ? NO_LINES : 0) | (a[UPDATE] ? ONLY_UPDATE : 0));
     }
     /* There is no question in the Shell, because a script may have started it. */
-    if (!err && !a[UNINSTALL] && !a[AGREE]) {
-        const int r = special_ask(&job, special_found);
+    if (!err && !a[UNINSTALL] && (!a[AGREE] || a[NO_STARTUP])) {
+        const int r = a[AGREE] ? 1 : special_ask(&job, special_found);
         if (r < 0) err = NO_MEMORY;
-        else if (specials && !a[DRYRUN]) err = "Nothing was changed. Add AGREE if you agree to install files in these drawers.";
+        int lines = 0, needed = 0;
+        for (int i = 0; i < START_FILES; i++) {
+            if (!job.lines[i].s) continue;
+            lines++; needed |= job.needs[i];
+            tell("Lines for a file that starts the Amiga: %s", start_files[i]);
+            say(job.lines[i].s);
+        }
+        if (r < 0 || a[DRYRUN]) ;
+        else if (needed && a[NO_STARTUP]) err = "Nothing was changed. The program needs its lines, so NOSTARTUP can't be used.";
+        else if (needed) err = "Nothing was changed. Add AGREE if you agree to all this. The program needs the lines.";
+        else if (lines) err = "Nothing was changed. Add AGREE if you agree to all this, or NOSTARTUP to install without the lines.";
+        else if (specials && !a[AGREE]) err = "Nothing was changed. Add AGREE if you agree to install files in these drawers.";
     }
     Text busy = {0};
     if (!err && !a[RUNNING] && job_running(&job, &busy)) {

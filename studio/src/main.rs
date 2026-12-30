@@ -238,9 +238,10 @@ impl Studio {
         let file = p.toml.path.clone();
         self.stop.store(false, Relaxed);
         let stop = self.stop.clone();
-        self.job(move |_| { alpaca::os::listen(Some(stop)); Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(sum, l)| {
+        self.job(move |_| { alpaca::os::listen(Some(stop)); Done::Built(alpaca::write(&file, alpaca::RUNTIME, None).map(|(mut sum, l)| {
+            let note = sum.note.take().map(|n| format!("Note: {n}"));
             let installer = l.iter().map(|(f, _)| f).find(|f| !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lha"))).cloned();
-            (std::iter::once(format!("{} file{}, {}", sum.files, if sum.files == 1 { "" } else { "s" }, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).collect(), installer)
+            (std::iter::once(format!("{} file{}, {}", sum.files, if sum.files == 1 { "" } else { "s" }, size(sum.unpacked))).chain(l.into_iter().map(|(f, n)| format!("{} ({})", f.show(), size(n as u64)))).chain(note).collect(), installer)
         })) });
     }
     fn unpack_to(&mut self, folder: PathBuf) {

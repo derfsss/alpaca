@@ -132,12 +132,24 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
             let files = s.components.iter().flat_map(|c| &c.files).map(|f| (f.to.as_str(), f.from.rsplit('/').next().unwrap()));
             let startup = format!("User-Startup{}", tr(" (is changed)"));
             let written = s.write.iter().map(|w| w.file.split_at(w.file.rfind(['/', ':']).map_or(0, |i| i + 1)));
-            for (to, file) in files.chain(written).chain((!s.startup.is_empty() || !s.assigns.is_empty()).then_some(("S:", &*startup))) {
+            for (to, file) in files.chain(written).chain((s.startup.iter().any(|l| l.file == crate::settings::StartFile::User) || !s.assigns.is_empty()).then_some(("S:", &*startup))) {
                 let Some((at, why)) = crate::places::special(to) else { continue };
                 match asked.iter_mut().find(|a| a.0 == at) { Some(a) => a.2.push(file), None => asked.push((at, why, vec![file])) }
             }
             for (at, why, l) in &asked {
                 cases.push(Case { ask: ask(fill(&tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), &[name, at, &l.join("\n"), &tr(why)]), "I agree|Cancel"), ..case(&format!("Files for {at}"), "After \"Install\". AmigaOS or all programs use this drawer, so the user has to agree. Alpaca asks this by itself, once for each such drawer that gets files. \"Cancel\" goes back, and nothing has been changed.", Next) });
+            }
+            for file in [crate::settings::StartFile::Network, crate::settings::StartFile::Sequence] {
+                let l: Vec<_> = s.startup.iter().filter(|l| l.file == file).collect();
+                if l.is_empty() { continue }
+                let mut lines = String::new();
+                for x in &l {
+                    let at = match (&x.before, &x.after) { (Some(b), _) => fill(&tr("Before the line \"%s\":"), &[b.trim()]) + "\n", (_, Some(a)) => fill(&tr("After the line \"%s\":"), &[a.trim()]) + "\n", _ => String::new() };
+                    if !lines.contains(&at) { lines += &at }
+                    lines += &format!("{}\n", x.line);
+                }
+                let needed = l.iter().any(|x| x.needed);
+                cases.push(Case { ask: ask(fill(&tr("%.100s adds lines to %s:\n\n%.2500s\nYour Amiga runs this file each time it starts. A wrong line can keep it from starting. The old file is kept as %s.before-alpaca.\n\nDo you agree?"), &[name, file.path(), &lines, file.path()]), if needed { "I agree|Cancel" } else { "I agree|Install without them|Cancel" }), ..case(&format!("Lines for {}", file.path()), if needed { "After \"Install\". The program needs these lines, so without the user's yes nothing is installed." } else { "After \"Install\". Without the user's yes the rest is installed, and the last page shows the lines, so that the user can add them." }, Next) });
             }
             cases.push(Case { ask: ask(fill(&tr("These programs are running, and should be ended first:\n%.500s"), &[name]), "They are ended|Go on anyway|Cancel"), ..case("The program is running", "After \"Install\", if a program is running that would be replaced or removed.", Next) });
             cases.push(Case { body: page(&tr("This can't be installed"), vec![format!("{}: Work:", tr("There is not enough free space on"))]), next: Some(String::new()), ..case("It can't be installed", &format!("The page says why, for example too little space{}{}. The user can go back and choose something else, or cancel.", if s.requires.iter().any(|r| !r.later) { ", or a library or memory that is missing" } else { "" }, if script.contains("alpaca.stop(") { ", or what the script found" } else { "" }), Back) });

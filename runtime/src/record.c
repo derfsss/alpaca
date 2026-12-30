@@ -30,7 +30,9 @@ int record_read(const char *id, Record *r)
     r->entries = calloc(lines, sizeof *r->entries);
     r->owns = calloc(lines, sizeof *r->owns);
     r->choices = calloc(lines, sizeof *r->choices);
-    int ok = r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
+    r->added = calloc(lines, sizeof *r->added);
+    r->copied = calloc(lines, sizeof *r->copied);
+    int ok = r->added && r->copied && r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
@@ -42,6 +44,14 @@ int record_read(const char *id, Record *r)
             r->choices[r->nchoices++] = (Choice){line[7], reason, key};
             continue;
         }
+        if (!strncmp(line, "added ", 6) || !strncmp(line, "also ", 5) || !strncmp(line, "edited ", 7)) {
+            char *text = *line == 'e' || line[1] == 'l' ? NULL : strchr(line, '\t');
+            if (text) *text++ = 0;
+            if (line[1] == 'd' && *line == 'a' ? !text : line[1] == 'l' && !r->nadded) { ok = 0; break; }
+            r->added[r->nadded] = line[1] == 'l' ? (Added){'+', r->added[r->nadded - 1].path, line + 5} : (Added){*line, line + (*line == 'e' ? 7 : 6), text};
+            r->nadded++;
+            continue;
+        }
         char *v = strchr(line, ' ');
         if (!v) { ok = 0; break; }
         *v++ = 0;
@@ -51,7 +61,9 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "made")) r->drawers[r->ndrawers++] = v;
         else if (!strcmp(line, "assign")) r->assigns[r->nassigns++] = v;
         else if (!strcmp(line, "home")) r->home = v;
-        else if (!strcmp(line, "startup")) r->startup = v;
+        else if (!strcmp(line, "startup")) r->starts[START_USER] = v;
+        else if (!strcmp(line, "startnet")) r->starts[START_NET] = v;
+        else if (!strcmp(line, "startseq")) r->starts[START_SEQ] = v;
         else if (!strcmp(line, "restart")) r->restart = !strcmp(v, "cold") ? RESTART_COLD : RESTART_WARM;
         else if (!strcmp(line, "permanent")) r->permanent = 1;
         else if (!strcmp(line, "byhand")) r->by_hand = 1;
@@ -60,6 +72,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "backups")) r->backups = v;
         else if (!strcmp(line, "value")) r->values[r->nvalues++] = v;
         else if (!strcmp(line, "shared") && strlen(v) > 65) r->shared[r->nshared++] = v;
+        else if (!strcmp(line, "copied") && strlen(v) > 65) r->copied[r->ncopied++] = r->shared[r->nshared++] = v;
         else if (!strcmp(line, "found") && strlen(v) > 65) r->found[r->nfound++] = v;
         else if (!strcmp(line, "part") && strlen(v) > 2) r->parts[r->nparts++] = v;
         else if ((!strcmp(line, "file") || !strcmp(line, "written")) && strlen(v) > 65 && unhex(v, r->files[r->nfiles].sha)) {
@@ -69,9 +82,17 @@ int record_read(const char *id, Record *r)
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;
-    int out = r->text && r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
+    int out = r->text && r->added && r->copied && r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
     record_free(r);
     return out;                                                  /* its checksum is right, so it has lines that this version doesn't know */
+}
+
+const char *const start_files[START_FILES] = {"S:User-Startup", "S:Network-Startup", "S:Startup-Sequence"};
+const char *const start_keys[START_FILES] = {"line ", "nets ", "seqs "};
+int start_key(const char *key)
+{
+    for (int i = 0; i < START_FILES; i++) if (!strncmp(key, start_keys[i], 5)) return i;
+    return -1;
 }
 
 const char *record_bad(int had, const char *id)
@@ -79,6 +100,12 @@ const char *record_bad(int had, const char *id)
     char path[256];
     record_path(id, path, sizeof path);
     return fail(had == -2 ? "This was installed by a newer version of Alpaca, so this version can't change it" : "The record of the installed version is damaged", path);
+}
+
+uint32_t record_lines(const Record *r, uint32_t i, Text *t)
+{
+    do text_add(t, "%s\n", r->added[i].line); while (++i < r->nadded && r->added[i].what == '+');
+    return i;
 }
 
 int record_part(const Record *r, const char *id)
@@ -134,7 +161,7 @@ int record_move(Record *r, const char *to)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->found); free(r->values); free(r->settings); free(r->entries); free(r->owns); free(r->choices);
+    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->found); free(r->values); free(r->settings); free(r->entries); free(r->owns); free(r->choices); free(r->added); free(r->copied);
     memset(r, 0, sizeof *r);
 }
 

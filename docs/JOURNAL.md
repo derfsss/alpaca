@@ -38,13 +38,17 @@ the old file.
 
 A record, `SYS:Alpaca/records/<package id>`, has the name, version and drawer, the chosen components, the answers to the
 developer's questions, the drawers that Alpaca made, the SHA-256 of every file, the shared files, the assigns, and whether
-there are lines in `S:User-Startup`. Those lines stand between `;BEGIN <package id>` and `;END <package id>`.
+there are lines in `S:User-Startup` (`startup`), `S:Network-Startup` (`startnet`) and `S:Startup-Sequence` (`startseq`). `added`, `also` and `edited` are what a script changed in texts of others,
+and `copied` is a file that it copied. Those lines stand between `;BEGIN <package id>` and `;END <package id>`.
 
 ## What isn't in the plan
 
 - Assigns and variables in `ENV:` exist only in memory. They are set after step 5. After a crash, they are there at the next
   start of the Amiga, from `S:User-Startup` and `ENVARC:`.
 - Commands from `[[run]]` run after step 5. Alpaca can't undo them.
+- `S:Startup-Sequence` and `S:Network-Startup` are written beside the old ones and saved to the disk before two renames replace them.
+  If the power fails between the two renames of `S:Startup-Sequence`, the Amiga starts with a black screen. Starting from a CD and
+  renaming `S:Startup-Sequence.before-alpaca` to `S:Startup-Sequence` puts that right.
 - If the power fails in the short moment in which `S:User-Startup` is being replaced, the Amiga starts without it once. The
   next start of an Alpaca installer puts it back.
 

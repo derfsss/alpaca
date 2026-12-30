@@ -10,6 +10,9 @@
 | `repair.txt` | Repairing, `VERIFY`, licences, templates | the installers of `undo.py` go to `Test:u`, those of `sample.py` to `Test:s`, that of `alpaca new <T>/Full full` to `Test:r/full` |
 | `settings.txt` | Keeping, copying, removing and converting what is the user's | `v1`, `v2`, `user` and `treesum` of `undo.py` go to `Test:u` |
 | `parts.py`, `parts.txt` | A program and two packs in one drawer, an empty drawer, three numbers in a version | `parts.py <T>/parts <alpaca.exe>`; the files go to `Test:p` |
+| `amiupdate.py` | The archive for AmiUpdate, unpacked and run as AmiUpdate does it. AmiUpdate itself isn't used |
+| `edits.py` | What a script did to files of others, and what uninstalling takes back |
+| `startfiles.py` | Lines in `S:Startup-Sequence` and `S:Network-Startup`: agreeing, refusing, a missing place, updates, uninstalling, and a start with them. Needs a restore point |
 | `restart.py`, `restart.txt` | When a restart is needed, and which. The test runtime only says so; `real-warm` and `real-cold` do it | `restart.py <T>/restart <alpaca.exe>`; the files go to `Test:q`. A cold restart hangs QEMU. `uselib hold` crashes in CloseLibrary() when the file of its library was replaced meanwhile, also with a plain Copy and without Alpaca, so restart the machine afterwards |
 | `others.py`, `others.txt` | Rules for files that are there already, backups, a fixed place, and scripts that edit, copy and remove | `others.py <T>/others <alpaca.exe> <test runtime>`; the files go to `Test:o` |
 | `language.py`, `language.txt` | Catalogs, wrong ones too, other character sets, and the order of the preferred languages | `language.py <T>/l <ENVARC:Sys/locale.prefs of the machine> <catalogs/Alpaca.cd>`; see the start of `language.txt`. AmigaOS keeps catalogs in memory, so restart the machine before a second run |

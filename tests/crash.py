@@ -42,7 +42,7 @@ def series(n):
 
 for f in [] if goon else glob.glob(at('cases*')): os.unlink(f)                   # from an earlier build
 for m in machines:
-    subprocess.run([hub, 'put', m, *(f'{at(f)}=Test:u/{f}' for f in ('v1', 'v2', 'v3', 'v4', 'v5', 'oldstart', 'user', 'treesum'))], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([hub, 'put', m, *(f'{at(f)}=Test:u/{f}' for f in ('v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'oldstart', 'user', 'treesum'))], check=True, stdout=subprocess.DEVNULL)
 if not goon or not finished('base'): run(machines[0], 'base')
 subprocess.run([*undo, 'script', folder, at('base.out')], check=True, stdout=subprocess.DEVNULL)
 bad, outs = series(1)

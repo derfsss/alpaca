@@ -115,7 +115,9 @@ Everything else is optional:
 | Icons, and one that uninstalls | `[[icon]]` | [weather](examples/weather/alpaca.toml) |
 | An `.lha` with the installer and its icon | `[output]` | [weather](examples/weather/alpaca.toml) |
 | Files beside the installer in the `.lha`, such as a text to read first | `beside = ["ReadMe.txt"]` in `[output]` | |
+| Updates with AmiUpdate | `amiupdate = true` in `[output]` | [below](#updates-with-amiupdate) |
 | Assigns, startup lines, variables, small text files, commands | `[[assign]]`, `[[startup]]`, `[[variable]]`, `[[write]]`, `[[run]]` | [weather](examples/weather/alpaca.toml) |
+| Lines in `S:Startup-Sequence` or `S:Network-Startup` | `[[startup]]` with `file` | [below](#lines-in-startup-files) |
 | Settings and saved work that stay the user's own | `[[settings]]` with `path` | [template](builder/templates/full/alpaca.toml) |
 | A library or memory that the user must have | `[[requires]]` | [weather](examples/weather/alpaca.toml) |
 | Files that the user can also install later | `[[requires]]` with `later = true` | [below](#files-that-are-missing) |
@@ -401,6 +403,57 @@ component = "autostart"
 This adds the program to the list in `SYS:Prefs/WBStartup`. The user decides what starts with their Amiga, so it needs a component
 that can be left out. If the program doesn't end by itself, its icon needs the tool type `DONOTWAIT`.
 
+### Lines in startup files
+
+```toml
+[[startup]]                               # at the end of S:User-Startup
+line = 'Run >NIL: "{drawer}/MyServer"'
+
+[[startup]]
+file = "Network-Startup"                  # at the end of S:Network-Startup, when the network is there
+line = 'Run >NIL: "{drawer}/MyServer" NET'
+
+[[startup]]
+file = "Startup-Sequence"
+before = "LoadWB"                         # or after = "..."
+line = "C:MyPatch >NIL:"
+needed = true
+```
+
+Use `S:User-Startup` if you can. A wrong line in `S:Startup-Sequence` can keep the user's Amiga from starting.
+
+- For `Network-Startup` and `Startup-Sequence`, the user sees the exact lines and has to agree. In the Shell that is `AGREE`, and
+  `NOSTARTUP` installs without the lines.
+- If the user doesn't agree, the rest is installed, and the last page shows the lines so that the user can add them. With `needed = true`
+  nothing is installed.
+- `before` and `after` name the beginning of a line. If the user's `S:Startup-Sequence` doesn't have it exactly once, or if it is between
+  `If` and `EndIf`, the file stays as it is. The rest is installed, and the last page shows the line and where it belongs.
+- Alpaca changes a copy, checks it, and only then puts it in the old file's place. The old file is kept as
+  `S:Startup-Sequence.before-alpaca` or `S:Network-Startup.before-alpaca`, always as it was before the last change.
+- Uninstalling takes the lines out again.
+
+### Updates with AmiUpdate
+
+```toml
+[output]
+make = ["lha"]
+amiupdate = true
+```
+
+The `.lha` gets the script `AutoInstall`. AmiUpdate unpacks the archive and runs that script, and the installer updates the program
+where it is installed, without any question. It keeps the user's settings, components and answers.
+
+- If the user has to agree to something, the archive gets no `AutoInstall`: files in special drawers such as `LIBS:`, assigns, and lines in
+  startup files. AmiUpdate then keeps the archive, and the user installs it by hand. `alpaca build` and Studio say so.
+- The same happens if the update can't be done, for example because the program is running, a library is missing, or a script wants to change
+  something in a special drawer. Nothing is changed then.
+- It only updates. A program that was installed without Alpaca is updated if you describe it in `[earlier]` and it is found in exactly one
+  place.
+- AmiUpdate's RollBack doesn't know these updates.
+- Nothing asks for a restart. If your update needs one, tell the users.
+
+`Install_MyGame UPDATE` does the same in the Shell.
+
 ### Programs that are only in their own drawer
 
 If a package puts nothing outside the program's drawer, it has no uninstaller and no Uninstall icon. The installer has a page before
@@ -542,7 +595,9 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame CHECK                   check the installer itself
     Install_MyGame EXTRACT Work:Files      only unpack the files, into a new or empty drawer
     Install_MyGame EXTRACT RAM: FILES x.library       only this one, or a pattern such as "#?.library"
-    Install_MyGame AGREE                   agree to files in special drawers, such as LIBS: (DRYRUN shows them)
+    Install_MyGame AGREE                   agree to files in special drawers, such as LIBS:, and to lines in startup files (DRYRUN shows them)
+    Install_MyGame UPDATE                  only if it is installed already
+    Install_MyGame NOSTARTUP               without lines in S:Startup-Sequence and S:Network-Startup
     Install_MyGame RUNNING                 update it although the program is running
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?

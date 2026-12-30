@@ -330,6 +330,7 @@ impl Package {
         work |= section(Kind::File, "It writes these text files:", &|a| format!("{}{}{}", if a.a.contains(':') { "" } else { "{drawer}/" }, a.a, a.b.lines().map(|l| format!("\n    {l}")).collect::<String>()));
         work |= section(Kind::Assign, "It makes these assigns, in S:User-Startup:", &|a| format!("{}: {}", a.a, a.b));
         work |= section(Kind::Startup, "It adds these lines to S:User-Startup:", &|a| a.b.clone());
+        work |= section(Kind::Line, "It adds these lines to other files that start the Amiga:", &|a| format!("{}: {}", if a.a.starts_with('n') { "S:Network-Startup" } else { "S:Startup-Sequence" }, a.b));
         work |= section(Kind::Variable, "It sets these variables, in ENV: and ENVARC:", &|a| format!("{} = {}", a.a, a.b));
         work |= section(Kind::Menu, "It adds this to the context menu:", &|a| format!("{}: {}", a.a, line(&a.b, 0)));
         work |= section(Kind::Dock, "It adds this to AmiDock:", &|a| format!("{}: {}", a.a, line(&a.b, 0)));

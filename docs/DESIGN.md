@@ -280,7 +280,7 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 ### What uninstalling does (decided 30 December 2026)
 
 Built: the three kinds of package, remove/ask/keep, the things that Alpaca didn't install, `ENVARC:AppDir`, and Start with
-Workbench. Not built yet: lines in `S:Network-Startup` and `S:Startup-Sequence`, and taking out what scripts changed.
+Workbench, and lines in `S:Network-Startup` and `S:Startup-Sequence`. Also lines that scripts added, and files that they copied.
 
 **Three kinds of package.** The developer chooses one:
 
@@ -337,7 +337,16 @@ belongs to AmigaOS. A drawer goes with all that is in it, except links.
   file is kept. Studio warns that a wrong line can keep the Amiga from starting. Without the named line, the rest is installed, and the
   last page shows the lines, so that the user can add them. If the user doesn't agree to the lines, a setting of the developer decides whether the rest
   is installed or nothing.
+  Important files are never changed in place: a copy is changed, checked and saved to the disk, and then two renames put it in the old file's
+  place, with nothing in between. Tried on QEMU: without `S:Startup-Sequence` an Amiga starts with a black screen, because
+  `LoadMonDrvs` is in it. A power cut exactly between the two renames can still do that. Then the old file is in `S:` as `alpaca-old-1`
+  or a similar name, and as `Startup-Sequence.before-alpaca`, and has to be renamed after starting from a CD.
+  `S:User-Startup` is asked about with the other files in `S:`, as before, without showing the lines.
 - Lines that a script adds to files of others are recorded, and taken out if they are still the same. If not, they stay and are listed.
+  Lines that belong together are only taken out together, and only if they are there exactly once. A line that the script wrote in place of
+  another one isn't taken out, because then both would be missing. The script says what the whole file should be, so Alpaca finds the added
+  lines by comparing both texts. Tried with 200,000 random texts.
+- Files that a script copied to a place outside the drawer are asked about, if nothing was there before.
 
 ### Files that belong to others
 
@@ -355,7 +364,7 @@ System software, such as a graphics driver, has to replace, change and remove fi
   old files are removed. So `Kicklayout` never names a file that isn't there yet, or that has gone.
 - One file can only be changed once in an installation.
 
-## AmiUpdate (decided 30 December 2026, not built yet)
+## AmiUpdate (30 December 2026)
 
 AmiUpdate unpacks an archive and runs the script `AutoInstall` in its root. If there is none, or if it fails, AmiUpdate keeps the archive, and the
 user installs it by hand. So:
@@ -366,6 +375,7 @@ user installs it by hand. So:
   AmiUpdate leave the installation to the user.
 - A program that was installed without Alpaca is only updated if `[earlier]` finds it. Otherwise the script fails and nothing is changed.
 - AmiUpdate's RollBack doesn't know these updates, because the installer copies the files itself and not with `CopyStore`.
+- The script never uses `AGREE`. So if the package's script wants something in a special drawer, the installer refuses, and the user gets the archive.
 - Not known: how AmiUpdate is told that a restart is needed.
 
 ## Restarting

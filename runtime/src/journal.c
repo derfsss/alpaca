@@ -125,7 +125,8 @@ const char *journal_apply(Change *c)
     return step("change made") ? TESTED : NULL;
 }
 
-/* The file is missing only for a moment, which matters for S:User-Startup and for what starts the Amiga. */
+/* The file is missing only between the two renames. Nothing else happens there, because without S:Startup-Sequence an Amiga
+   starts with a black screen. The new file has to be on the disk already. */
 const char *journal_swap(const Change *c, const char *ready, uint32_t protection)
 {
     log_change("replace", c->path, c->backup);
@@ -133,7 +134,11 @@ const char *journal_swap(const Change *c, const char *ready, uint32_t protection
     if (step("edit: protection cleared")) return TESTED;
     if (!IDOS->Rename(c->path, c->backup)) return fail("Could not replace", c->path);
     if (step("edit: old file moved")) return TESTED;
-    if (!IDOS->Rename(ready, c->path)) return fail("Could not replace", c->path);
+    if (!IDOS->Rename(ready, c->path)) {
+        const char *err = fail("Could not replace", c->path);
+        if (IDOS->Rename(c->backup, c->path)) IDOS->SetProtection(c->path, c->protection);      /* at once, and not only when undoing */
+        return err;
+    }
     IDOS->SetProtection(c->path, protection);
     return step("edit: new file in place") ? TESTED : NULL;
 }

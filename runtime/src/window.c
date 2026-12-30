@@ -457,10 +457,11 @@ static void show_space(void)
 
 static int at_home;                                              /* it goes into the drawer of a program that is known */
 static int mend;                                                 /* the user wants damaged files put right */
+static int no_lines;                                             /* the user doesn't want the lines for S:Startup-Sequence and S:Network-Startup */
 static const char *plan(int update, int first)
 {
     static int older;
-    if (first) mend = 0;
+    if (first) mend = no_lines = 0;
     const char *err;
     if (!update && !at_home && !strchr(target(), ':')) {
         job_free(&job);
@@ -470,7 +471,7 @@ static const char *plan(int update, int first)
     for (;;) {
         job_free(&job);
         notes_clear();
-        err = job_install(&job, pkg, update || at_home ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0));
+        err = job_install(&job, pkg, update || at_home ? NULL : target(), selected, (older ? OLDER_TOO : 0) | (mend ? REPAIR_IT : 0) | (no_lines ? NO_LINES : 0));
         if ((!err || job.unreadable) && first && !mend && job.changed) {
             char q[400];
             snprintf(q, sizeof q, tr("Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost."), (unsigned long)job.changed);
@@ -1071,6 +1072,19 @@ static int agrees(const char *drawer, const char *why, const char *files)
     snprintf(t, sizeof t, tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), pkg->name, drawer, files, tr(why));
     return ask(t, "I agree|Cancel") == 1;
 }
+/* The lines for files that start the Amiga, each file with a question of its own. */
+static int agrees_to_lines(void)
+{
+    static char t[PATHLEN + 4400];
+    for (int i = 0; i < START_FILES; i++) {
+        if (!job.lines[i].s) continue;
+        snprintf(t, sizeof t, tr("%.100s adds lines to %s:\n\n%.2500s\nYour Amiga runs this file each time it starts. A wrong line can keep it from starting. The old file is kept as %s.before-alpaca.\n\nDo you agree?"), pkg->name, start_files[i], job.lines[i].s, start_files[i]);
+        const int r = ask(t, job.needs[i] ? "I agree|Cancel" : "I agree|Install without them|Cancel");
+        if (!r) return 0;
+        if (r == 2) no_lines = 1;                                /* no lines at all, except those that the program needs */
+    }
+    return 1;
+}
 static int agrees_to_all(void)
 {
     const int r = special_ask(&job, agrees);
@@ -1140,7 +1154,7 @@ static int walk(int update)
             if (s->kind == S_PARTS) read_parts();
             if (s->kind == S_DRAWER) read_drawers();
             if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
-            if (s->kind == S_READY && (!agrees_to_all() || !nothing_runs())) break;
+            if (s->kind == S_READY && (!agrees_to_all() || !agrees_to_lines() || !nothing_runs())) break;
             now++;
             break;
         case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;

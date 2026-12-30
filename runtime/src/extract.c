@@ -61,6 +61,7 @@ static void actions(Text *t, const Package *p, int kind, const char *title)
         switch (kind) {
         case DO_ASSIGN: text_add(t, "  %s: %s\n", a->a, a->b); break;
         case DO_VARIABLE: text_add(t, "  %s = %s\n", a->a, a->b); break;
+        case DO_LINE: text_add(t, "  %s: %s\n", start_files[*a->a == 'n' ? START_NET : START_SEQ], a->b); break;
         case DO_MEMORY: text_add(t, "  %s MB\n", a->b); break;
         case DO_LIBRARY: text_add(t, "  %s %s\n", a->a, strcmp(a->b, "0.0") ? a->b : ""); break;
         case DO_LATER: text_add(t, "  %s %.*s\n", a->a, strncmp(a->b, "0.0", 3) ? (int)strcspn(a->b, " ") : 0, a->b); break;
@@ -112,6 +113,7 @@ static void notes(Text *t, const Package *p)
     actions(t, p, DO_FILE, "It writes these text files:");
     actions(t, p, DO_ASSIGN, "It makes these assigns, in S:User-Startup:");
     actions(t, p, DO_STARTUP, "It adds these lines to S:User-Startup:");
+    actions(t, p, DO_LINE, "It adds these lines to other files that start the Amiga:");
     actions(t, p, DO_VARIABLE, "It sets these variables, in ENV: and ENVARC:");
     actions(t, p, DO_MENU, "It adds this to the context menu:");
     actions(t, p, DO_DOCK, "It adds this to AmiDock:");

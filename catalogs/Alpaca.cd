@@ -47,11 +47,17 @@ Before you can use it
 MSG_040AF47A (67826810//)
 All the files it needs are there now.
 ;
+MSG_040D78C2 (67991746//)
+After the line "%s":
+;
 MSG_04E92D6E (82390382//)
 An answer is too long.
 ;
 MSG_05631BE8 (90381288//)
 Could not save
+;
+MSG_0579D873 (91871347//)
+The old %s is kept as %s
 ;
 MSG_058D5FC0 (93151168//)
 Keep it|Remove it|Keep all the others too|Cancel
@@ -80,9 +86,6 @@ This component can't be used on this Amiga. LIST shows them all.
 MSG_08CFBDBF (147832255//)
 It has to be installed in the drawer of %.100s: %s
 ;
-MSG_08E4388D (149174413//)
-the lines from ;BEGIN %s to ;END %s in S:User-Startup
-;
 MSG_09656481 (157639809//)
 %.300s has been uninstalled.
 ;
@@ -94,6 +97,9 @@ MSG_09DF0844 (165611588//)
 ;
 MSG_0ACE3873 (181287027//)
 Nothing was changed. Install these files first, or add LATER to install them afterwards.
+;
+MSG_0B3213AB (187831211//)
+I agree|Install without them|Cancel
 ;
 MSG_0BCA3294 (197800596//)
 Ready
@@ -215,6 +221,12 @@ The drawer that %.100s is in:
 MSG_1928BD0F (422100239//)
 , optional, not chosen at first
 ;
+MSG_19B32E59 (431173209//)
+These lines stay in %s, because they have been changed since, or are there more than once:
+;
+MSG_19CC02D4 (432800468//)
+%.100s adds lines to %s:\n\n%.2500s\nYour Amiga runs this file each time it starts. A wrong line can keep it from starting. The old file is kept as %s.before-alpaca.\n\nDo you agree?
+;
 MSG_1A0527AC (436545452//)
 It adds this to the programs that start with Workbench (SYS:Prefs/WBStartup):
 ;
@@ -260,6 +272,9 @@ Copy of your settings: %s
 MSG_1E963C77 (513162359//)
 Installed with Alpaca
 ;
+MSG_1ECF9948 (516921672//)
+Nothing was changed. Add AGREE if you agree to all this. The program needs the lines.
+;
 MSG_209B38D9 (547043545//)
 Its drawer isn't where it was. It seems to be here now, and stays: %s
 ;
@@ -298,9 +313,6 @@ There is a file with the name of a drawer
 ;
 MSG_24C1D2C2 (616682178//)
 Warning: this disk did not keep the protection bits of %s
-;
-MSG_2571E656 (628221526//)
-"%s" in S:User-Startup
 ;
 MSG_257440BE (628375742//)
 _Check
@@ -395,8 +407,14 @@ Drawer for them:
 MSG_2FD2A01C (802332700//)
 Remove them|Back
 ;
+MSG_3038DEAD (809033389//)
+Nothing was changed. The program needs its lines, so NOSTARTUP can't be used.
+;
 MSG_304B111B (810225947//)
 Downloading the missing files
+;
+MSG_3082A3CF (813867983//)
+It adds these lines to other files that start the Amiga:
 ;
 MSG_3137FEA3 (825753251//)
 This file could not be unpacked from what was downloaded
@@ -469,6 +487,9 @@ The script changes a file that this installer changes already
 ;
 MSG_3516CBDE (890686430//)
 "%s" in AmiDock
+;
+MSG_354D16DA (894244570//)
+the installer's changes in %s
 ;
 MSG_36D9B8FA (920238330//)
 Checking the installer
@@ -572,6 +593,9 @@ Program
 MSG_444CEB4A (1145891658//)
 It has no uninstaller, because everything it installs is in this drawer. Only a small record of the installation stays in SYS:Alpaca. It does no harm.
 ;
+MSG_44918C13 (1150389267//)
+Nothing was changed. Add AGREE if you agree to all this, or NOSTARTUP to install without the lines.
+;
 MSG_450B17E0 (1158354912//)
 Another installation is running, or this drawer can't be used
 ;
@@ -589,6 +613,12 @@ MSG_45D67D4A (1171684682//)
 ;
 MSG_45EF8443 (1173324867//)
 _Next
+;
+MSG_46175C0C (1175936012//)
+%s was not changed, because it doesn't have the place where these lines belong:
+;
+MSG_46916D7C (1183935868//)
+The installer changed other lines in %s too. Those stay as they are.
 ;
 MSG_46FE1132 (1191055666//)
 Could not finish
@@ -667,6 +697,9 @@ Install it in this drawer:
 ;
 MSG_4D7E3AFE (1300118270//)
 Ready to install %s %s
+;
+MSG_4DA9F17C (1302983036//)
+Lines for a file that starts the Amiga: %s
 ;
 MSG_4E54B80B (1314174987//)
 Keep them in a drawer
@@ -806,11 +839,17 @@ This can't be added to the URL settings, because they can't be read: %s
 MSG_5E25539D (1579504541//)
 The installer can download these:
 ;
+MSG_5E2CB854 (1579989076//)
+"%s" in %s
+;
 MSG_5EABD477 (1588319351//)
 This can't be installed
 ;
 MSG_5EC614DD (1590039773//)
 Perhaps the program or an older version made it.
+;
+MSG_60548E2A (1616154154//)
+The program may need them. You can add them with a text editor.
 ;
 MSG_60942EF4 (1620324084//)
 Drawer for %.100s:
@@ -920,6 +959,9 @@ Afterwards the Amiga has to be restarted.
 MSG_69E56F74 (1776643956//)
 These programs are running, and should be ended first:\n%.500s
 ;
+MSG_6A4DD783 (1783486339//)
+These lines were not added to %s, because you didn't agree:
+;
 MSG_6AE394D3 (1793299667//)
 It sets these variables, in ENV: and ENVARC:
 ;
@@ -983,11 +1025,17 @@ It needs these libraries:
 MSG_76B55D0D (1991597325//)
 , optional
 ;
+MSG_771B6B3B (1998285627//)
+the lines from ;BEGIN %s to ;END %s in %s
+;
 MSG_78791130 (2021200176//)
 The name of this file has a character that can't be used
 ;
 MSG_7886D6E4 (2022102756//)
 This Amiga may still use the old version of: %.600s. After a restart it uses the new one. Save your work in other programs first.
+;
+MSG_78D8C78B (2027472779//)
+Before the line "%s":
 ;
 MSG_791A069B (2031748763//)
 It needs these files, which are not in the installer:
@@ -1033,6 +1081,9 @@ Missing files
 ;
 MSG_7E8D783F (2123200575//)
 Restart the Amiga to finish uninstalling. Save your work in other programs first.
+;
+MSG_7F074E1A (2131185178//)
+Nothing was changed, because this program isn't installed yet, and UPDATE only updates.
 ;
 MSG_7F8A4EC9 (2139770569//)
 %.200s has been installed. Its own drawer is %.1800s

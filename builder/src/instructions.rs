@@ -1,7 +1,7 @@
 //! Writes the text about installing and removing a package by hand, from its settings. Who unpacks the installer gets it.
 use crate::actions::version;
 use crate::files::Entry;
-use crate::settings::{Restart, Settings};
+use crate::settings::{Restart, Settings, StartFile};
 
 /// For places with more files than this, the text only says where their names are.
 const MANY: usize = 60;
@@ -84,8 +84,10 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if !s.write.is_empty() { steps.push(format!("Make these text files:\n{}", list(s.write.iter().map(|w| format!("{}{}\n{}", w.file, only(&w.component), w.text.trim_end())).collect()))) }
     for c in &s.convert { steps.push(format!("If you have settings of an older version in {}, some names in it are new:\n{}", c.file, list(c.names.iter().map(|(a, b)| if b.is_empty() { format!("{a} isn't used any more") } else { format!("{a} is now {b}") }).collect()))) }
     let mut startup: Vec<String> = s.assigns.iter().map(|a| format!("Assign {}: \"{}\"{}", a.name.trim_end_matches(':'), a.path, only(&a.component))).collect();
-    startup.extend(s.startup.iter().map(|l| format!("{}{}", l.line, only(&l.component))));
+    startup.extend(s.startup.iter().filter(|l| l.file == StartFile::User).map(|l| format!("{}{}", l.line, only(&l.component))));
+    let others: Vec<String> = s.startup.iter().filter(|l| l.file != StartFile::User).map(|l| format!("{}{}\n  in {}{}", l.line, only(&l.component), l.file.path(), match (&l.before, &l.after) { (Some(b), _) => format!(", before the line {b}"), (_, Some(a)) => format!(", after the line {a}"), _ => ", at the end".into() })).collect();
     if !startup.is_empty() { steps.push(format!("Add {} at the end of S:User-Startup:\n{}", if startup.len() == 1 { "this line" } else { "these lines" }, list(startup.clone()))) }
+    if !others.is_empty() { steps.push(format!("Add these to files that start the Amiga. Keep a copy of each file first, because a\n   wrong line can keep the Amiga from starting:\n{}", list(others.clone()))) }
     if !s.variables.is_empty() { steps.push(format!("Set these variables, in ENV: and ENVARC: both:\n{}", list(s.variables.iter().map(|v| format!("{} = {}{}", v.name, v.value, only(&v.component))).collect()))) }
     if !s.menus.is_empty() { steps.push(format!("If you like, add this to Workbench's context menu:\n{}", list(s.menus.iter().map(|m| format!("{}: {}{}", m.name, m.program, only(&m.component))).collect()))) }
     if !s.docks.is_empty() { steps.push(format!("If you like, add this to AmiDock, by dropping its icon there:\n{}", list(s.docks.iter().map(|m| format!("{}: {}{}", m.name, m.program, only(&m.component))).collect()))) }
@@ -93,7 +95,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if !s.urls.is_empty() { steps.push(format!("If you like, add this in SYS:Prefs/URL, so that it opens addresses:\n{}", list(s.urls.iter().map(|m| format!("{}: {} ({}){}", m.name, m.program, m.protocols.join(", "), only(&m.component))).collect()))) }
     if !s.run.is_empty() { steps.push(format!("Enter {} in a Shell:\n{}", if s.run.len() == 1 { "this command" } else { "these commands" }, list(s.run.iter().map(|r| format!("{}{}", r.command, only(&r.component))).collect()))) }
     let cold = p.restart == Restart::Cold || s.components.iter().any(|c| c.files.iter().any(|f| f.restart == Restart::Cold));
-    let restart = cold || p.restart == Restart::Warm || p.restart != Restart::None && (!system.is_empty() || !startup.is_empty());
+    let restart = cold || p.restart == Restart::Warm || p.restart != Restart::None && (!system.is_empty() || !s.startup.is_empty() || !s.assigns.is_empty());
     let again = if cold { "Switch the Amiga off and on again.\n" } else { "Restart the Amiga, so that it uses the changes.\n" };
     if restart { steps.push(again.into()) }
 
@@ -101,6 +103,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     let mut undo: Vec<String> = Vec::new();
     undo.push("Quit the program, if it is running.\n".into());
     if !startup.is_empty() { undo.push(format!("Delete {} from S:User-Startup:\n{}", if startup.len() == 1 { "this line" } else { "these lines" }, list(startup))) }
+    if !others.is_empty() { undo.push(format!("Delete these from the files that start the Amiga:\n{}", list(others))) }
     if !s.variables.is_empty() { undo.push(format!("Delete these variables:\n{}", list(s.variables.iter().flat_map(|v| [format!("ENV:{}", v.name), format!("ENVARC:{}", v.name)]).collect()))) }
     let mut places: Vec<String> = Vec::new();
     if !s.menus.is_empty() { places.push("Workbench's context menu".into()) }
@@ -116,7 +119,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     let told = |letter: u8, what: &str| {
         let l: Vec<_> = crate::actions::choices(s, files).unwrap_or_default().into_iter().filter(|a| a.b[0] == letter).map(|a| {
             let key: String = a.b[1..].iter().map(|b| *b as char).collect();
-            let name = match key.split_once('\t') { Some((_, n)) => format!("{n}, in {}", if key.starts_with("menu") { "the context menu" } else if key.starts_with("dock") { "AmiDock" } else if key.starts_with("auto") { "SYS:Prefs/WBStartup" } else { "SYS:Prefs/URL" }), None => key.strip_prefix("line ").map_or(key.clone(), String::from) };
+            let name = match key.split_once('\t') { Some((_, n)) => format!("{n}, in {}", if key.starts_with("menu") { "the context menu" } else if key.starts_with("dock") { "AmiDock" } else if key.starts_with("auto") { "SYS:Prefs/WBStartup" } else { "SYS:Prefs/URL" }), None => ["line ", "nets ", "seqs "].iter().find_map(|k| key.strip_prefix(k)).map_or(key.clone(), String::from) };
             let why = String::from_utf8_lossy(&a.a).into_owned();
             if why.is_empty() { name } else { format!("{name}\n{}", wrapped(&why)) }
         }).collect();

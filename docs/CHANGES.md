@@ -9,9 +9,15 @@ installer, and nobody needs it to make a package.
 New:
 
 - `[[autostart]]` with `program` and `component`: starts with Workbench, as in `SYS:Prefs/WBStartup`. It needs a component that can be left out.
+- `[[startup]]` with `file = "Network-Startup"` or `"Startup-Sequence"`, there with `before` or `after`, and `needed`. The user sees the
+  lines and has to agree. In the Shell: `AGREE`, or `NOSTARTUP` to install without them.
+- `amiupdate = true` in `[output]`: the `.lha` gets an `AutoInstall` for AmiUpdate, if the user doesn't have to agree to anything. In the
+  Shell: `UPDATE` only updates what is installed already.
 - `package.uninstall = "user"`: no uninstaller. The last page lists what is outside the drawer.
 - `uninstall = "remove"`, `"ask"` or `"keep"`, with `reason`, for each thing outside the drawer, and `[[leftover]]` with `path` and
   `reason` for files that the installer didn't make. In the Shell: `UNINSTALL <id> REMOVE 1,3` or `REMOVE ALL`.
+- Uninstalling takes out the lines that a script added with `alpaca.edit()`, unless its third word is `"keep"`, and asks about files that
+  `alpaca.copy()` made outside the program's drawer.
 - Uninstalling also takes out AmigaOS's notes about the program in `ENVARC:AppDir`.
 - After the user has moved the program's drawer, an update corrects its entries in menus, AmiDock and so on.
 
@@ -48,7 +54,9 @@ An older package is different when it is built again:
 ## Limits
 
 - Oldest system: AmigaOS 4.1 Final Edition Update 3.
-- What a script or a `[[run]]` command changes isn't taken back when uninstalling, except for what scripts do with Alpaca's own functions.
-- Only lines in `S:User-Startup` can be added, not in `S:Startup-Sequence` or `S:Network-Startup`.
-- There is no `AutoInstall` for AmiUpdate yet.
+- Uninstalling doesn't take back what a `[[run]]` command did, or a script with `alpaca.run()`. It doesn't bring back files that a script removed or
+  replaced, or lines that it changed.
+- Lines can only be added to `S:Startup-Sequence` beside a line that is there exactly once, and not between `If` and `EndIf`.
+- An update with files in special drawers, assigns or startup lines can't be installed by AmiUpdate itself, and its RollBack doesn't know
+  Alpaca's updates.
 - Studio's own window is only in English. Installers can have any language.

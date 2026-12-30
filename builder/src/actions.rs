@@ -1,7 +1,7 @@
 //! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
 use crate::os::At;
 use crate::files::amiga_text;
-use crate::settings::{Choice, Download, Requires, Restart, Settings};
+use crate::settings::{Choice, Download, Requires, Restart, Settings, StartFile, Startup};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -29,6 +29,8 @@ pub enum Kind {
     Autostart = 22,
     /// What uninstalling does with one thing outside the drawer.
     Choice = 23,
+    /// A line for S:Network-Startup or S:Startup-Sequence.
+    Line = 24,
 }
 
 #[derive(Debug)]
@@ -54,6 +56,28 @@ pub fn template(s: &str, fields: &[&str]) -> Result<Vec<u8>, String> {
         rest = r;
     }
     Ok(s.replace("\r\n", "\n").split('\n').map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n'))
+}
+
+fn start_key(f: StartFile) -> &'static [u8] { match f { StartFile::User => b"line ", StartFile::Network => b"nets ", StartFile::Sequence => b"seqs " } }
+/// Where a startup line goes, as docs/FORMAT.md has it.
+fn start_place(x: &Startup) -> Result<(Kind, Vec<u8>), String> {
+    let wrong = |e: &str| Err(format!("startup line \"{}\": {e}", x.line));
+    if x.line.starts_with(';') && x.file != StartFile::User { return wrong("a comment does nothing there") }
+    if x.file != StartFile::Sequence && (x.before.is_some() || x.after.is_some()) { return wrong("before and after are only for file = \"Startup-Sequence\"") }
+    let need = if x.needed { "!" } else { "-" };
+    match x.file {
+        StartFile::User if x.needed => wrong("needed is only for Network-Startup and Startup-Sequence. S:User-Startup is part of the question about S:, and without a yes nothing is installed"),
+        StartFile::User => Ok((Kind::Startup, Vec::new())),
+        StartFile::Network => Ok((Kind::Line, format!("n{need}").into_bytes())),
+        StartFile::Sequence => {
+            let (side, at) = match (&x.before, &x.after) { (Some(b), None) => ('b', b), (None, Some(a)) => ('a', a), _ => return wrong("Startup-Sequence needs either before or after, with the line that it goes before or after, such as before = \"LoadWB\". At the end it would never run") };
+            let at = at.trim();
+            if at.is_empty() || at.len() > 200 || at.contains('\n') || at.starts_with(';') { return wrong("before and after need the beginning of a line, such as \"LoadWB\"") }
+            let word = at.split_whitespace().next().unwrap().to_ascii_lowercase();
+            if side == 'a' && ["endcli", "endshell", "quit"].contains(&word.trim_start_matches("c:")) { return wrong(&format!("nothing runs after {at}")) }
+            Ok((Kind::Line, [format!("s{need}{side}").as_bytes(), &amiga_text(at)?].concat()))
+        }
+    }
 }
 
 fn name(what: &str, s: &str) -> Result<Vec<u8>, String> {
@@ -153,7 +177,8 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     }
     for x in &s.startup {
         if x.line.contains('\n') || x.line.trim().is_empty() || x.line.starts_with(";BEGIN") || x.line.starts_with(";END") { return Err(format!("startup line \"{}\" can't be used", x.line)) }
-        out.push(Action { kind: Kind::Startup, component: part(&x.component)?, a: Vec::new(), b: template(&x.line, &fields)? });
+        let (kind, a) = start_place(x)?;
+        out.push(Action { kind, component: part(&x.component)?, a, b: template(&x.line, &fields)? });
     }
     for x in &s.variables {
         out.push(Action { kind: Kind::Variable, component: part(&x.component)?, a: name("variable", &x.name)?, b: template(&x.value, &fields)? });
@@ -291,7 +316,7 @@ pub fn choices(s: &Settings, files: &[crate::files::Entry]) -> Result<Vec<Action
         let n = x.name.trim_end_matches(':');
         one(format!("assign \"{n}\""), (&x.uninstall, &x.reason, &x.component), &x.path, true, [format!("line Assign >NIL: {n}: \"").as_bytes(), &template(&x.path, &fields)?, b"\""].concat())?;
     }
-    for x in &s.startup { one(format!("startup line \"{}\"", x.line), (&x.uninstall, &x.reason, &x.component), &x.line, true, [&b"line "[..], &template(&x.line, &fields)?].concat())? }
+    for x in &s.startup { one(format!("startup line \"{}\"", x.line), (&x.uninstall, &x.reason, &x.component), &x.line, true, [start_key(x.file), &template(&x.line, &fields)?].concat())? }
     let mut written = Vec::new();
     for x in &s.variables {
         one(format!("variable \"{}\"", x.name), (&x.uninstall, &x.reason, &x.component), "", false, amiga_text(&format!("ENVARC:{}", x.name))?)?;

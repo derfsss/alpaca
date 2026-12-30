@@ -262,7 +262,15 @@ static const char *complete_name(lua_State *L, int n)
     for (const char *c = s; *c; c++) if ((unsigned char)*c < 32) luaL_error(L, "this name can't be used");
     return s;
 }
-static int l_edit(lua_State *L) { const char *f = complete_name(L, 1); return add(L, DO_EDIT, f, luaL_checkstring(L, 2)); }
+/* With "keep", uninstalling leaves the change. */
+static int l_edit(lua_State *L)
+{
+    const char *f = complete_name(L, 1), *how = luaL_optstring(L, 3, "");
+    if (*how && strcmp(how, "keep")) return luaL_error(L, "the third word can only be \"keep\"");
+    add(L, DO_EDIT, f, luaL_checkstring(L, 2));
+    pkg->actions[pkg->nactions - 1].needed = *how == 'k';
+    return 0;
+}
 static int l_remove(lua_State *L) { return add(L, DO_REMOVE, complete_name(L, 1), ""); }
 static int l_copy(lua_State *L) { const char *from = complete_name(L, 1); return add(L, DO_COPY, complete_name(L, 2), from); }
 static int l_no_backup(lua_State *L) { return add(L, DO_NO_BACKUP, complete_name(L, 1), ""); }

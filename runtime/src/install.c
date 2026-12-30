@@ -254,7 +254,7 @@ static void plan_text(Job *o, const char *path, Text *text, int is_others)
     plan_drawers(&o->j, path);
     name_beside(path, (int)o->nedits, ready);
     Edit *e = &l[o->nedits++];
-    *e = (Edit){strdup(path), strdup(ready), *text, -1};
+    *e = (Edit){strdup(path), strdup(ready), *text, -1, 0};
     memset(text, 0, sizeof *text);
     if (!e->path || !e->ready) { o->j.bad = 1; return; }
     if (look(path, NULL)) { journal_add(&o->j, MAKE_FILE, ready); e->swap = (int)o->j.n; put_away(o, EDIT_FILE, path, is_others); }
@@ -275,6 +275,11 @@ static const char *write_text(Job *o, const Edit *e)
     free(is);
     if (!ok) return fail("This file was not written correctly", to);
     if (step("text written")) return TESTED;
+    if (e->swap >= 0) {                                          /* the new text is on the disk before it takes the old one's place */
+        char volume[256];
+        snprintf(volume, sizeof volume, "%.*s", (int)strcspn(to, ":") + 1, to);
+        if (!flush_volume(volume)) return fail("Could not save", to);
+    }
     return e->swap < 0 ? NULL : journal_swap(&o->j.list[e->swap], e->ready, o->j.list[e->swap].protection);
 }
 
@@ -305,6 +310,94 @@ static const char *plan_startup(Job *o, const char *name, const char *lines)
     text_free(&t);
     free(old);
     return NULL;
+}
+
+/* S:Network-Startup and S:Startup-Sequence: a changed copy takes the place of the old file, which stays as "...before-alpaca". */
+static const char *plan_start_file(Job *o, int file, const char *path, const char *old, Text *text)
+{
+    static char keep[PATHLEN];
+    if (text->bad) return NO_MEMORY;
+    if (!strcmp(text->s, old ? old : "")) return NULL;
+    if (old) {
+        Text was = {0};
+        if (snprintf(keep, sizeof keep, "%s.before-alpaca", path) >= (int)sizeof keep) return LONG_NAME;
+        text_add(&was, "%s", old);
+        plan_text(o, keep, &was, 0);
+        if (o->j.bad) return NO_MEMORY;
+        o->edits[o->nedits - 1].starts = 1;
+        tell("The old %s is kept as %s", start_files[file], keep);
+    }
+    plan_text(o, path, text, 0);
+    if (o->j.bad) return NO_MEMORY;
+    o->edits[o->nedits - 1].starts = 1;
+    return NULL;
+}
+
+static int wanted(const Job *o, const Action *a);
+static int has_line(const char *lines, const char *line);
+/* The lines of the package for one of these files. Without their place, or if the user doesn't agree, the file stays as it is. */
+static const char *plan_lines(Job *o, int file, int had, int how)
+{
+    static char path[PATHLEN];
+    const char mine = file == START_NET ? 'n' : 's', *id = o->p->id, *err = NULL;
+    int problem, any = 0, found = 1, there = 1;
+    Text less = {0}, now = {0}, all = {0};
+    if (!full_path(start_files[file], path, sizeof path)) return fail("This file can't be used", start_files[file]);
+    char *old = read_text(path, &problem);
+    if (problem) { IDOS->SetIoErr(0); return fail("This file can't be read as a text", path); }
+    block_edit(&less, old ? old : "", id, NULL);
+    text_add(&now, "%s", file == START_NET && old ? old : less.bad ? "" : less.s);
+    o->needs[file] = 0;
+    for (uint32_t i = 0; i < o->p->nactions && !now.bad; i++) {
+        const Action *a = &o->p->actions[i];
+        if (a->kind != DO_LINE || *a->a != mine || !wanted(o, a)) continue;
+        uint32_t k = 0;
+        while (k < i && !(o->p->actions[k].kind == DO_LINE && *o->p->actions[k].a == mine && !strcmp(o->p->actions[k].a + 2, a->a + 2) && wanted(o, &o->p->actions[k]))) k++;
+        if (k < i) continue;                                     /* done with the first one for this place */
+        Text lines = {0}, next = {0};
+        if (file == START_SEQ) text_add(&all, translate(a->a[2] == 'b' ? "Before the line \"%s\":" : "After the line \"%s\":"), a->a + 3), text_add(&all, "\n");
+        for (k = i; k < o->p->nactions; k++) {
+            const Action *b = &o->p->actions[k];
+            if (b->kind != DO_LINE || *b->a != mine || strcmp(b->a + 2, a->a + 2) || !wanted(o, b)) continue;
+            Text one = {0};
+            fill_in(&one, b, &o->fill);
+            if (one.bad || !one.s) { text_free(&one); lines.bad = 1; break; }
+            if (!has_line(old, one.s)) there = 0;
+            text_add(&lines, "%s\n", one.s);
+            text_add(&all, "%s\n", one.s);
+            text_free(&one);
+            o->needs[file] |= b->a[1] == '!';
+            any++;
+        }
+        if (lines.bad) now.bad = 1;
+        else if (file == START_NET) block_edit(&next, now.s, id, lines.s);
+        else if (!old || !block_place(&next, now.s, id, a->a + 3, a->a[2] == 'a', lines.s)) found = 0;
+        text_free(&lines);
+        if (!found) { text_free(&next); continue; }
+        text_free(&now);
+        now = next;
+    }
+    if (less.bad || now.bad || all.bad) err = NO_MEMORY;
+    const int block = !err && old && strcmp(less.s, old);        /* there are lines of an older version */
+    if (err) ;
+    else if (!any) { if (had && o->old.starts[file]) err = plan_start_file(o, file, path, old, &less); }
+    else if (found && !strcmp(now.s, old ? old : "")) text_add(&o->record, "%s %s\n", file == START_NET ? "startnet" : "startseq", id);
+    else if (found && (o->needs[file] || !(how & NO_LINES))) {
+        text_add(&o->record, "%s %s\n", file == START_NET ? "startnet" : "startseq", id);
+        o->lines[file] = all;
+        memset(&all, 0, sizeof all);
+        err = plan_start_file(o, file, path, old, &now);
+    } else {
+        if (block) text_add(&o->record, "%s %s\n", file == START_NET ? "startnet" : "startseq", id);
+        if (!there) {                                            /* the user may have added them already */
+            tell(found ? "These lines were not added to %s, because you didn't agree:" : "%s was not changed, because it doesn't have the place where these lines belong:", start_files[file]);
+            for (char *s = all.s, *e; s && *s; s = e + 1) { e = s + strcspn(s, "\n"); *e = 0; tell("%s", s); }
+            tell("The program may need them. You can add them with a text editor.");
+        }
+    }
+    text_free(&less); text_free(&now); text_free(&all);
+    free(old);
+    return err;
 }
 
 static int wanted(const Job *o, const Action *a) { return is_chosen(o->selected, a->component); }
@@ -421,7 +514,7 @@ static int is_forced(const Package *p, const char *name)
 }
 
 /* Assigns, startup lines, variables and small files. */
-static const char *plan_actions(Job *o, int had)
+static const char *plan_actions(Job *o, int had, int how)
 {
     static char path[PATHLEN];
     Text lines = {0};
@@ -487,12 +580,13 @@ static const char *plan_actions(Job *o, int had)
     }
     for (uint32_t i = 0; had && i < o->old.nsettings; i++)       /* where an older version kept them */
         if (!is_settings(o->p, o->old.settings[i])) text_add(&o->record, "settings %s\n", o->old.settings[i]);
-    if (!err && had && o->old.startup && !lines.len) err = plan_startup(o, o->old.startup, NULL);
+    if (!err && had && o->old.starts[START_USER] && !lines.len) err = plan_startup(o, o->old.starts[START_USER], NULL);
     if (!err && lines.len) {
         text_add(&o->record, "startup %s\n", o->p->id);           /* names aren't unique, ids are */
         err = plan_startup(o, o->p->id, lines.s);
     }
     else if (!err && !had && o->takes && has_old_startup(o->p)) err = plan_startup(o, o->p->id, NULL);
+    for (int i = START_NET; !err && i < START_FILES; i++) err = plan_lines(o, i, had, how);
     if (lines.bad) err = NO_MEMORY;
     text_free(&lines);
     return err;
@@ -1020,6 +1114,7 @@ void job_free(Job *o)
     for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); free(o->live[i].path); }
     free(o->live);
     journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->variables); text_free(&o->appdirs); text_free(&o->in_use);
+    for (int i = 0; i < START_FILES; i++) text_free(&o->lines[i]);
     memset(o, 0, sizeof *o);
 }
 
@@ -1076,6 +1171,76 @@ static void plan_replace(Job *o, uint32_t i, const char *path, int is_others)
 }
 
 /* What the script does with files of this Amiga that aren't in the package. */
+static int within_drawer(const Job *o, const char *path)
+{
+    const size_t n = strlen(o->drawer);
+    return !strncasecmp(path, o->drawer, n) && (path[n] == '/' || (n && o->drawer[n - 1] == ':'));
+}
+/* What this file will have in it: a text that is planned already, or what it has now. NULL: it isn't there or no text. For free(). */
+static char *coming_text(const Job *o, const char *path, Edit **edit)
+{
+    int problem;
+    *edit = NULL;
+    for (uint32_t i = 0; i < o->nedits; i++) if (same_name(o->edits[i].path, path)) { *edit = &o->edits[i]; return strdup(o->edits[i].text.s); }
+    char *s = look(path, NULL) == IS_FILE ? read_text(path, &problem) : NULL;
+    IDOS->SetIoErr(0);
+    return s;
+}
+/* The lines that the script of an older version added, if they are still there. */
+static const char *keep_added(Job *o)
+{
+    const Record *r = &o->old;
+    for (uint32_t i = 0, next; i < r->nadded; i = next) {
+        Edit *e;
+        Text lines = {0}, rest = {0}, line = {0};
+        next = i + 1;
+        char *text = coming_text(o, r->added[i].path, &e);
+        if (r->added[i].what == 'e') text_add(&line, "edited %s\n", r->added[i].path);
+        else {
+            next = record_lines(r, i, &lines);
+            for (uint32_t k = i; k < next; k++) {
+                if (k == i) text_add(&line, "added %s\t%s\n", r->added[k].path, r->added[k].line);
+                else text_add(&line, "also %s\n", r->added[k].line);
+            }
+            if (!text || lines.bad || !lines_cut(&rest, text, lines.s)) text_free(&line);
+        }
+        if (text && line.s && !(o->record.s && strstr(o->record.s, line.s))) text_add(&o->record, "%s", line.s);
+        const int bad = lines.bad || line.bad || rest.bad;
+        text_free(&lines); text_free(&rest); text_free(&line);
+        free(text);
+        if (bad) return NO_MEMORY;
+    }
+    return NULL;
+}
+/* Takes the lines that a script added out again, unless somebody has changed them. */
+static const char *drop_added(Job *o)
+{
+    const Record *r = &o->old;
+    for (uint32_t i = 0, next; i < r->nadded; i = next) {
+        const char *path = r->added[i].path;
+        Edit *e;
+        Text lines = {0}, rest = {0};
+        next = i + 1;
+        char *text = coming_text(o, path, &e);
+        if (r->added[i].what != 'e') next = record_lines(r, i, &lines);
+        if (!text) { text_free(&lines); continue; }
+        if (r->added[i].what == 'e') tell("The installer changed other lines in %s too. Those stay as they are.", path);
+        else if (lines_cut(&rest, text, lines.s) != 1) {
+            tell("These lines stay in %s, because they have been changed since, or are there more than once:", path);
+            for (uint32_t k = i; k < next; k++) if (*r->added[k].line) tell("%s", r->added[k].line);
+        } else {
+            text_add(&rest, "%s", "");
+            if (e && !rest.bad) { text_free(&e->text); e->text = rest; memset(&rest, 0, sizeof rest); }
+            else { tell("This file is changed: %s", path); plan_text(o, path, &rest, 0); }
+        }
+        const int bad = lines.bad || rest.bad || o->j.bad;
+        text_free(&lines); text_free(&rest);
+        free(text);
+        if (bad) return NO_MEMORY;
+    }
+    return NULL;
+}
+
 static const char *plan_others(Job *o)
 {
     static const int order[] = {DO_COPY, DO_EDIT, DO_REMOVE};    /* removed last, see carry_out() */
@@ -1106,7 +1271,11 @@ static const char *plan_others(Job *o)
             Text t = {0};
             if (!old) return fail("This file can't be read as a text", path);
             text_add(&t, "%s", a->b);
-            if (!t.bad && strcmp(old, t.s)) { tell("This file is changed: %s", path); plan_text(o, path, &t, 1); }
+            if (!t.bad && strcmp(old, t.s)) {
+                tell("This file is changed: %s", path);
+                if (!a->needed) lines_added(&o->record, path, old, t.s);
+                plan_text(o, path, &t, 1);
+            }
             if (t.bad) o->j.bad = 1;
             text_free(&t);
             free(old);
@@ -1117,6 +1286,12 @@ static const char *plan_others(Job *o)
                 char h[65];
                 hex(a_sha, h);
                 text_add(&o->record, "shared %s %s\n", h, a->a);
+            } else if (!within_drawer(o, path)) {                /* the user is asked about it, if it wasn't there before */
+                int ours = !there;
+                char h[65];
+                for (uint32_t i = 0; i < o->old.ncopied && !ours; i++) ours = same_name(o->old.copied[i] + 65, path);
+                hex(a_sha, h);
+                if (ours) text_add(&o->record, "copied %s %s\n", h, path);
             }
             if (there && hash_file(path, b_sha) && !memcmp(a_sha, b_sha, 32)) continue;
             struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, a->b, TAG_DONE);
@@ -1151,7 +1326,7 @@ static int in_record(const Job *o, const char *name)
 {
     char line[PATHLEN];
     for (const char *s = o->record.s; s && *s; s += strcspn(s, "\n") + 1) {
-        if (strncmp(s, "shared ", 7) && strncmp(s, "found ", 6)) continue;
+        if (strncmp(s, "shared ", 7) && strncmp(s, "found ", 6) && strncmp(s, "copied ", 7)) continue;
         strlcpy(line, strchr(s, ' ') + 1, sizeof line);
         line[strcspn(line, "\n")] = 0;
         if (strlen(line) > 65 && same_name(line + 65, name)) return 1;
@@ -1193,9 +1368,12 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     if (moved && !to && moved_find(&o->old, home)) return fail("Its drawer isn't where it was. To update it in its new place, add TO and this drawer", home);
     if (!to && !had) {
         static Found found[MOST_FOUND];
-        if (earlier_find(p, found)) return fail("An installation was found that may be an earlier version. To update it, add TO and this drawer", found[0].drawer);
+        const int n = earlier_find(p, found);
+        if (n == 1 && how & ONLY_UPDATE) to = found[0].drawer;
+        else if (n) return fail("An installation was found that may be an earlier version. To update it, add TO and this drawer", found[0].drawer);
     }
-    if (!to && !had) return "Say where to install, for example: TO Work:MyDrawer";
+    static const char none[] = "Nothing was changed, because this program isn't installed yet, and UPDATE only updates.";
+    if (!to && !had) return how & ONLY_UPDATE ? none : "Say where to install, for example: TO Work:MyDrawer";
     if (to && !full_path(to, o->drawer, sizeof o->drawer)) return fail("This drawer can't be used", to);
     for (const char *c = o->drawer; *c; c++)                     /* plans and records are lines of text */
         if ((unsigned char)*c < 32) return "The name of this drawer has a character that can't be used.";
@@ -1220,6 +1398,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         before_only = 0;
         if (!(p->flags & ASK_BACKUPS)) tell("A copy of each file that is replaced stays beside it, with .bak and the date in its name.");
     }
+    if (!had && !o->takes && how & ONLY_UPDATE) return none;
     if (*p->home_id && !had) {                                   /* it is of no use anywhere else */
         const char *is = known && !same_name(o->drawer, home) ? home : NULL;
         if (!is && (!place(path, o->drawer, p->home_file) || look(path, NULL) != IS_FILE)) is = "";
@@ -1304,7 +1483,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (o->todo[i]) o->bytes += f->size;
         text_add(&o->record, "%s %s %s\n", shared ? "shared" : own ? "written" : "file", h, f->name);
     }
-    if ((err = plan_actions(o, had))) return err;
+    if ((err = plan_actions(o, had, how))) return err;
     for (uint32_t i = 0; i < o->old.nfiles; i++) {               /* files that are no longer wanted */
         uint32_t k = 0;
         while (k < p->nfiles && !(is_chosen(selected, p->files[k].component) && same_name(p->files[k].name, o->old.files[i].name))) k++;
@@ -1325,6 +1504,9 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     if ((had || o->takes) && (err = plan_old_files(o))) return err;
     if ((err = plan_entries(o))) return err;
     if ((err = plan_others(o))) return err;
+    if ((err = keep_added(o))) return err;
+    for (uint32_t i = 0; i < o->old.ncopied; i++)
+        if (!in_record(o, o->old.copied[i] + 65) && look(o->old.copied[i] + 65, NULL) == IS_FILE) text_add(&o->record, "copied %s\n", o->old.copied[i]);
     for (uint32_t i = 0; i < o->old.nshared; i++) {              /* what an earlier installation downloaded */
         const char *name = o->old.shared[i] + 65;
         int is = 0, now = 0;
@@ -1493,7 +1675,7 @@ static const char *check_copy(Job *o, const char *to)
 /* What an entry or a line is called, for the user. */
 static void thing_name(Text *t, const char *key)
 {
-    if (!strncmp(key, "line ", 5)) { text_add(t, translate("\"%s\" in S:User-Startup"), key + 5); return; }
+    if (start_key(key) >= 0) { text_add(t, translate("\"%s\" in %s"), key + 5, start_files[start_key(key)]); return; }
     const char *name = strchr(key, '\t');
     if (!name) { text_add(t, "%s", key); return; }
     char only[100];
@@ -1510,7 +1692,13 @@ int by_hand_list(const Record *r, Text *t)
     for (uint32_t i = 0; i < r->nfiles; i++) if (strchr(r->files[i].name, ':')) { text_add(t, "%s", r->files[i].name); WHY(r->files[i].name); n++; }
     for (uint32_t i = 0; i < r->nsettings; i++) if (strchr(r->settings[i], ':') && !record_find(r, r->settings[i])) { text_add(t, "%s\n", r->settings[i]); n++; }
     for (uint32_t i = 0; i < r->nowns; i++, n++) text_add(t, "%s\n", strchr(r->owns[i], ' ') + 1);
-    if (r->startup) { text_add(t, translate("the lines from ;BEGIN %s to ;END %s in S:User-Startup"), r->startup, r->startup); text_add(t, "\n"); n++; }
+    for (uint32_t i = 0; i < r->nadded; i++) {
+        uint32_t k = 0;
+        while (k < i && strcmp(r->added[k].path, r->added[i].path)) k++;
+        if (k < i) continue;
+        text_add(t, translate("the installer's changes in %s"), r->added[i].path); text_add(t, "\n"); n++;
+    }
+    for (int i = 0; i < START_FILES; i++) if (r->starts[i]) { text_add(t, translate("the lines from ;BEGIN %s to ;END %s in %s"), r->starts[i], r->starts[i], start_files[i]); text_add(t, "\n"); n++; }
     for (uint32_t i = 0; i < r->nentries; i++, n++) {
         thing_name(t, r->entries[i]);
         WHY(r->entries[i]);
@@ -1668,11 +1856,11 @@ static int entry_is_there(const Record *r, const char *key)
     IDOS->SetIoErr(0);
     return found;
 }
-static void startup_block(const Record *r, Text *lines)
+static void startup_block(const Record *r, int file, Text *lines)
 {
     int problem;
-    char *old = r->startup ? read_text("S:User-Startup", &problem) : NULL;
-    if (old) block_lines(lines, old, r->startup);
+    char *old = r->starts[file] ? read_text(start_files[file], &problem) : NULL;
+    if (old) block_lines(lines, old, r->starts[file]);
     free(old);
     IDOS->SetIoErr(0);
 }
@@ -1707,9 +1895,9 @@ int job_choice(const Job *o, const char *id, uint32_t i, Asked *a)
         a->before = s.before; a->changed = s.changed; a->others = s.others;
         return 1;
     }
-    if (!strncmp(c->key, "line ", 5)) {
+    if (start_key(c->key) >= 0) {
         Text lines = {0};
-        startup_block(r, &lines);
+        startup_block(r, start_key(c->key), &lines);
         const int is = !lines.bad && has_line(lines.s, c->key + 5);
         text_free(&lines);
         return is;
@@ -1718,6 +1906,14 @@ int job_choice(const Job *o, const char *id, uint32_t i, Asked *a)
     const int is = record_find(r, c->key) && look(c->key, NULL) == IS_FILE;
     IDOS->SetIoErr(0);
     return is;
+}
+
+static int line_file;
+static int line_stays(const char *line, const void *of)
+{
+    char key[PATHLEN + 8];
+    snprintf(key, sizeof key, "%s%s", start_keys[line_file], line);
+    return stays(of, key);
 }
 
 const char *job_picks(const char *id, const char *list, uint8_t **picks)
@@ -1869,20 +2065,36 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
         before_only = 0;
         IDOS->SetIoErr(0);
     }
-    if (r->startup) {
+    if (r->starts[START_USER]) {
         Text lines = {0}, left = {0};
-        for (uint32_t i = 0; i < r->nchoices && !lines.s; i++) if (!strncmp(r->choices[i].key, "line ", 5)) startup_block(r, &lines);
+        for (uint32_t i = 0; i < r->nchoices && !lines.s; i++) if (!strncmp(r->choices[i].key, "line ", 5)) startup_block(r, START_USER, &lines);
         for (char *s = lines.s, *e; s && *s; s = e + 1) {
             char key[PATHLEN];
             e = s + strcspn(s, "\n");
             *e = 0;
             if (snprintf(key, sizeof key, "line %s", s) < (int)sizeof key && stays(o, key)) text_add(&left, "%s\n", s);
         }
-        err = lines.bad || left.bad ? NO_MEMORY : plan_startup(o, r->startup, left.len ? left.s : NULL);
+        err = lines.bad || left.bad ? NO_MEMORY : plan_startup(o, r->starts[START_USER], left.len ? left.s : NULL);
         text_free(&lines); text_free(&left);
         if (err) return err;
     }
-    if ((err = plan_entries(o))) return err;
+    for (int i = START_NET; i < START_FILES; i++) {
+        static char path[PATHLEN];
+        int problem;
+        if (!r->starts[i]) continue;
+        if (!full_path(start_files[i], path, sizeof path)) return fail("This file can't be used", start_files[i]);
+        char *old = read_text(path, &problem);
+        if (problem) { IDOS->SetIoErr(0); return fail("This file can't be read as a text", path); }
+        if (!old) continue;
+        Text t = {0};
+        line_file = i;
+        block_filter(&t, old, r->starts[i], line_stays, o);
+        err = plan_start_file(o, i, path, old, &t);
+        text_free(&t);
+        free(old);
+        if (err) return err;
+    }
+    if ((err = plan_entries(o)) || (err = drop_added(o))) return err;
     before_only = 1;                                             /* the window has a list of its own */
     for (uint32_t i = 0, number = 0; i < r->nchoices && !err; i++) {
         Asked a;

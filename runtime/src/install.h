@@ -6,7 +6,7 @@
 #include "package.h"
 #include "record.h"
 /* A small file that Alpaca writes itself. swap is its EDIT_FILE in the plan, or -1 if the file is new. */
-typedef struct { char *path, *ready; Text text; int swap; } Edit;
+typedef struct { char *path, *ready; Text text; int swap, starts; } Edit;    /* starts: a file with lines that the user agrees to in a question of its own */
 enum { IS_NEW = 1, REPLACES };
 /* A copy of the user's file, made when uninstalling. Both are numbers of changes in the plan. */
 typedef struct { uint32_t from, to; uint64_t size; } Copy;
@@ -46,6 +46,8 @@ typedef struct {
     char copy_to[PATHLEN];
     int has_parts;               /* it can't be uninstalled, because these are in its drawer */
     int restart, must_restart, uninstall_restart;    /* RESTART_WARM, RESTART_COLD or 0. See restart.h */
+    Text lines[START_FILES];     /* lines that are added to these files, if the user agrees. Not for S:User-Startup */
+    int needs[START_FILES];      /* the program can't do without them */
     Text in_use;                 /* names of libraries whose old version is still in memory */
     const uint8_t *selected;
     Fill fill;
@@ -61,7 +63,7 @@ int job_running(const Job *o, Text *names);
 int place(char *path, const char *drawer, const char *name);     /* the full path of a file of the package. 0: too long */
 void default_selection(const Package *p, const Record *old, uint8_t *selected);
 /* Nothing is changed before job_run(). Call job_free() after each, also after an error. */
-enum { OLDER_TOO = 1, REPAIR_IT = 2 };
+enum { OLDER_TOO = 1, REPAIR_IT = 2, NO_LINES = 4, ONLY_UPDATE = 8 };              /* NO_LINES: without those in Job.lines, except what is needed. ONLY_UPDATE: not if it isn't installed yet */
 /* 1 if the program whose drawer this package goes into was installed with Alpaca, and its drawer. */
 int find_home(const Package *p, char *drawer);
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how);

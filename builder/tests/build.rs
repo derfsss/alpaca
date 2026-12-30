@@ -865,6 +865,53 @@ fn only_in_the_drawer() {
     assert_eq!((is("uninstall = false", p, ""), is("uninstall = \"user\"", p, ""), is("uninstall = \"user\"", "{ from = \"p\", to = \"C:\" }", "")), ((false, false), (true, false), (false, false)));
 }
 
+/// AmiUpdate runs AutoInstall in the archive. If the user has to agree to something, there is none.
+#[test]
+fn an_archive_for_amiupdate() {
+    let d = folder("amiupdate", &[("p", b"x"), ("AutoInstall", b"mine")]);
+    let has = |out: &[u8], t: &[u8]| out.windows(t.len()).any(|w| w == t);
+    let build = |body: &str| {
+        std::fs::write(d.join("alpaca.toml"), format!("{HEAD}{body}")).unwrap();
+        alpaca::write(&d.join("alpaca.toml"), alpaca::RUNTIME, None).map(|(sum, l)| (std::fs::read(&l[0].0).unwrap(), sum.note))
+    };
+    let out = "[output]\nmake = [\"lha\"]\namiupdate = true\n";
+    let plain = one("{ from = \"p\" }");
+    let (lha, note) = build(&format!("{out}{plain}")).unwrap();
+    assert!(has(&lha, b"AutoInstall") && note.is_none());
+    let t = std::fs::read_to_string(d.join("alpaca.toml")).unwrap();
+    let s = settings::parse(&t).unwrap();
+    let auto = String::from_utf8(alpaca::auto_install(&s, "Install_Test").unwrap().unwrap()).unwrap();
+    assert!(auto.starts_with(".KEY platform\n.BRA {\n.KET }\n") && auto.ends_with("\nFailAt 10\n\"Install_Test\" UPDATE QUIET\n") && !auto.contains("AGREE"), "{auto}");
+    assert!(!has(&build(&format!("[output]\nmake = [\"lha\"]\n{plain}")).unwrap().0, b"AutoInstall"));
+    for (body, why) in [(one("{ from = \"p\", to = \"LIBS:\" }"), "files in"), (format!("{plain}[[assign]]\nname = \"X\"\n"), "assigns"), (format!("{plain}[[startup]]\nline = \"x\"\nfile = \"Network-Startup\"\n"), "lines in S:Network-Startup"), (format!("{plain}[[write]]\nfile = \"S:x\"\ntext = \"\"\n"), "files in")] {
+        let (lha, note) = build(&format!("{out}{body}")).unwrap();
+        assert!(!has(&lha, b"AutoInstall") && note.as_ref().is_some_and(|n| n.contains(why)), "{body}\n{note:?}");
+    }
+    assert!(build(&format!("[output]\namiupdate = true\n{plain}")).unwrap().1.unwrap().contains("without an .lha"));
+    assert!(build(&format!("{out}beside = [\"AutoInstall\"]\n{plain}")).unwrap_err().contains("Alpaca makes one"));
+}
+
+/// Lines for S:Network-Startup and S:Startup-Sequence.
+#[test]
+fn lines_for_files_that_start_the_amiga() {
+    let d = folder("startfiles", &[("p", b"x")]);
+    let with = |more: &str| format!("instructions = true\n{}\n[[startup]]\nline = \"Run x\"\n{more}\n", one("{ from = \"p\" }"));
+    let has = |out: &[u8], t: &[u8]| out.windows(t.len()).any(|w| w == t);
+    let seq = "file = \"Startup-Sequence\"\n";
+    for (more, t) in [("", &b"\x02\xff\xff\0\0\0\0\x05Run x"[..]), ("file = \"User-Startup\"", b"\x02\xff\xff\0\0\0\0\x05Run x"), ("file = \"Network-Startup\"", b"n-\0"), ("file = \"Network-Startup\"\nneeded = true", b"n!\0"),
+        (&format!("{seq}before = \" LoadWB \""), b"s-bLoadWB\0"), (&format!("{seq}after = \"IPrefs\"\nneeded = true"), b"s!aIPrefs\0")] {
+        let out = make(&d, &with(more)).unwrap_or_else(|e| panic!("{more}: {e}"));
+        assert!(has(&out, t), "{more}");
+    }
+    for (more, why) in [(seq.into(), "either before or after"), (format!("{seq}before = \"a\"\nafter = \"b\""), "either before or after"), (format!("{seq}before = \"\""), "beginning of a line"), (format!("{seq}after = \"C:EndCLI >NIL:\""), "nothing runs after"),
+        ("before = \"LoadWB\"".into(), "only for file"), ("needed = true".into(), "needed is only for"), ("file = \"Shell-Startup\"".into(), "unknown variant")] { error(&d, &with(&more), why) }
+    make(&d, &with(&format!("{seq}before = \"LoadWB\"\nuninstall = \"ask\""))).unwrap();
+    let t = alpaca::instructions(&d.join("alpaca.toml")).unwrap();
+    assert!(t.contains("in S:Startup-Sequence, before the line LoadWB") && t.contains("Keep a copy") && !t.contains("end of S:User-Startup") && t.contains("Delete these from the files") && t.contains("Restart the Amiga"), "{t}");
+    let note = |at: &str| { std::fs::write(d.join("alpaca.toml"), format!("{HEAD}{}", with(&format!("{seq}before = \"{at}\"")))).unwrap(); alpaca::check::report(&alpaca::check(&d.join("alpaca.toml"), None).unwrap()).0 };
+    assert!(!note("LoadWB").contains("exactly once") && !note("C:IPrefs").contains("exactly once") && note("Assign").contains("exactly once"));
+}
+
 /// What uninstalling does with single things outside the drawer.
 #[test]
 fn choices_for_uninstalling() {

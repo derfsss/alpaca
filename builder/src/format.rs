@@ -15,6 +15,8 @@ pub struct Summary {
     pub files: usize,
     pub unpacked: u64,
     pub packed: u64,
+    /// What the developer should know, although nothing is wrong.
+    pub note: Option<String>,
 }
 
 struct Out(Vec<u8>);
@@ -159,7 +161,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.sha(&packed);
         out.extend(packed);
     }
-    let summary = Summary { files: files.len(), unpacked: all.len() as u64, packed: out.len() as u64 - start };
+    let summary = Summary { files: files.len(), unpacked: all.len() as u64, packed: out.len() as u64 - start, note: None };
     // With a single component there is nothing to choose.
     let only = s.components.len() == 1;
     ix.n(4, s.components.len() as u64);

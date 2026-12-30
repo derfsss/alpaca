@@ -67,7 +67,7 @@ impl Form<'_> {
         });
     }
     /// usual: what it means if the setting isn't there. Choosing that removes the setting.
-    fn check(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, usual: bool) {
+    pub fn check(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, usual: bool) {
         field_of(path);
         row(ui, "", "", |ui, _| {
             let mut on = yes(self.p, path).unwrap_or(usual);
@@ -276,8 +276,12 @@ fn program(ui: &mut Ui, f: &mut Form) {
         if changed && (one || lha) { f.p.set("output.make", Some(Val::List([(one, "file"), (lha, "lha")].iter().filter(|x| x.0).map(|x| x.1.into()).collect()))) }
     });
     f.text(ui, "output.name", "File name", "The part after Install_. If it is empty, the name of the drawer is used", &get(f.p, "package.drawer"), false);
-    if !get(f.p, "output.beside").is_empty() || f.p.doc.as_ref().is_some_and(|d| d.list("output.make").iter().any(|k| k == "lha") || !d.list("output.beside").is_empty()) {
+    if !get(f.p, "output.beside").is_empty() || f.p.doc.as_ref().is_some_and(|d| d.list("output.make").iter().any(|k| k == "lha") || !d.list("output.beside").is_empty() || d.has("output.amiupdate")) {
         f.lines(ui, "output.beside", "Also in the .lha", "Files that lie beside the installer in the .lha, one in each line, for example a text to read first. They aren't installed", "ReadMe.txt");
+        f.check(ui, "output.amiupdate", "Updates with AmiUpdate", "The .lha gets the script AutoInstall. AmiUpdate runs it, and the installer updates the program where it is installed", false);
+        if yes(f.p, "output.amiupdate") == Some(true) && let Some(why) = f.p.settings.as_ref().and_then(|s| s.asks_the_user()) {
+            weak(ui, format!("AmiUpdate can't install this package by itself, because the user has to agree to {why}. So the .lha gets no AutoInstall, and AmiUpdate gives the archive to the user to install by hand."));
+        }
     }
     field_of("package.date");
     row(ui, "Date of the files", "All files get this date, so the same files always give the same installer. If it is empty, each file keeps its own date", |ui, l| {

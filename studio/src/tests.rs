@@ -838,6 +838,7 @@ copyright = "2026 A"
     std::fs::write(&f, format!("{t}{more}{questions}{icons}{rest}")).unwrap();
     let mut h = window(Some(f.clone()));
     assert!(h.state().project.as_ref().unwrap().doc.is_some());
+    h.state_mut().project.as_mut().unwrap().set("startup.0.file", Some("Startup-Sequence".into()));
     // Its reason is only there once something is chosen.
     for of in ["component.0.files.0", "assign.0", "startup.0", "variable.0", "write.0", "menu.0", "dock.0", "autostart.0", "url.0"] { h.state_mut().project.as_mut().unwrap().set(&format!("{of}.uninstall"), Some("remove".into())) }
     h.set_size(vec2(1400.0, 2400.0));

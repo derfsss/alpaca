@@ -64,7 +64,7 @@ Only in `plan()`:
 | `alpaca.write(file, text)` | A text file, in the drawer or for example `ENVARC:myapp/settings`. A file that is there with other contents, and isn't from Alpaca or was changed, is kept |
 | `alpaca.convert(file, text)` | New contents for a settings file that is there, also if the user changed it. See below |
 | `alpaca.replace(file)` | A file of the package, named as in the package, is written whatever version is there. Also `ENVARC:name` after `variable("name", ...)` |
-| `alpaca.edit(path, text)` | New contents for a text file that belongs to others. See below |
+| `alpaca.edit(path, text [, "keep"])` | New contents for a text file that belongs to others. With `"keep"`, uninstalling leaves the change. See below |
 | `alpaca.copy(from, to)` | Copies a file of this Amiga |
 | `alpaca.remove(path)` | Removes a file. A drawer too, if the package has `backups = true` |
 | `alpaca.backup(path)` | With `backups = "ask"`: the old file stays beside the new one, even if the user wants no backups |
@@ -117,7 +117,11 @@ end
 - Take paths with the complete name. A file can be changed only once by the same installer. That includes `S:User-Startup`,
   which Alpaca changes itself when the package has assigns or startup lines.
 - With `backups = true` in `[package]`, the old file stays as `<name>.bak-<date>`.
-- **Uninstalling doesn't take these changes back.** They aren't in the record.
+- **Uninstalling takes out the lines that `edit()` added.** If the user has changed them since, or they are there more than once, they stay, and
+  the user sees which. Lines that the script changed or removed stay as they are, and the user is told so.
+- A file that `copy()` made in a place outside the program's drawer is asked about when uninstalling, like the package's own files there. If a
+  file was there before, it isn't.
+- Uninstalling doesn't bring back what `remove()` removed or `copy()` replaced. With `backups = true` the user has the old file.
 - Alpaca first writes all new files, then changes texts, then removes. So a text never names a file that isn't there yet.
 - Change only the lines you know, and leave everything else as it is. Test the script on copies of real files.
 

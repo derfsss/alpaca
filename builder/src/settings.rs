@@ -109,6 +109,14 @@ impl Uninstall {
 }
 
 impl Settings {
+    /// What the user has to agree to in each installation, so that AmiUpdate can't do it alone. Then the archive has no AutoInstall, and
+    /// AmiUpdate gives it to the user to install by hand.
+    pub fn asks_the_user(&self) -> Option<String> {
+        let files = self.components.iter().flat_map(|c| &c.files).map(|f| &f.to).chain(self.write.iter().map(|w| &w.file));
+        if let Some((at, _)) = files.filter_map(|to| crate::places::special(to)).next() { return Some(format!("files in {at}")) }
+        if !self.assigns.is_empty() { return Some("assigns, which are lines in S:User-Startup".into()) }
+        self.startup.first().map(|l| format!("lines in {}", l.file.path()))
+    }
     /// Whether everything is in the program's own drawer, so that deleting the drawer removes all of it. Any part that the user
     /// can choose counts. What a script or a command does isn't known here, and the drawer of a pack belongs to another program.
     pub fn only_drawer(&self) -> bool {
@@ -297,10 +305,13 @@ pub struct Output {
     /// Files that lie beside the installer in the .lha, such as a text to read first. They aren't installed.
     #[serde(default)]
     pub beside: Vec<String>,
+    /// The .lha gets the script AutoInstall, so that AmiUpdate can install an update by itself.
+    #[serde(default)]
+    pub amiupdate: bool,
 }
 fn a_file() -> Vec<Kind> { vec![Kind::File] }
 impl Default for Output {
-    fn default() -> Self { Output { make: a_file(), name: None, beside: Vec::new() } }
+    fn default() -> Self { Output { make: a_file(), name: None, beside: Vec::new(), amiupdate: false } }
 }
 
 #[derive(Deserialize, Debug, Default)]
@@ -516,11 +527,25 @@ pub struct Assign {
     pub reason: Option<String>,
 }
 
-/// A line for S:User-Startup.
+/// The files that an Amiga runs when it starts.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Default)]
+pub enum StartFile { #[default] #[serde(rename = "User-Startup")] User, #[serde(rename = "Network-Startup")] Network, #[serde(rename = "Startup-Sequence")] Sequence }
+impl StartFile {
+    pub fn path(self) -> &'static str { match self { Self::User => "S:User-Startup", Self::Network => "S:Network-Startup", Self::Sequence => "S:Startup-Sequence" } }
+}
+/// A line for one of these files.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Startup {
     pub line: String,
+    #[serde(default)]
+    pub file: StartFile,
+    /// In Startup-Sequence: the line of AmigaOS that it goes before or after.
+    pub before: Option<String>,
+    pub after: Option<String>,
+    /// The program can't do without it: if the user doesn't agree, nothing is installed. Not for User-Startup.
+    #[serde(default)]
+    pub needed: bool,
     pub component: Option<String>,
     /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
     pub uninstall: Option<Choice>,

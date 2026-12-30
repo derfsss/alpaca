@@ -169,6 +169,18 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
             || files.iter().any(|f| f.name.eq_ignore_ascii_case(name.as_bytes()) && f.data.windows(word.len()).any(|w| w.eq_ignore_ascii_case(word)));
         if !ready { notes.push(Finding::Note(format!("{} starts with Workbench, and has no icon with the tool type DONOTWAIT. Without it, Workbench waits until the program ends, and the Amiga's start stops with a message", a.program))) }
     }
+    for l in s.startup.iter().filter(|l| l.file == crate::settings::StartFile::Sequence) {
+        let at = l.before.as_ref().or(l.after.as_ref()).map_or("", |a| a.trim());
+        // Those that AmigaOS 4.1 Final Edition Update 3 has once, and not between If and EndIf.
+        const ONCE: [&str; 13] = ["setpatch", "failat", "version", "makedir", "loadmondrvs", "adddatatypes", "iprefs", "mount", "path ram:", "conclip", "sys:system/rexxmast", "loadwb", "endcli"];
+        let low = at.to_ascii_lowercase();
+        let low = low.strip_prefix("c:").unwrap_or(&low);
+        if !ONCE.iter().any(|o| low.strip_prefix(o).is_some_and(|r| r.is_empty() || r.starts_with(' '))) { notes.push(Finding::Note(format!("startup line \"{}\": \"{at}\" isn't known as a line that S:Startup-Sequence has exactly once. Where it is missing, there more than once or between If and EndIf, the file isn't changed, and the user is told to add the line", l.line))) }
+        let run = l.line.trim_start().to_ascii_lowercase();
+        if ["endcli", "endshell", "quit", "if", "endif", "else", "skip", "lab", "failat"].contains(&run.split_whitespace().next().unwrap_or("")) { notes.push(Finding::Note(format!("startup line \"{}\" changes how the rest of S:Startup-Sequence runs", l.line))) }
+    }
+    if let Some(why) = crate::no_auto_install(s) { notes.push(Finding::Note(why)) }
+    if s.output.amiupdate && s.earlier.is_none() { notes.push(Finding::Note("AmiUpdate only updates the program where Alpaca has installed it. With [earlier] it also finds installations that were made without Alpaca".into())) }
     if s.only_drawer() && s.package.uninstall_icon == Some(true) { notes.push(Finding::Note("package.uninstall_icon has no effect: everything is in the program's drawer, so there is no uninstaller. The installer says that the user can delete the drawer".into())) }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
     if s.package.manual.is_none() && !s.package.instructions { notes.push(Finding::Note("there is no text about installing by hand (package.manual), so EXTRACT writes a short one. With package.instructions = true Alpaca writes a complete one, also about removing it".into())) }

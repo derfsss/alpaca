@@ -60,6 +60,137 @@ void block_edit(Text *out, const char *old, const char *name, const char *lines)
     text_add(out, "%s", "");
 }
 
+typedef struct { const char *s; size_t n; } Line;
+static Line *split(const char *t, uint32_t *n)
+{
+    uint32_t k = 1;
+    *n = 0;
+    for (const char *s = t; *s; s++) k += *s == '\n';
+    Line *l = calloc(k + 1, sizeof *l);
+    for (const char *s = t; l && *s; s += l[*n - 1].n, s += *s != 0) l[(*n)++] = (Line){s, strcspn(s, "\n")};
+    return l;
+}
+static int same_line(Line a, Line b) { return a.n == b.n && !memcmp(a.s, b.s, a.n); }
+
+void lines_added(Text *record, const char *path, const char *old, const char *now)
+{
+    uint32_t n, m, first = 0;
+    Line *a = split(old, &n), *b = split(now, &m), *x = a, *y = b;
+    uint16_t *most = NULL;
+    if (!a || !b) { record->bad = 1; free(a); free(b); return; }
+    while (first < n && first < m && same_line(a[first], b[first])) first++;
+    x += first; y += first; n -= first; m -= first;
+    while (n && m && same_line(x[n - 1], y[m - 1])) { n--; m--; }
+    int changed = 0, other = n && (n > 2000 || m > 2000);
+    if (n && m && !other) {                                      /* most[i, k]: how many lines x from i and y from k have in common */
+        const uint32_t w = m + 1;
+        most = calloc((size_t)(n + 1) * w, sizeof *most);
+        if (!most) other = 1;
+        for (uint32_t i = n; most && i-- > 0;) for (uint32_t k = m; k-- > 0;) {
+            const uint16_t down = most[(i + 1) * w + k], right = most[i * w + k + 1];
+            most[i * w + k] = same_line(x[i], y[k]) ? most[(i + 1) * w + k + 1] + 1 : down > right ? down : right;
+        }
+    }
+    if (n && !m) other = 1;
+    for (uint32_t i = 0, k = 0; !other && k < m;) {
+        const uint32_t from = k, gone = i;
+        while (i < n || k < m) {
+            if (i < n && k < m && same_line(x[i], y[k])) break;
+            if (k < m && (i == n || most[i * (m + 1) + k + 1] >= most[(i + 1) * (m + 1) + k])) k++; else i++;
+        }
+        int any = 0;
+        for (uint32_t j = from; j < k; j++) any |= y[j].n && strspn(y[j].s, " \t\r") < y[j].n;
+        if (i > gone) changed = 1;                                 /* a line in place of another one isn't just taken out */
+        for (uint32_t j = from; any && i == gone && j < k; j++) {
+            if (j == from) text_add(record, "added %s\t%.*s\n", path, (int)y[j].n, y[j].s);
+            else text_add(record, "also %.*s\n", (int)y[j].n, y[j].s);
+        }
+        i += i < n; k += k < m;
+        if (k >= m && i < n) changed = 1;
+    }
+    if (other || changed) text_add(record, "edited %s\n", path);
+    free(most); free(a); free(b);
+}
+
+int lines_cut(Text *out, const char *text, const char *lines)
+{
+    const size_t n = strlen(lines), all = strlen(text);
+    const char *at = NULL;
+    int found = 0;
+    for (const char *s = text; *s && n; s += strcspn(s, "\n"), s += *s != 0) {
+        const size_t left = all - (size_t)(s - text);
+        if (!strncmp(s, lines, n) || (left == n - 1 && !strncmp(s, lines, n - 1))) { found++; at = s; }      /* the last one can be without its end */
+    }
+    if (found == 1) text_add(out, "%.*s%s", (int)(at - text), text, (size_t)(at - text) + n > all ? "" : at + n);
+    return found;
+}
+
+/* Does this line begin with that word? */
+static int begins(const char *line, const char *word)
+{
+    const size_t n = strlen(word);
+    line += strspn(line, " \t");
+    return !strncasecmp(line, word, n) && (!line[n] || strchr(" \t\r\n", line[n]));
+}
+/* C:LoadWB is the same command as LoadWB. */
+static const char *command(const char *line)
+{
+    line += strspn(line, " \t");
+    return !strncasecmp(line, "C:", 2) ? line + 2 : !strncasecmp(line, "SYS:C/", 6) ? line + 6 : line;
+}
+
+int block_place(Text *out, const char *old, const char *name, const char *anchor, int after, const char *lines)
+{
+    const char *at = NULL;
+    int depth = 0, in = 0, found = 0;
+    anchor = command(anchor);
+    for (const char *l = old, *next; *l; l = next) {
+        const size_t n = strcspn(l, "\n");
+        next = l + n + (l[n] != 0);
+        if (!strncmp(l, ";BEGIN ", 7)) in = 1;
+        const int inside = depth || in;
+        if (!strncmp(l, ";END ", 5)) in = 0;
+        if (begins(l, "If")) depth++;
+        if (begins(l, "EndIf") && depth) depth--;
+        if (!begins(command(l), anchor)) continue;
+        if (++found > 1 || (after ? depth || in : inside)) return 0;
+        at = after ? next : l;
+    }
+    if (!at) return 0;
+    text_add(out, "%.*s", (int)(at - old), old);
+    if (out->len && out->s[out->len - 1] != '\n') text_add(out, "\n");
+    text_add(out, ";BEGIN %s\n%s;END %s\n%s", name, lines, name, at);
+    return 1;
+}
+
+void block_filter(Text *out, const char *old, const char *name, int (*keep)(const char *line, const void *of), const void *of)
+{
+    text_add(out, "%s", "");
+    for (const char *l = old, *next; *l; l = next) {
+        const char *e;
+        next = l + strcspn(l, "\n");
+        next += *next != 0;
+        if (mark(l, ";BEGIN", name)) {
+            for (e = next; *e && !mark(e, ";END", name);) { e += strcspn(e, "\n"); e += *e != 0; }
+            if (*e) {                                            /* without an end it isn't a block */
+                int any = 0;
+                for (const char *s = next; s < e; s += strcspn(s, "\n") + 1) {
+                    char line[PATHLEN];
+                    snprintf(line, sizeof line, "%.*s", (int)strcspn(s, "\n"), s);
+                    if (!keep(line, of)) continue;
+                    if (!any++) text_add(out, ";BEGIN %s\n", name);
+                    text_add(out, "%.*s\n", (int)strcspn(s, "\n"), s);
+                }
+                if (any) text_add(out, ";END %s\n", name);
+                next = e + strcspn(e, "\n");
+                next += *next != 0;
+                continue;
+            }
+        }
+        text_add(out, "%.*s", (int)(next - l), l);
+    }
+}
+
 void block_lines(Text *out, const char *old, const char *name)
 {
     int in = 0;

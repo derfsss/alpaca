@@ -79,7 +79,7 @@ int special_ask(const Job *o, int (*agree)(const char *, const char *, const cha
         add(&f, o, path, o->todo[i] == REPLACES ? REPLACED : NULL);
     }
     for (uint32_t i = 0; i < o->ntransfers; i++) add(&f, o, o->transfers[i].to, o->transfers[i].replaces ? REPLACED : NULL);
-    for (uint32_t i = 0; i < o->nedits; i++) add(&f, o, o->edits[i].path, o->edits[i].swap >= 0 ? CHANGED : NULL);
+    for (uint32_t i = 0; i < o->nedits; i++) if (!o->edits[i].starts) add(&f, o, o->edits[i].path, o->edits[i].swap >= 0 ? CHANGED : NULL);
     IDOS->SetIoErr(0);
     for (uint32_t i = 0; i < f.n && ok && !f.bad; i++) {
         Drawer *d = &f.l[i];

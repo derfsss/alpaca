@@ -184,7 +184,7 @@ These are the settings. A simple program only needs the first three.
 | Pictures and icons | A banner for the installer, and icons for the drawer and the programs |
 | Requirements | Libraries, files and memory that your program needs |
 | Updating | Older installations, and files that belong to the user |
-| System | Assigns, startup lines, variables, text files and Shell commands |
+| System | Assigns, lines in startup files, variables, text files and Shell commands |
 | Workbench | The context menu, AmiDock and web addresses |
 | Languages | Translations of your texts and pages |
 | Script | Advanced: for what the other settings can't do |
@@ -293,6 +293,18 @@ If an installation fails, everything is put back as it was. The installer then w
 | `My-Program-1.0-Install.lha` | An archive with the installer and its icon. Use this for downloads, and for OS4Depot |
 
 A file that comes from the internet without an archive can lose its icon and its protection bits, so users can't always double-click it. The archive avoids this. You choose what is built in **Program**. With "Also in the .lha" you can put more files into the archive, for example a text that people can read before they install.
+
+### Updates with AmiUpdate
+
+Tick **Updates with AmiUpdate** in **Program**, and the archive also gets the script `AutoInstall`. AmiUpdate runs it, and the installer updates the program where it is installed, without any question.
+
+If the user has to agree to something, AmiUpdate can't do that. This is so for files in special drawers such as `LIBS:`, for assigns, and for lines in startup files. Then the archive gets no `AutoInstall`, and AmiUpdate gives the archive to the user, who installs it by hand. Studio says so under the tick box.
+
+### Lines in startup files
+
+In **System** you can add lines to `S:User-Startup`, `S:Network-Startup` and `S:Startup-Sequence`. Most programs need only the first one, or none.
+
+A wrong line in `S:Startup-Sequence` can keep the user's Amiga from starting. So the installer shows the lines of `S:Network-Startup` and `S:Startup-Sequence`, and the user has to agree. The old file is kept beside the new one, with `.before-alpaca` at the end of its name. In `S:Startup-Sequence` you say which line yours goes before or after. If the user's file doesn't have that line exactly once, the installer doesn't change it, and the last page shows your line.
 
 ### Releasing a new version
 

@@ -7,7 +7,7 @@ use eframe::egui::Ui;
 
 /// A list whose lines show these settings. Gives the way to the chosen one.
 fn many(ui: &mut Ui, f: &mut Form, of: &str, what: &str, columns: &[(&str, f32, &str)], new: &[(&str, Val)]) -> Option<String> {
-    let line = |p: &Project, at: &str| Row { cells: columns.iter().map(|c| { let t = get(p, &format!("{at}.{}", c.2)).replace('\n', " "); if t.is_empty() && of == "assign" && c.2 == "path" { "{drawer}".into() } else { t } }).collect(), name: format!("Entry {what} {}", get(p, &format!("{at}.{}", columns[0].2))), ..Default::default() };
+    let line = |p: &Project, at: &str| Row { cells: columns.iter().map(|c| { let t = get(p, &format!("{at}.{}", c.2)).replace('\n', " "); if t.is_empty() && of == "assign" && c.2 == "path" { "{drawer}".into() } else if t.is_empty() && of == "startup" && c.2 == "file" { "User-Startup".into() } else { t } }).collect(), name: format!("Entry {what} {}", get(p, &format!("{at}.{}", columns[0].2))), ..Default::default() };
     let (add, i) = f.list(ui, of, what, 78.0, &columns.iter().map(|c| (c.0, c.1)).collect::<Vec<_>>(), &line, &["Add"]);
     if add.is_some() { f.p.add(of, new) }
     i.map(|i| format!("{of}.{i}"))
@@ -46,9 +46,21 @@ pub fn system(ui: &mut Ui, f: &mut Form) {
         component(ui, f, &at);
         uninstalling(ui, f, &at, "path");
     }
-    react::title(ui, "Lines in S:User-Startup");
-    if let Some(at) = many(ui, f, "startup", "startup line", &[("Line", 1.0, "line")], &[("line", "".into())]) {
+    react::title(ui, "Lines in startup files");
+    if let Some(at) = many(ui, f, "startup", "startup line", &[("Line", 2.0, "line"), ("File", 1.0, "file")], &[("line", "".into())]) {
         f.text(ui, &format!("{at}.line"), "Line", "It runs each time the Amiga starts", "Run >NIL: \"{drawer}/MyProgram\"", true);
+        f.choice(ui, &format!("{at}.file"), "File", "Most programs need nothing but User-Startup", &[("", "S:User-Startup"), ("Network-Startup", "S:Network-Startup"), ("Startup-Sequence", "S:Startup-Sequence")]);
+        let file = get(f.p, &format!("{at}.file"));
+        let has = |k: &str| !get(f.p, &format!("{at}.{k}")).is_empty();
+        let (place, needed) = (has("before") || has("after"), has("needed"));      // after another choice they are still there to be taken out
+        if file == "Startup-Sequence" || place {
+            crate::forms::wrong(ui, if file != "Startup-Sequence" { "Before and After are only for S:Startup-Sequence. Empty them." } else { "A wrong line in S:Startup-Sequence can keep the user's Amiga from starting. Use it only if User-Startup is too late for the program, and test it first." });
+            f.text(ui, &format!("{at}.before"), "Before", "The beginning of the line that it goes before. If the user's file doesn't have it exactly once, the file isn't changed, and the last page shows your line", "LoadWB", false);
+            f.text(ui, &format!("{at}.after"), "After", "Or the line that it goes after. Fill in only one of them", "", false);
+        }
+        if ["Startup-Sequence", "Network-Startup"].contains(&file.as_str()) || needed {
+            f.check(ui, &format!("{at}.needed"), "The program needs this line", "The user sees the lines of this file and has to agree. With this, nothing is installed without a yes. Otherwise the rest is installed, and the last page shows the line", false);
+        }
         component(ui, f, &at);
         uninstalling(ui, f, &at, "line");
         answers(ui, f.p);
