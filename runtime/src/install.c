@@ -779,6 +779,13 @@ static void entries_now(Job *o)
         if (kind == IN_DOCK) dock_tell();                        /* the files are right now */
         free(text);
     }
+    for (char *s = o->appdirs.s, *e; s && *s; s = e + 1) {
+        char path[PATHLEN];
+        e = s + strcspn(s, "\n");
+        *e = 0;
+        snprintf(path, sizeof path, "ENV:AppDir/%s", s);
+        IDOS->Delete(path);
+    }
     /* APPDIR: knows a program once it has been loaded, see appdir-handler.doc. It needn't run for that. */
     for (uint32_t i = 0; i < o->nlive; i++) {
         const Live *l = &o->live[i];
@@ -953,7 +960,7 @@ void job_free(Job *o)
     free(o->transfers);
     for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); free(o->live[i].path); }
     free(o->live);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->in_use);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->appdirs); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
 }
 
@@ -1405,6 +1412,40 @@ static const char *say_by_hand(const Record *r)
     return why;
 }
 
+/* AmigaOS writes a file with the name of each program that was started, and in it the drawer it was started from. It is only
+   ours if both are right: another program can have the same name. Its drawer begins with a device, such as DH0:, and ours with
+   a volume. full_path() gives the volume for both, as long as the drawer is there. */
+static int names_drawer(const char *file, const char *drawer)
+{
+    char is[PATHLEN], want[PATHLEN];
+    size_t n = 0;
+    char *s = look(file, NULL) == IS_FILE ? read_bytes(file, &n) : NULL;
+    int ours = 0;
+    if (s && n && n < PATHLEN) {
+        s[strcspn(s, "\r\n")] = 0;
+        ours = look(s, NULL) == IS_DRAWER && full_path(s, is, sizeof is) && full_path(drawer, want, sizeof want) && same_name(is, want);
+    }
+    free(s);
+    return ours;
+}
+static void plan_appdirs(Job *o)
+{
+    char drawer[PATHLEN], name[PATHLEN], path[PATHLEN];
+    const uint32_t n = o->j.n;                                   /* only what is removed so far */
+    for (uint32_t i = 0; i < n && !o->j.bad; i++) {
+        if (o->j.list[i].kind != MOVE_AWAY || strlcpy(drawer, o->j.list[i].path, sizeof drawer) >= sizeof drawer) continue;
+        strlcpy(name, IDOS->FilePart(drawer), sizeof name);
+        if (!*name || is_icon(name)) continue;
+        *IDOS->PathPart(drawer) = 0;
+        snprintf(path, sizeof path, "ENVARC:AppDir/%.200s", name);
+        if (names_drawer(path, drawer)) journal_add(&o->j, MOVE_AWAY, path);
+        snprintf(path, sizeof path, "ENV:AppDir/%.200s", name);
+        if (names_drawer(path, drawer)) text_add(&o->appdirs, "%s\n", name);
+    }
+    if (o->appdirs.bad) o->j.bad = 1;
+    IDOS->SetIoErr(0);
+}
+
 /* Records of programs that the user has deleted by hand. */
 static Job *forget_in;
 static void forget_one(const char *id, const Record *r)
@@ -1554,6 +1595,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     forget_in = o;
     record_each(forget_one);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);
+    plan_appdirs(o);
     for (uint32_t i = r->ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);
     return o->j.bad || o->where.bad ? NO_MEMORY : NULL;
 }

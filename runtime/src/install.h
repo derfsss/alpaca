@@ -39,6 +39,7 @@ typedef struct {
     char keep_in[PATHLEN];       /* the new drawer for the files that are replaced, if the user wants one */
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;
+    Text appdirs;                /* names in ENV:AppDir that go when all is certain, a line for each */
     Text where;                  /* and where they are, a line for each place */
     char copy_to[PATHLEN];
     int has_parts;               /* it can't be uninstalled, because these are in its drawer */
