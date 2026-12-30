@@ -29,7 +29,7 @@ def put(name, data):
 def both(name): return get('ENVARC:' + name), get('ENV:' + name)
 
 
-def make(name, version, program):
+def make(name, version, program, more=''):
     for n in ('one', 'two'): open(os.path.join(d, n), 'w', newline='\n').write(f'Echo "{n}"\n')
     p = os.path.join(d, name + '.toml')
     open(p, 'w', newline='\n').write(f'''[package]
@@ -51,7 +51,7 @@ files = []
 [[autostart]]
 program = "{{drawer}}/{program}"
 component = "auto"
-''')
+{more}''')
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 def go(what, expected=0):
     r = run(what + ' QUIET')
@@ -60,6 +60,7 @@ def go(what, expected=0):
 def entry(path, bits=b'\x10\0\0\0'): return bits + len(path).to_bytes(4, 'big') + path
 
 make('v1', '1.1', 'one'); make('v2', '1.2', 'two')
+make('v3', '1.3', 'one', '[[autostart]]\nprogram = "{drawer}/two"\ncomponent = "auto"\n'); make('v4', '1.4', 'one', '[[autostart]]\nprogram = "{drawer}/two"\ncomponent = "auto"\n')
 was = get('ENVARC:' + LIST)
 if not was or was[:4] != b'\0\x0c\x6f\xbd': sys.exit('This machine has no list, or another kind of list')
 if 'object not found' not in run('List SYS:Alpaca/records').lower(): sys.exit('Something is installed with Alpaca on this machine')
@@ -68,7 +69,7 @@ HERE = '"Test:My Start"'
 ONE, TWO = b'Test:My Start/one', b'Test:My Start/two'
 UN = 'SYS:Alpaca/Alpaca UNINSTALL org.alpaca.start'
 run(f'Delete {HERE} ALL QUIET FORCE'); run(f'MakeDir {AT}')
-devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2')))
+devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('v1', 'v2', 'v3', 'v4')))
 try:
     go(f'{AT}/v1 TO {HERE}'); check('without the component nothing changes', both(LIST) == (was, was))
     go(UN)
@@ -79,6 +80,23 @@ try:
     put('ENVARC:' + LIST, off); put('ENV:' + LIST, off)
     go(f'{AT}/v2'); check('one that the user switched off stays off', both(LIST) == (off, off))
     go(UN); check('uninstalling takes out only that one', both(LIST) == (was + entry(b'SYS:Utilities/Clock'),) * 2)
+    # the user has moved the drawer, and the entry still has the old path
+    put('ENVARC:' + LIST, was); put('ENV:' + LIST, was)
+    MOVED = '"Test:My Moved"'; NEW = b'Test:My Moved/two'
+    def moved(bits=b'\x10\0\0\0'):
+        run(f'Delete {MOVED} ALL QUIET FORCE'); go(f'{AT}/v1 TO {HERE} COMPONENTS auto')
+        l = was + entry(ONE, bits); put('ENVARC:' + LIST, l); put('ENV:' + LIST, l)
+        run(f'Rename {HERE} {MOVED}')
+    moved(); go(f'{AT}/v2 TO {MOVED}'); check('moved, then updated: only the new path', both(LIST) == (was + entry(NEW),) * 2)
+    go(UN); check('and uninstalled', both(LIST) == (was, was))
+    moved(b'\x10\0\1\0'); go(f'{AT}/v2 TO {MOVED}'); check('moved and switched off: it stays off', both(LIST) == (was + entry(NEW, b'\x10\0\1\0'),) * 2)
+    go(UN); check('and uninstalled too', both(LIST) == (was, was))
+    run(f'Delete {MOVED} ALL QUIET FORCE'); go(f'{AT}/v3 TO {HERE} COMPONENTS auto'); O = b'\x10\0\1\0'
+    l = was + entry(ONE, O) + entry(TWO); put('ENVARC:' + LIST, l); put('ENV:' + LIST, l); run(f'Rename {HERE} {MOVED}')
+    go(f'{AT}/v4 TO {MOVED}'); check('two programs: each keeps its own state', both(LIST) == (was + entry(b'Test:My Moved/one', O) + entry(NEW),) * 2)
+    go(UN); check('and both are taken out', both(LIST) == (was, was))
+    moved(); go(UN); check('moved, then uninstalled: the old entry is gone', both(LIST) == (was, was))
+    run(f'Delete {MOVED} ALL QUIET FORCE')
     bad = was + b'\x10\0\0'
     put('ENVARC:' + LIST, bad)
     r = go(f'{AT}/v1 TO {HERE} COMPONENTS auto'); check('a list that cannot be read stays, and it says so', get('ENVARC:' + LIST) == bad and "list can't be read" in r)

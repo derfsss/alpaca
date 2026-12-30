@@ -685,6 +685,10 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             if (!(text = read_text(line, &problem)) && !problem) text = strdup("");
         }
         IDOS->SetIoErr(0);
+        char state[9];                                           /* a program that the user switched off stays off, also in another drawer */
+        char *first = kind == IN_START && text ? strdup(text) : NULL;
+        uint32_t had = 0;
+        for (uint32_t i = 0; i < o->old.nentries; i++) had += old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w);
         for (uint32_t i = 0; i < o->old.nentries; i++) {         /* what isn't wanted any more */
             if (!old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w)) continue;
             int still = 0;
@@ -699,6 +703,8 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
             if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
                 if (text && entry_there(kind, text, &e)) continue;
+                for (uint32_t k = 0; first && k < o->old.nentries; k++)
+                    if (old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && (had == 1 || same_name(IDOS->FilePart(w.program), IDOS->FilePart(e.program))) && start_state(first, &w, state)) e.before = state;
                 if (!text || !change_entry(&text, kind, 0, &e)) {
                     if (kind == IN_START) tell("This can't be added to the programs that start with Workbench, because their list can't be read: %s", e.name);
                     else if (kind == IN_URL) tell("This can't be added to the URL settings, because they can't be read: %s", e.name);
@@ -721,7 +727,7 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             plan_text(o, path, &t, 1);
             text_free(&t);
         }
-        free(text);
+        free(text); free(first);
         text_free(&room);
     } while (0);
     return NULL;

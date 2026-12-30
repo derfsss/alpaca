@@ -261,8 +261,14 @@ static int start_there(const char *text, const Entry *e)
 }
 static int start_add(Text *out, const char *text, const Entry *e)
 {
-    text_add(out, "%s10000000 %s\n", text, e->program);
+    text_add(out, "%s%s %s\n", text, *e->before ? e->before : "10000000", e->program);
     return 1;
+}
+int start_state(const char *text, const Entry *e, char state[9])
+{
+    Line l;
+    for (; line_at(text, &l); text = l.next) if (start_line(&l, e)) { snprintf(state, 9, "%.8s", l.all); return 1; }
+    return 0;
 }
 static int start_remove(Text *out, const char *text, const Entry *e)
 {
