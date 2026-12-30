@@ -334,7 +334,9 @@ belongs to AmigaOS. A drawer goes with all that is in it, except links.
   `SYS:WBStartup` wasn't started on AmigaOS 4.1 Final Edition Update 3 (tried once, on QEMU). If the file isn't built as expected, it isn't touched, because AmiDock and others are started from it.
 - Lines in `S:User-Startup`, `S:Network-Startup` and `S:Startup-Sequence`, between marks. The user sees the lines and agrees. In
   `Startup-Sequence` the developer names the line that they go before or after. Without that line, nothing is changed. A copy of the old
-  file is kept. Studio warns that a wrong line can keep the Amiga from starting.
+  file is kept. Studio warns that a wrong line can keep the Amiga from starting. Without the named line, the rest is installed, and the
+  last page shows the lines, so that the user can add them. If the user doesn't agree to the lines, a setting of the developer decides whether the rest
+  is installed or nothing.
 - Lines that a script adds to files of others are recorded, and taken out if they are still the same. If not, they stay and are listed.
 
 ### Files that belong to others
@@ -352,6 +354,19 @@ System software, such as a graphics driver, has to replace, change and remove fi
   and swapped only when everything else is on the disk. Then text files are changed, `Kicklayout` among them, and only then
   old files are removed. So `Kicklayout` never names a file that isn't there yet, or that has gone.
 - One file can only be changed once in an installation.
+
+## AmiUpdate (decided 30 December 2026, not built yet)
+
+AmiUpdate unpacks an archive and runs the script `AutoInstall` in its root. If there is none, or if it fails, AmiUpdate keeps the archive, and the
+user installs it by hand. So:
+
+- A setting under `[output]` puts an `AutoInstall` into the `.lha`. It runs the installer without questions, and only as an update, in the drawer
+  where the program is.
+- The builder leaves `AutoInstall` out if the user has to agree to something, such as files in special drawers or startup lines. That makes
+  AmiUpdate leave the installation to the user.
+- A program that was installed without Alpaca is only updated if `[earlier]` finds it. Otherwise the script fails and nothing is changed.
+- AmiUpdate's RollBack doesn't know these updates, because the installer copies the files itself and not with `CopyStore`.
+- Not known: how AmiUpdate is told that a restart is needed.
 
 ## Restarting
 
