@@ -1,0 +1,54 @@
+# What has changed for people who make packages
+
+Newest first. The [README](../README.md) describes every setting, and [SCRIPTS.md](SCRIPTS.md) every function for scripts. The settings
+themselves are `builder/src/settings.rs`: the builder refuses what isn't there. [FORMAT.md](FORMAT.md) is about the inside of an
+installer, and nobody needs it to make a package.
+
+## In the source, not released yet
+
+New:
+
+- `[[autostart]]` with `program` and `component`: starts with Workbench, as in `SYS:Prefs/WBStartup`. It needs a component that can be left out.
+- `package.uninstall = "user"`: no uninstaller. The last page lists what is outside the drawer.
+- `uninstall = "remove"`, `"ask"` or `"keep"`, with `reason`, for each thing outside the drawer, and `[[leftover]]` with `path` and
+  `reason` for files that the installer didn't make. In the Shell: `UNINSTALL <id> REMOVE 1,3` or `REMOVE ALL`.
+- Uninstalling also takes out AmigaOS's notes about the program in `ENVARC:AppDir`.
+- After the user has moved the program's drawer, an update corrects its entries in menus, AmiDock and so on.
+
+An older package is different when it is built again:
+
+- If everything is in the program's drawer, there is no uninstaller and no Uninstall icon, also with `uninstall_icon = true`. A page before
+  "Ready" says that the user can delete the drawer, and names the `[[settings]]` in it. A script, `[[run]]`, `[part_of]` or
+  anything outside the drawer keeps the uninstaller.
+
+## 1.135
+
+- Alpaca Studio also exists for Windows as an archive. On AmigaOS it says what to do if clib4.library is missing, and uses the font of the user's preferences.
+- 1.130 to 1.134 weren't released. 1.134 doesn't start from Workbench with some versions of clib4.library.
+
+## 1.129, the first release on OS4Depot
+
+New since 1.5:
+
+- **Special drawers:** files can go anywhere on `SYS:`. The user has to agree to each special drawer, such as `C:` or `LIBS:`. In the Shell that is `AGREE`.
+- **Uninstalling asks about files in shared places** such as `C:` and `LIBS:`. In the Shell: `SHARED REMOVE`.
+- `known` in `[[page]]` and `[[licence]]`: well-known licences with their official text. `copy` in `[[licence]]`: the licence is installed as a file.
+- `agree = false` in a licence `[[page]]`: a licence that nobody has to agree to. `copyright`, `source` and `notice` fill in what a known licence leaves open.
+- `beside` in `[output]`: files that lie beside the installer in the `.lha`.
+- `package.suggest`: the installer suggests this place, and the user can choose another.
+- `package.instructions = true`: Alpaca writes the text for people who install by hand. `manual = "file"` is for a text of your own.
+- `alpaca new <folder> <template>`: templates by kind of software. Alpaca Studio can unpack a finished installer.
+- **Alpaca Studio,** with a form for every setting, a preview, a decision tree and templates, for Windows and AmigaOS 4.
+
+An older package is different when it is built again:
+
+- Versions are major.minor, or three numbers. The installer's own version is in Workbench's Information window.
+- The Shell needs `AGREE` for special drawers too, not only for licences.
+
+## Limits
+
+- Oldest system: AmigaOS 4.1 Final Edition Update 3.
+- What a script or a `[[run]]` command changes isn't taken back when uninstalling, except for what scripts do with Alpaca's own functions.
+- Only lines in `S:User-Startup` can be added, not in `S:Startup-Sequence` or `S:Network-Startup`.
+- There is no `AutoInstall` for AmiUpdate yet.
+- Studio's own window is only in English. Installers can have any language.

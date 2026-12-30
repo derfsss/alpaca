@@ -141,6 +141,8 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
             }
             cases.push(Case { ask: ask(fill(&tr("These programs are running, and should be ended first:\n%.500s"), &[name]), "They are ended|Go on anyway|Cancel"), ..case("The program is running", "After \"Install\", if a program is running that would be replaced or removed.", Next) });
             cases.push(Case { body: page(&tr("This can't be installed"), vec![format!("{}: Work:", tr("There is not enough free space on"))]), next: Some(String::new()), ..case("It can't be installed", &format!("The page says why, for example too little space{}{}. The user can go back and choose something else, or cancel.", if s.requires.iter().any(|r| !r.later) { ", or a library or memory that is missing" } else { "" }, if script.contains("alpaca.stop(") { ", or what the script found" } else { "" }), Back) });
+        } else if i + 3 == last && s.only_drawer() {
+            cases.push(case("Uninstalling", &format!("Everything is in the program's drawer, so there is no uninstaller. This page says how to remove the program, and which files are the user's own. {quit}"), Next));
         } else if matches!(step.body, Body::Parts(..)) {
             cases.push(case("Components", &format!("The user chooses what is installed. In an update, what was chosen last time is chosen again. {quit}"), Next));
         } else if let Body::Drawer(rows) = &step.body {
@@ -206,6 +208,7 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
                 _ if i == last => Some("component".into()),
                 _ if i + 1 == last => page(),
                 _ if i + 2 == last => None,
+                _ if i + 3 == last && s.only_drawer() => Some("package.uninstall".into()),
                 _ if matches!(step.body, Body::Parts(..)) => Some("component".into()),
                 n if matches!(step.body, Body::Drawer(_)) => Some(if s.part_of.is_some() { "part_of" } else if s.package.place.is_some() { "package.place" } else { match n { "A copy was found" => "earlier", "Alpaca installed it" => "package.id", _ => "package.drawer" } }.into()),
                 _ if kind.is_none() => Some("requires".into()),

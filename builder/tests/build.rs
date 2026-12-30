@@ -195,7 +195,7 @@ fn everything_is_where_the_format_says() {
     assert_eq!(out[t + 32..t + 64], Sha256::digest(&out[at..t])[..]);
     let mut p = at + 40;
     for _ in 0..5 { p += n(p, 2) + 3 }
-    assert_eq!(out[p], 0); // backups and uninstall
+    assert_eq!(out[p], 16 | 32); // backups and uninstall: everything is in the drawer, so the user deletes it
     p += 1;
     for _ in 0..3 { p += n(p, 2) + 3 } // for [part_of]
     let blocks = n(p, 4);
@@ -508,9 +508,12 @@ fn icons_and_archive() {
     let d = folder("icons", &[("p", b"\x7fELF"), ("a.png", &png("installer"))]);
     let body = |t: &str| format!("[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\" }}]\n[[icon]]\nfor = \"{{drawer}}/p\"\npicture = \"a.png\"\n{t}");
     let out = make(&d, &body("[[icon]]\nfor = \"{drawer}\"\npicture = \"a.png\"\n")).unwrap();
-    for name in ["p.info", "{drawer}.info", "Uninstall", "Uninstall.info"] {
+    for name in ["p.info", "{drawer}.info"] {
         assert!(out.windows(name.len() + 1).any(|w| w[..name.len()] == *name.as_bytes() && w[name.len()] == 0), "{name}");
     }
+    // Uninstall and its icon are only there if something is outside the drawer.
+    let files = |t: &str| { make(&d, &body(t)).unwrap(); alpaca::build(&d.join("alpaca.toml"), alpaca::RUNTIME).unwrap().2.files };
+    assert_eq!((files(""), files("[[variable]]\nname = \"X\"\nvalue = \"\"\n")), (2, 4));
     error(&d, &body("type = \"project\""), "needs a tool");
     error(&d, &body("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"a.png\""), "made by an [[icon]]");
     error(&d, &body("[[icon]]\nfor = \"Work:p\"\npicture = \"a.png\""), "start with {drawer}");
@@ -605,7 +608,7 @@ fn a_suggested_place() {
     let with = |more: &str| format!("{more}\n{}", one("{ from = \"p\" }"));
     // The place and flag 8. Everything else stays as it was, so older versions of Alpaca can read it too.
     let out = make(&d, &with("suggest = \"Work:Games\"")).unwrap();
-    assert!(out.windows(14).any(|w| w == b"\0\x0aWork:Games\0\x08"));
+    assert!(out.windows(14).any(|w| w == b"\0\x0aWork:Games\0\x38"));
     let f = d.join("installer");
     std::fs::write(&f, alpaca::build(&d.join("alpaca.toml"), alpaca::RUNTIME).unwrap().1).unwrap();
     alpaca::unpack::Package::open(&f).unwrap().unpack(&d.join("out"), None, &mut |_, _| true).unwrap();
@@ -847,6 +850,19 @@ fn starts_with_workbench() {
     };
     assert!(notes("").contains("DONOTWAIT"));
     assert!(!notes("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"i.png\"\ntooltypes = [\"donotwait\"]\n").contains("DONOTWAIT"));
+}
+
+/// Without anything outside the drawer there is no uninstaller, and the installer says so.
+#[test]
+fn only_in_the_drawer() {
+    let read = |package: &str, files: &str, more: &str| settings::parse(&format!("[package]\nid = \"org.x\"\nname = \"X\"\nversion = \"1.1\"\ndrawer = \"X\"\n{package}\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{files}]\n{more}")).unwrap();
+    let is = |package: &str, files: &str, more: &str| { let s = read(package, files, more); assert!(!(s.by_alpaca() && s.by_user())); (s.only_drawer(), s.by_alpaca()) };
+    let p = "{ from = \"p\", to = \"{drawer}/bin\" }";
+    for more in ["", "[[settings]]\npath = \"{drawer}/save\"", "[[write]]\nfile = \"{drawer}/x\"\ntext = \"\"", "[[icon]]\nfor = \"{drawer}\"\npicture = \"p\"", "[[drawer]]\npath = \"{drawer}/x\""] { assert_eq!(is("", p, more), (true, false), "{more}") }
+    for more in ["[[settings]]\npath = \"ENVARC:X\"", "[[write]]\nfile = \"ENVARC:X\"\ntext = \"\"", "[[startup]]\nline = \"x\"", "[[variable]]\nname = \"X\"\nvalue = \"\"", "[[assign]]\nname = \"X\"\npath = \"{drawer}\"",
+        "[[menu]]\nname = \"X\"\nprogram = \"{drawer}/p\"", "[[dock]]\nname = \"X\"\nprogram = \"{drawer}/p\"", "[[url]]\nname = \"X\"\nprogram = \"{drawer}/p\"", "[[run]]\ncommand = \"x\"", "[scripts]\nfile = \"x.lua\"", "[[leftover]]\npath = \"ENVARC:X\"",
+        "[part_of]\nid = \"org.y\"\nname = \"Y\"\nfile = \"y\"", "[[component]]\nid = \"b\"\nname = \"B\"\nselected = false\nfiles = [{ from = \"x\", to = \"LIBS:\" }]", "[[component]]\nid = \"b\"\nname = \"B\"\ndrawer = \"SDK:x\"\nfiles = [{ from = \"x\" }]"] { assert_eq!(is("", p, more), (false, true), "{more}") }
+    assert_eq!((is("uninstall = false", p, ""), is("uninstall = \"user\"", p, ""), is("uninstall = \"user\"", "{ from = \"p\", to = \"C:\" }", "")), ((false, false), (true, false), (false, false)));
 }
 
 /// What uninstalling does with single things outside the drawer.

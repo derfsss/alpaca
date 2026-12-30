@@ -23,6 +23,8 @@ id = "main"
 name = "Main"
 required = true
 files = [ {files} ]
+[[leftover]]
+path = "ENVARC:alpacatest-none"
 ''')
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', os.path.join(build, runtime)], check=True)
 for v in '123':

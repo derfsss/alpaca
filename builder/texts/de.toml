@@ -339,4 +339,8 @@
 "What to know about it" = "Was man darüber wissen sollte"
 "Tick what should be removed too. The rest stays." = "Kreuzen Sie an, was auch entfernt werden soll. Der Rest bleibt."
 "_Uninstall" = "_Deinstallieren"
+"Uninstalling" = "Deinstallieren"
+"To uninstall %.200s later, delete its drawer:" = "Um %.200s später zu deinstallieren, löschen Sie seine Schublade:"
+"It has no uninstaller, because everything it installs is in this drawer. Only a small record of the installation stays in SYS:Alpaca. It does no harm." = "Es hat keine Deinstallation, weil alles, was es installiert, in dieser Schublade ist. Nur eine kleine Aufzeichnung der Installation bleibt in SYS:Alpaca. Sie schadet nicht."
+"Your settings and saved files are in this drawer too. If you want to keep them, first copy these to another place:" = "Auch Ihre Einstellungen und gespeicherten Dateien sind in dieser Schublade. Wenn Sie sie behalten möchten, kopieren Sie zuerst dies an einen anderen Ort:"
 "This is a link, so it stays: %s" = "Dies ist ein Link und bleibt daher: %s"

@@ -28,6 +28,6 @@ files = [
   { from = "files/**" },        # ** includes the drawers inside, too
 ]
 
-[[icon]]                        # with any [[icon]] there is also one that uninstalls
+[[icon]]                        # with something outside the drawer, there is also one that uninstalls
 for = "{drawer}"
 picture = "art/drawer.png"

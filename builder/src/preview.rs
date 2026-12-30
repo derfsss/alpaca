@@ -186,6 +186,15 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
         rows.push(Row::Label(fill(&tr("It needs %s."), &[&bytes])));
         steps.push(Step { title: tr("Drawer"), page: None, body: Body::Drawer(rows), next: button("_Next") });
     }
+    if s.only_drawer() {
+        let mut l = vec![Line::Title(text(tr("Uninstalling"))), Line::Text(text(fill(&tr("To uninstall %.200s later, delete its drawer:"), &[name]))), Line::Item(text(drawer.clone())),
+            Line::Text(text(tr("It has no uninstaller, because everything it installs is in this drawer. Only a small record of the installation stays in SYS:Alpaca. It does no harm.")))];
+        if !s.settings.is_empty() {
+            l.push(Line::Text(text(tr("Your settings and saved files are in this drawer too. If you want to keep them, first copy these to another place:"))));
+            l.extend(s.settings.iter().map(|x| Line::Item(text(x.path.trim_start_matches("{drawer}/").trim_end_matches('/').into()))));
+        }
+        steps.push(Step { title: tr("Uninstalling"), page: None, body: Body::Text(l), next: button("_Next") });
+    }
     let mut l = vec![Line::Title(text(fill(&tr("Ready to install %s %s"), &[name, &s.package.version]))), Line::Text(text(fill(&tr("Drawer: %s"), &[&drawer])))];
     if s.components.len() > 1 { for i in &chosen { let c = &s.components[*i]; l.push(Line::Item(text(match &c.drawer { Some(d) => format!("{}: {d}", tr(&c.name)), None => tr(&c.name) }))) } }
     l.push(Line::Gap);

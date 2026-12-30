@@ -40,6 +40,6 @@ description = "For the curious"
 selected = false                # not chosen at first
 files = [{ from = "files/extras/**", to = "{drawer}/Extras" }]
 
-[[icon]]                        # with any [[icon]] there is also one that uninstalls
+[[icon]]                        # with something outside the drawer, there is also one that uninstalls
 for = "{drawer}"
 picture = "art/drawer.png"

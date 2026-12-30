@@ -1344,6 +1344,8 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         else text_add(&o->record, "found %s\n", o->old.found[(uint32_t)k - o->old.nshared]);
         keep_choice(o, (int)i);
     }
+    for (uint32_t i = 0; p->flags & BY_HAND && i < o->old.nshared; i++)     /* nobody will be asked about them, so the last page names them */
+        if (!in_record(o, o->old.shared[i] + 65) && look(o->old.shared[i] + 65, NULL) == IS_FILE) text_add(&o->record, "shared %s\n", o->old.shared[i]);
     IDOS->SetIoErr(0);
     for (uint32_t i = 0; i < p->nactions; i++) {
         const Action *a = &p->actions[i];
@@ -1362,6 +1364,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     plan_drawers(&o->j, SHARED);
     plan_drawers(&o->j, o->record_file);
     if (!(p->flags & BY_HAND) && (err = plan_shared(p, &o->j, &o->runtime))) return err;
+    if (p->flags & BY_HAND && had && !o->old.by_hand && record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);   /* only the version before this one needed it */
     journal_add(&o->j, look(o->record_file, NULL) ? MOVE_AWAY : MAKE_FILE, o->record_file);
     if (o->j.bad || o->record.bad) return NO_MEMORY;
     IDOS->SetIoErr(0);

@@ -26,6 +26,8 @@ files = [
   { from = "src/docs/**", to = "{drawer}/docs" },
   { from = "src/locked", to = "{drawer}/set", protect = "r", comment = "Caf\u00e9 comment" },
 ]
+[[leftover]]
+path = "ENVARC:alpacatest-none"
 ''')
 out = os.path.join(d, 'good')
 subprocess.run([alpaca, 'build', os.path.join(d, 'alpaca.toml'), '-o', out], check=True)

@@ -169,6 +169,7 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
             || files.iter().any(|f| f.name.eq_ignore_ascii_case(name.as_bytes()) && f.data.windows(word.len()).any(|w| w.eq_ignore_ascii_case(word)));
         if !ready { notes.push(Finding::Note(format!("{} starts with Workbench, and has no icon with the tool type DONOTWAIT. Without it, Workbench waits until the program ends, and the Amiga's start stops with a message", a.program))) }
     }
+    if s.only_drawer() && s.package.uninstall_icon == Some(true) { notes.push(Finding::Note("package.uninstall_icon has no effect: everything is in the program's drawer, so there is no uninstaller. The installer says that the user can delete the drawer".into())) }
     if !s.pages.iter().any(|p| p.kind == PageKind::Licence) { notes.push(Finding::Note("there is no licence page".into())) }
     if s.package.manual.is_none() && !s.package.instructions { notes.push(Finding::Note("there is no text about installing by hand (package.manual), so EXTRACT writes a short one. With package.instructions = true Alpaca writes a complete one, also about removing it".into())) }
     for i in &s.ignore {

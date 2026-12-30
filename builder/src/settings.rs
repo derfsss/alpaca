@@ -74,6 +74,7 @@ pub struct Package {
     #[serde(default)]
     pub backups: Backups,
     /// true, "user" (no uninstaller: the user deletes it by hand), or false for what the Amiga may need to start.
+    /// Without anything outside the program's drawer, true is the same as "user".
     #[serde(default)]
     pub uninstall: Uninstall,
     /// Given to every file. Without it each file keeps its own date.
@@ -105,6 +106,24 @@ impl Uninstall {
     /// Alpaca does it, with its icon or in the Shell.
     pub fn by_alpaca(&self) -> bool { *self == Uninstall::Fixed(true) }
     pub fn by_user(&self) -> bool { matches!(self, Uninstall::Word(_)) }
+}
+
+impl Settings {
+    /// Whether everything is in the program's own drawer, so that deleting the drawer removes all of it. Any part that the user
+    /// can choose counts. What a script or a command does isn't known here, and the drawer of a pack belongs to another program.
+    pub fn only_drawer(&self) -> bool {
+        let inside = |p: &str| !p.contains(':') && (!p.starts_with('{') || p == "{drawer}" || p.starts_with("{drawer}/"));
+        self.package.uninstall != Uninstall::Fixed(false) && self.part_of.is_none() && self.scripts.file.is_none() && self.run.is_empty()
+            && self.assigns.is_empty() && self.startup.is_empty() && self.variables.is_empty()
+            && self.menus.is_empty() && self.docks.is_empty() && self.urls.is_empty() && self.autostarts.is_empty()
+            && self.requires.iter().all(|r| r.download.is_none()) && self.components.iter().all(|c| c.drawer.is_none() && c.files.iter().all(|x| inside(&x.to)))
+            && self.write.iter().map(|x| &x.file).chain(self.settings.iter().map(|x| &x.path)).chain(self.leftovers.iter().map(|x| &x.path))
+                .chain(self.icons.iter().map(|x| &x.of)).chain(self.licences.iter().filter_map(|x| x.copy.as_ref())).all(|p| inside(p))
+    }
+    /// Alpaca uninstalls it, with its icon or in the Shell.
+    pub fn by_alpaca(&self) -> bool { self.package.uninstall.by_alpaca() && !self.only_drawer() }
+    /// It has no uninstaller, and the user deletes its drawer.
+    pub fn by_user(&self) -> bool { self.package.uninstall.by_user() || self.only_drawer() }
 }
 
 /// What uninstalling does with something outside the program's drawer.

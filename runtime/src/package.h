@@ -57,7 +57,7 @@ typedef struct {
 } Package;
 enum { BESIDE, IN_DRAWER, NOT_KEPT };
 
-enum { BACKUPS = 1, PERMANENT = 2, ASK_BACKUPS = 4, SUGGESTED = 8, BY_HAND = 16 };                            /* keep replaced files of others; it can't be uninstalled; the user removes it by hand */
+enum { BACKUPS = 1, PERMANENT = 2, ASK_BACKUPS = 4, SUGGESTED = 8, BY_HAND = 16, ONLY_DRAWER = 32 };                            /* keep replaced files of others; it can't be uninstalled; the user removes it by hand; everything is in its drawer */
 
 /* Files and actions with component 0xffff are always installed. */
 static inline int is_chosen(const uint8_t *selected, uint32_t component) { return component == 0xffff || selected[component]; }

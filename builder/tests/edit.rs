@@ -137,8 +137,8 @@ fn a_new_package_from_answers_can_be_built_at_once() {
     let t = std::fs::read_to_string(&toml).unwrap();
     assert!(t.contains("from = \"../../My Program/**\"") && !t.contains('@') && t.contains("# major.minor"), "{t}");
     let (sum, written) = alpaca::write(&toml, alpaca::RUNTIME, None).unwrap();
-    // Three of its own, the icon of the drawer, and Uninstall with its icon.
-    assert_eq!((sum.files, written.len()), (3 + 3, 2), "{written:?}");
+    // Three of its own and the icon of the drawer. Nothing is outside the drawer, so there is no Uninstall.
+    assert_eq!((sum.files, written.len()), (3 + 1, 2), "{written:?}");
     assert!(make(&d.join("installer/deep"), &a).unwrap_err().contains("exists already"));
     let bad = Answers { version: "1".into(), ..a.clone() };
     assert!(make(&d.join("other"), &bad).is_err() && !d.join("other").exists());

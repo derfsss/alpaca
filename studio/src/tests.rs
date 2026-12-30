@@ -1164,7 +1164,7 @@ fn the_tree_is_changed() {
     let off = |h: &H, name: &str| egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_role_and_label(egui::accesskit::Role::Button, name)).is_disabled();
     let was = titles(&h);
     let first = toml(&h);
-    assert_eq!(was, ["Welcome", "Settings", "Drawer", "Ready", "Installing", "Finished"]);
+    assert_eq!(was, ["Welcome", "Settings", "Drawer", "Uninstalling", "Ready", "Installing", "Finished"]);
     assert!(off(&h, "Move the page up") && !off(&h, "Move the page down") && !off(&h, "Remove page"));
     click(&mut h, "Move the page down");
     assert_eq!(titles(&h)[..2], ["Settings", "Welcome"]);
@@ -1206,17 +1206,17 @@ fn the_tree_is_changed() {
     h.run_steps(30);
     click(&mut h, "Level 1, Settings: As usual");
     choose(&mut h, "Add a page", "Text");
-    assert_eq!(titles(&h).len(), 7);
+    assert_eq!(titles(&h).len(), 8);
     assert!(h.state().case == (1, 0) && titles(&h)[2] == "Welcome", "{:?}", titles(&h));
     choose(&mut h, "Add a page", "Questions");
-    assert!(titles(&h).len() == 8 && h.state().case == (2, 0));
+    assert!(titles(&h).len() == 9 && h.state().case == (2, 0));
     picture(&mut h, "tree-edit");
     click(&mut h, "Remove page");
-    assert_eq!(titles(&h).len(), 7);
+    assert_eq!(titles(&h).len(), 8);
     h.state_mut().project.as_mut().unwrap().undo();
     h.state_mut().project.as_mut().unwrap().undo();
     h.run_steps(3);
-    assert_eq!(titles(&h).len(), 7, "questions and page are one step");
+    assert_eq!(titles(&h).len(), 8, "questions and page are one step");
 
     // Editing goes to what is behind the box, and Alpaca's own have nothing.
     click(&mut h, "Level 1, Settings: The installer is damaged");

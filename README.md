@@ -55,7 +55,7 @@ AmigaOS has its own installer program, called Installer. It runs a script that t
 - **One file.** Installer needs the script and all files unpacked beside it. An Alpaca installer is a single compressed file that the user double-clicks.
 - **Better pages.** The text that a script shows in Installer is plain, and lines that don't fit on a page are left out. Alpaca pages have headings, bold text, pictures and links, and long text scrolls. You see every page in the preview while you write it.
 - **Everything is put back.** If something goes wrong or the user cancels, Alpaca restores the files and settings that it had changed. After a power cut, the next start of any installer made with Alpaca does this. With Installer, every script has to do this itself.
-- **Uninstalling is built in.** Your program can have an Uninstall icon. It removes what was installed, and asks what to do with the user's settings. Installer has no function for this.
+- **Uninstalling is built in.** Your program can have an Uninstall icon. It removes what was installed, and asks what to do with the user's settings. Installer has no function for this. If everything is in the program's own drawer, no uninstaller is needed: the installer tells the user to delete the drawer.
 - **Safe updates.** Alpaca remembers what it installed. An update replaces the old files, removes those that are no longer needed, and keeps files that the user has changed.
 - **Every file is checked.** After copying, each file is read again and compared. Later, the user can check the whole installation in the Shell.
 - **Clear about what is missing.** Before it changes anything, the installer lists the libraries that the user still needs, and says where to get them.
@@ -401,6 +401,18 @@ component = "autostart"
 This adds the program to the list in `SYS:Prefs/WBStartup`. The user decides what starts with their Amiga, so it needs a component
 that can be left out. If the program doesn't end by itself, its icon needs the tool type `DONOTWAIT`.
 
+### Programs that are only in their own drawer
+
+If a package puts nothing outside the program's drawer, it has no uninstaller and no Uninstall icon. The installer has a page before
+"Ready" that says so: to uninstall the program, delete its drawer, with the place that the user has chosen. The last page says it again.
+
+- Alpaca decides this by itself. Files, assigns, startup lines, variables, entries in menus, AmiDock, `SYS:Prefs/WBStartup` or
+  `SYS:Prefs/URL`, and `[[leftover]]` are outside, also if they belong to a component that the user can leave out.
+- A package with a script, with `[[run]]` or with `[part_of]` always has its uninstaller, because Alpaca can't know that deleting the drawer is enough.
+- Deleting the drawer deletes the user's settings and saved files in it too. List them in `[[settings]]`: then the page names them, so
+  that the user can copy them first.
+- If an older version had something outside and the user kept it, the last page lists it.
+
 ### What uninstalling does with each thing
 
 Uninstalling removes the program and its entries, assigns and startup lines. It asks about files in places that all programs use, and
@@ -611,6 +623,8 @@ The first command builds the Amiga side, which the second puts inside `target\re
 `tests/` holds the tests that run on an Amiga: `sample.py` makes an awkward package and damaged copies of it, and
 `sample.txt` installs them. `actions.py`, `actions.txt` and `script.txt` do the same for changes to the system, forms and
 scripts. `cut.py` cuts the power of a QEMU machine. `undo.py` makes an installer fail and crash at every step. `big.py` and `big.txt` do the same for an installer over 2 GB.
+
+The changes from version to version are in [CHANGES.md](docs/CHANGES.md).
 
 ## Licence
 

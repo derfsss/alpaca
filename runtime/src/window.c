@@ -51,7 +51,7 @@
 enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, FETCH, UNPACK, WHICH, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
 enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FILES, SHOW_FORM, SHOW_TICKS = SHOW_DRAWER };          /* the pages of the page gadget. The last one is there when uninstalling */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
-typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
+typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_REMOVING, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
 
 static Package *pkg;
@@ -493,6 +493,29 @@ static const char *shown_drawer(void)
     return IDOS->AddPart(t, IDOS->FilePart(job.drawer), sizeof t) ? t : job.drawer;
 }
 
+/* How to remove a program that has everything in its drawer, before it is installed. */
+static const char *removing_text(int update)
+{
+    char t[PATHLEN + 100], d[PATHLEN];
+    Record r;
+    if (*pkg->place) { strlcpy(d, pkg->place, sizeof d); IDOS->AddPart(d, pkg->drawer, sizeof d); }
+    else if (update && record_read(pkg->id, &r) == 1) { strlcpy(d, r.drawer, sizeof d); record_free(&r); }
+    else if (!at_home || !find_home(pkg, d)) strlcpy(d, target(), sizeof d);
+    IDOS->SetIoErr(0);
+    text_free(&page_text);
+    view_add(&page_text, 'h', tr("Uninstalling"));
+    snprintf(t, sizeof t, tr("To uninstall %.200s later, delete its drawer:"), pkg->name);
+    view_add(&page_text, 'p', t);
+    view_add(&page_text, 'l', d);
+    view_add(&page_text, 'p', tr("It has no uninstaller, because everything it installs is in this drawer. Only a small record of the installation stays in SYS:Alpaca. It does no harm."));
+    for (uint32_t i = 0, any = 0; i < pkg->nactions; i++) {
+        if (pkg->actions[i].kind != DO_SETTINGS) continue;
+        if (!any++) view_add(&page_text, 'p', tr("Your settings and saved files are in this drawer too. If you want to keep them, first copy these to another place:"));
+        view_add(&page_text, 'l', pkg->actions[i].a);
+    }
+    return page_text.bad ? "p-\n" : page_text.s;
+}
+
 static const char *ready_text(const char *err, int update)
 {
     update |= job.old.version || job.takes;
@@ -615,7 +638,7 @@ static void add_step(StepKind k, const char *title, uint32_t text)
 }
 static int make_steps(int update)
 {
-    if (!(steps = calloc(pkg->npages + 7, sizeof *steps))) return 0;
+    if (!(steps = calloc(pkg->npages + 8, sizeof *steps))) return 0;
     for (uint32_t i = 0; i < pkg->npages; i++) {
         const Page *g = &pkg->pages[i];
         if (!g->skip && g->kind != PAGE_FINISH && g->kind != PAGE_NOTICE && g->kind != PAGE_PROGRESS) add_step(g->kind == PAGE_LICENCE ? S_LICENCE : g->kind == PAGE_FORM ? S_FORM : S_TEXT, g->title, g->kind == PAGE_FORM ? i : g->text);
@@ -631,6 +654,7 @@ static int make_steps(int update)
     int more = keep != NULL;
     for (uint32_t i = 0; i < pkg->ncomponents; i++) more |= owns[i] != NULL;
     if ((!update && !at_home) || more) add_step(S_DRAWER, tr("Drawer"), 0);
+    if (pkg->flags & ONLY_DRAWER) add_step(S_REMOVING, tr("Uninstalling"), 0);
     add_step(S_READY, tr("Ready"), 0);
     add_step(S_WORK, tr("Installing"), 0);
     const char *t = tr("Finished");
@@ -801,7 +825,7 @@ static Object *make_text_page(void)
 /* The list on the left is as wide as its longest line, within limits. */
 static int steps_width(void)
 {
-    const char *names[] = {tr("Components"), tr("Drawer"), tr("Ready"), tr("Installing"), tr("Finished"), tr("Missing files")};
+    const char *names[] = {tr("Components"), tr("Drawer"), tr("Ready"), tr("Installing"), tr("Finished"), tr("Missing files"), tr("Uninstalling")};
     struct RastPort rp;
     int most = 0;
     IGraphics->InitRastPort(&rp);
@@ -1087,6 +1111,7 @@ static int walk(int update)
         case S_FORM: fill_form(&pkg->pages[s->text]); show(SHOW_FORM + form_number(s->text)); break;
         case S_PARTS: make_parts(); show(SHOW_PARTS); break;
         case S_DRAWER: fill_drawers(update || at_home); show(SHOW_DRAWER); show_space(); break;
+        case S_REMOVING: show_text(removing_text(update)); break;
         case S_READY:
             aborted = 0;
             err = plan(update, 1);

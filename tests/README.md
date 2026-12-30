@@ -15,6 +15,7 @@
 | `language.py`, `language.txt` | Catalogs, wrong ones too, other character sets, and the order of the preferred languages | `language.py <T>/l <ENVARC:Sys/locale.prefs of the machine> <catalogs/Alpaca.cd>`; see the start of `language.txt`. AmigaOS keeps catalogs in memory, so restart the machine before a second run |
 | `shared.py` | What uninstalling does with files in `C:` and `LIBS:`: the Shell, the questions in the window, and a failure at every step | It does everything itself; see its start |
 | `special.py` | The question before files go to special drawers such as `C:`, in the Shell and in the window | `special.py <T>/special <alpaca.exe> <runtime> <machine>`; it does everything itself |
+| `drawer.py` | Packages with nothing outside the drawer: no uninstaller, a moved or deleted drawer, and updates from and to a version with one | `drawer.py <T>/drawer <alpaca.exe> <test runtime> <machine>`; it does everything itself |
 | `uninstall.py` | Remove, ask or keep, with numbers in the Shell, updates that no longer have a thing, and what Alpaca did not install | `uninstall.py <T>/un <alpaca.exe> <test runtime> <machine>`; it does everything itself |
 | `choices.py` | A component's own drawer, and replaced files beside the new ones, in a drawer or not kept | It does everything itself; see its start |
 | `log.py` | The log, also after a failure and a crash, and new names for settings | It does everything itself; see its start. `runtime/tests/names.c` tests the names on the PC |

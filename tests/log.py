@@ -38,6 +38,8 @@ required = true
 files = [{{ from = "prog" }}, {{ from = "a.cfg" }}]
 [[settings]]
 path = "{{drawer}}/a.cfg"
+[[leftover]]
+path = "ENVARC:alpacatest-none"
 {more}''')
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True, stdout=subprocess.DEVNULL)
 make('v1', '1.1', 'speed=1\nname=nobody\nold=1\n')

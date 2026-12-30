@@ -45,6 +45,6 @@ files = [{ from = "files/source/**", to = "{drawer}/Source" }]
 # version = "2.1"
 # later = true                  # the user may install it afterwards
 
-[[icon]]                        # with any [[icon]] there is also one that uninstalls
+[[icon]]                        # with something outside the drawer, there is also one that uninstalls
 for = "{drawer}"
 picture = "art/drawer.png"

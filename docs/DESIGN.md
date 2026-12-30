@@ -293,6 +293,11 @@ Workbench. Not built yet: lines in `S:Network-Startup` and `S:Startup-Sequence`,
 In the file it is `uninstall = true`, `"user"` or `false`. `false` keeps the meaning that it has had since 1.129. The record is
 written in all three cases, because updating, checking and undoing need it. For `"user"`:
 
+- **Everything in the drawer** (asked for by the user, 30 December 2026): a package that puts nothing outside the program's drawer is always of
+  this kind. `only_drawer()` in `settings.rs` decides it from the settings, and counts everything that the user can choose. Scripts,
+  commands, packs and downloads keep the uninstaller. The installer has a page of its own before "Ready", with the drawer and the
+  `[[settings]]` in it. The user decided that settings in the drawer don't bring the uninstaller back.
+- When an update of this kind follows a version with an uninstaller, the icon goes, and `SYS:Alpaca/Alpaca` too if nobody else needs it.
 - `SYS:Alpaca/Alpaca` isn't installed for it, and `UNINSTALL` only shows the list of what is outside the drawer: files, assigns,
   startup lines, variables and entries, not only files.
 - If its drawer is gone, the user has removed it. Then its record counts for nothing: a new installation can go anywhere, and

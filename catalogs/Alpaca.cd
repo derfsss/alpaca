@@ -560,11 +560,17 @@ Could not put back
 MSG_4342E71A (1128458010//)
 The installer does nothing else, so copying the files is enough.
 ;
+MSG_43515BD1 (1129405393//)
+Your settings and saved files are in this drawer too. If you want to keep them, first copy these to another place:
+;
 MSG_43A98955 (1135184213//)
 This drawer can't be used
 ;
 MSG_44253B6B (1143290731//)
 Program
+;
+MSG_444CEB4A (1145891658//)
+It has no uninstaller, because everything it installs is in this drawer. Only a small record of the installation stays in SYS:Alpaca. It does no harm.
 ;
 MSG_450B17E0 (1158354912//)
 Another installation is running, or this drawer can't be used
@@ -682,6 +688,9 @@ It is already installed somewhere else. Delete that first
 ;
 MSG_50010F72 (1342246770//)
 This Amiga doesn't have these files:
+;
+MSG_506885D4 (1349027284//)
+To uninstall %.200s later, delete its drawer:
 ;
 MSG_508D6E39 (1351446073//)
 Each part needs a drawer of its own, and this one is used twice
@@ -889,6 +898,9 @@ Changed, which is normal for settings: %s
 ;
 MSG_68A99F91 (1755946897//)
 The Amiga needs a cold restart to finish the installation, as if it was switched off and on. Save your work in other programs first.
+;
+MSG_68C910E7 (1758007527//)
+Uninstalling
 ;
 MSG_68D91832 (1759057970//)
 Stop|Continue

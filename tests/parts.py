@@ -21,7 +21,7 @@ files = [ {', '.join('{ from = "%s", to = "%s" }' % f for f in files)} ]
 ''')
     subprocess.run([alpaca, 'build', p, '-o', os.path.join(d, name), '--runtime', runtime], check=True)
 program = [('launcher', '{drawer}'), ('readme', '{drawer}')]
-drawers = '[[drawer]]\npath = "{drawer}/roms"\n[[drawer]]\npath = "{drawer}/games"\n[[settings]]\npath = "{drawer}/user"\n'
+drawers = '[[drawer]]\npath = "{drawer}/roms"\n[[drawer]]\npath = "{drawer}/games"\n[[settings]]\npath = "{drawer}/user"\n[[leftover]]\npath = "ENVARC:alpacatest-none"\n'   # something outside the drawer, so that there is an uninstaller
 part = '[part_of]\nid = "org.alpaca.parts.game"\nname = "Parts game"\nfile = "launcher"\n[output]\nname = "Parts-%s"\n'
 make('game', 'game', '2.7.0', program, drawers)
 make('game2', 'game', '2.7.1', program, drawers)

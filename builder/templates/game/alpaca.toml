@@ -39,7 +39,7 @@ path = "{drawer}/saves"
 [[settings]]                    # the user's own. Updating leaves it alone, and uninstalling asks
 path = "{drawer}/saves"
 
-[[icon]]                        # with any [[icon]] there is also one that uninstalls
+[[icon]]                        # with something outside the drawer, there is also one that uninstalls
 for = "{drawer}"
 picture = "art/drawer.png"
 
