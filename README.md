@@ -295,6 +295,7 @@ backups = true                  # files of others that are replaced, changed or 
                                 # With "ask", the user chooses: beside the new ones, in a drawer, or not at all
 place = "SYS:Documentation"     # the drawer always goes here, so the user isn't asked
 uninstall = false               # the Amiga may not start without it, so Alpaca refuses to uninstall it
+# uninstall = "user"            # no uninstaller: the user deletes it by hand, and the last page says what is outside its drawer
 ```
 
 ### Settings with new names

@@ -66,6 +66,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
 enum { KEEP_SETTINGS, REMOVE_SETTINGS, COPY_SETTINGS };          /* the last copies them to a new drawer, then removes them */
 /* Files in C:, LIBS: and so on. The user decides about each, because other programs may need them. */
 typedef struct { const char *path; int before, changed; Text others; } Shared;    /* there before the installation; changed since; who else has it */
+int by_hand_list(const Record *r, Text *t);                       /* what is outside the drawer, a line for each. Returns how many */
 int job_shared(const Job *o, const char *id, uint32_t i, Shared *s);    /* i counts from 0 to old.nshared + old.nfound. 0: nothing to ask about this one */
 extern const uint8_t REMOVE_SHARED[];                            /* all that nothing speaks against */
 /* remove: for each of them, 1 to remove it; or REMOVE_SHARED; or NULL, and they stay. */

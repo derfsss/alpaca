@@ -147,7 +147,7 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
     ix.sha(runtime);
     let p = &s.package;
     for t in [amiga_text(&p.id)?, shown(&p.name)?, amiga_text(&p.version)?, amiga_text(&p.drawer)?, amiga_text(p.place.as_deref().or(p.suggest.as_deref()).unwrap_or(""))?] { ix.str(&t) }
-    ix.n(1, match &p.backups { crate::settings::Backups::Fixed(b) => *b as u64, _ => 1 | 4 } | (!p.uninstall as u64) << 1 | (p.suggest.is_some() as u64) << 3);
+    ix.n(1, match &p.backups { crate::settings::Backups::Fixed(b) => *b as u64, _ => 1 | 4 } | ((p.uninstall == crate::settings::Uninstall::Fixed(false)) as u64) << 1 | (p.suggest.is_some() as u64) << 3 | (p.uninstall.by_user() as u64) << 4);
     let (id, name, file) = s.part_of.as_ref().map_or(("", "", ""), |h| (&h.id, &h.name, &h.file));
     for t in [amiga_text(id)?, shown(name)?, amiga_text(file)?] { ix.str(&t) }
     ix.n(4, all.chunks(BLOCK).count() as u64);

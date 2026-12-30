@@ -592,6 +592,18 @@ static const char *end_text(const char *err)
             text_add(&page_text, "%s", list.s ? list.s : "");
         }
         text_free(&list);
+        Record now;
+        if (pkg->flags & BY_HAND && record_read(pkg->id, &now) == 1) {
+            view_add(&page_text, 'H', tr("If you want to remove it later"));
+            view_add(&page_text, 'p', tr("This program has no uninstaller. Delete its drawer."));
+            if (by_hand_list(&now, &list)) {
+                view_add(&page_text, 'p', tr("It also has these outside its drawer. Other programs may use the files too:"));
+                for (char *s = list.s, *e; s && *s; s = e + 1) { e = s + strcspn(s, "\n"); *e = 0; view_add(&page_text, 'l', s); }
+            }
+            record_free(&now);
+            text_free(&list);
+        }
+        IDOS->SetIoErr(0);
     }
     if (last_notes.s) text_add(&page_text, "%s", last_notes.s);
     return page_text.bad ? "p-\n" : page_text.s;

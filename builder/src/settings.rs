@@ -69,9 +69,9 @@ pub struct Package {
     /// With "ask", the user chooses: beside the new files, in a drawer, or not at all.
     #[serde(default)]
     pub backups: Backups,
-    /// For what the Amiga may need to start, such as a graphics driver.
-    #[serde(default = "yes")]
-    pub uninstall: bool,
+    /// true, "user" (no uninstaller: the user deletes it by hand), or false for what the Amiga may need to start.
+    #[serde(default)]
+    pub uninstall: Uninstall,
     /// Given to every file. Without it each file keeps its own date.
     pub date: Option<toml::value::Datetime>,
     /// An icon in the drawer that uninstalls. Without this setting, there is one if there is any [[icon]].
@@ -91,6 +91,17 @@ pub struct Package {
 #[serde(untagged)]
 pub enum Backups { Fixed(bool), Word(String) }
 impl Default for Backups { fn default() -> Self { Backups::Fixed(false) } }
+
+/// true, false or "user".
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(untagged)]
+pub enum Uninstall { Fixed(bool), Word(String) }
+impl Default for Uninstall { fn default() -> Self { Uninstall::Fixed(true) } }
+impl Uninstall {
+    /// Alpaca does it, with its icon or in the Shell.
+    pub fn by_alpaca(&self) -> bool { *self == Uninstall::Fixed(true) }
+    pub fn by_user(&self) -> bool { matches!(self, Uninstall::Word(_)) }
+}
 
 /// A program in Workbench's context menu, if the user has the commodity ContextMenus.
 #[derive(Deserialize, Debug)]
@@ -529,7 +540,8 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     }
     if matches!(&p.backups, Backups::Word(w) if w != "ask") { return Err("package.backups can be true, false or \"ask\"".into()) }
     if p.instructions && p.manual.is_some() { return Err("package.instructions lets Alpaca write the text that package.manual has. Use only one of them".into()) }
-    if !p.uninstall && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
+    if matches!(&p.uninstall, Uninstall::Word(w) if w != "user") { return Err("package.uninstall can be true, false or \"user\"".into()) }
+    if !p.uninstall.by_alpaca() && p.uninstall_icon == Some(true) { return Err("package.uninstall_icon needs uninstall = true".into()) }
     if let Some(n) = &s.output.name { check_part(&format!("Install_{n}"))?; }
     let installer = crate::format::installer_name(&s).to_lowercase();
     let mut names = vec![format!("{installer}.info"), installer];

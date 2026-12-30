@@ -1105,7 +1105,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         }
         IDOS->SetIoErr(0);
         if (to && !same_name(o->drawer, o->old.drawer))
-            return fail("It is already installed somewhere else. Uninstall that first", o->old.drawer);
+            return fail(o->old.by_hand ? "It is already installed somewhere else. Delete that first" : "It is already installed somewhere else. Uninstall that first", o->old.drawer);
         strlcpy(o->drawer, o->old.drawer, sizeof o->drawer);
         if (version_compare(o->old.version, p->version) > 0 && !(how & OLDER_TOO)) return IS_OLDER;
     }
@@ -1144,6 +1144,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
     for (uint32_t i = 0; i < p->ncomponents; i++) text_add(&o->record, "part %d %s\n", selected[i] != 0, p->components[i].id);
     if (*p->home_id) text_add(&o->record, "home %s\n", p->home_id);
     if (p->flags & PERMANENT) text_add(&o->record, "permanent yes\n");
+    if (p->flags & BY_HAND) text_add(&o->record, "byhand yes\n");
     form_record(&o->record);
     if ((err = choices_place(p, selected, o->drawer))) return err;
     choices_record(p, selected, &o->record);
@@ -1233,7 +1234,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         if (o->j.list[i].kind == MAKE_DRAWER) text_add(&o->record, "made %s\n", o->j.list[i].path);
     plan_drawers(&o->j, SHARED);
     plan_drawers(&o->j, o->record_file);
-    if ((err = plan_shared(p, &o->j, &o->runtime))) return err;
+    if (!(p->flags & BY_HAND) && (err = plan_shared(p, &o->j, &o->runtime))) return err;
     journal_add(&o->j, look(o->record_file, NULL) ? MOVE_AWAY : MAKE_FILE, o->record_file);
     if (o->j.bad || o->record.bad) return NO_MEMORY;
     IDOS->SetIoErr(0);
@@ -1357,12 +1358,52 @@ static const char *check_copy(Job *o, const char *to)
     return bad ? fail("The copy can't be in the drawer that is uninstalled", o->copy_to) : NULL;
 }
 
+/* What a program without an uninstaller has outside its drawer, for the user who deletes it by hand. A line for each. */
+int by_hand_list(const Record *r, Text *t)
+{
+    int n = 0;
+    for (uint32_t i = 0; i < r->nshared; i++, n++) text_add(t, "%s\n", r->shared[i] + 65);
+    for (uint32_t i = 0; i < r->nfiles; i++) if (strchr(r->files[i].name, ':')) { text_add(t, "%s\n", r->files[i].name); n++; }
+    for (uint32_t i = 0; i < r->nsettings; i++) if (strchr(r->settings[i], ':') && !record_find(r, r->settings[i])) { text_add(t, "%s\n", r->settings[i]); n++; }
+    for (uint32_t i = 0; i < r->nowns; i++, n++) text_add(t, "%s\n", strchr(r->owns[i], ' ') + 1);
+    if (r->startup) { text_add(t, translate("the lines from ;BEGIN %s to ;END %s in S:User-Startup"), r->startup, r->startup); text_add(t, "\n"); n++; }
+    for (uint32_t i = 0; i < r->nentries; i++, n++) {
+        const char *e = r->entries[i], *name = strchr(e, '\t') + 1;
+        char only[100];
+        snprintf(only, sizeof only, "%.*s", (int)strcspn(name, "\t"), name);
+        text_add(t, translate(*e == 'm' ? "\"%s\" in Workbench's context menu" : *e == 'd' ? "\"%s\" in AmiDock" : "\"%s\" in SYS:Prefs/URL"), only);
+        text_add(t, "\n");
+    }
+    return n;
+}
+static const char *say_by_hand(const Record *r)
+{
+    static char why[PATHLEN + 3000];
+    Text t = {0};
+    int n = by_hand_list(r, &t);
+    if (t.bad) { text_free(&t); return NO_MEMORY; }
+    size_t k = snprintf(why, sizeof why, translate("This program has no uninstaller. To remove it, delete its drawer: %.1000s"), r->drawer);
+    if (n) snprintf(why + k, sizeof why - k, "\n%s\n%.2500s", translate("It also has these outside its drawer. Other programs may use the files too:"), t.s);
+    text_free(&t);
+    return why;
+}
+
+/* Records of programs that the user has deleted by hand. */
+static Job *forget_in;
+static void forget_one(const char *id, const Record *r)
+{
+    char path[256];
+    if (!r || !record_gone(r)) return;
+    record_path(id, path, sizeof path);
+    if (!same_name(path, forget_in->record_file)) journal_add(&forget_in->j, MOVE_AWAY, path);
+}
+
 /* The packages that are in the drawer of this one. */
 static struct { const char *id; Text names; } home_of;
 static void add_part(const char *id, const Record *r)
 {
     (void)id;
-    if (r && r->home && !strcmp(r->home, home_of.id)) text_add(&home_of.names, "%s%s", home_of.names.len ? ", " : "", r->name);
+    if (r && r->home && !r->by_hand && !strcmp(r->home, home_of.id)) text_add(&home_of.names, "%s%s", home_of.names.len ? ", " : "", r->name);
 }
 
 static struct { const char *id, *path; Text *names; } user_of;
@@ -1415,6 +1456,11 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     if (had < 0) return record_bad(had, id);
     if (r->permanent) return "This can't be uninstalled, because this Amiga may need it to start.";
     strlcpy(o->drawer, r->drawer, sizeof o->drawer);
+    if (r->by_hand && !record_gone(r)) return say_by_hand(r);
+    if (r->by_hand) {                                            /* nothing is left but the record */
+        journal_add(&o->j, MOVE_AWAY, o->record_file);
+        return o->j.bad ? NO_MEMORY : NULL;
+    }
     o->restart = r->restart;
     home_of.id = id; home_of.names = (Text){0};
     record_each(add_part);
@@ -1488,6 +1534,8 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     if (r->startup && (err = plan_startup(o, r->startup, NULL))) return err;
     if ((err = plan_entries(o))) return err;
     journal_add(&o->j, MOVE_AWAY, o->record_file);
+    forget_in = o;
+    record_each(forget_one);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);
     for (uint32_t i = r->ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);
     return o->j.bad || o->where.bad ? NO_MEMORY : NULL;

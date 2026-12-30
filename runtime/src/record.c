@@ -46,6 +46,7 @@ int record_read(const char *id, Record *r)
         else if (!strcmp(line, "startup")) r->startup = v;
         else if (!strcmp(line, "restart")) r->restart = !strcmp(v, "cold") ? RESTART_COLD : RESTART_WARM;
         else if (!strcmp(line, "permanent")) r->permanent = 1;
+        else if (!strcmp(line, "byhand")) r->by_hand = 1;
         else if (!strcmp(line, "settings")) r->settings[r->nsettings++] = v;
         else if (!strcmp(line, "own") && strchr(v, ' ')) r->owns[r->nowns++] = v;
         else if (!strcmp(line, "backups")) r->backups = v;
@@ -141,7 +142,17 @@ static void list_one(const char *id, const Record *r)
     else printf("%-30s (%s)\n", id, translate(record_state == -2 ? "installed by a newer version of Alpaca" : "its record is damaged"));
 }
 void record_list(void) { if (!record_each(list_one)) puts(translate("Alpaca has installed nothing.")); }
-int record_count(void) { return record_each(NULL); }
+static int need_alpaca;
+static void count_one(const char *id, const Record *r) { (void)id; need_alpaca += !r || !r->by_hand; }
+int record_count(void) { need_alpaca = 0; record_each(count_one); return need_alpaca; }
+/* Only if its disk is there: otherwise the drawer may be on a disk that isn't in the drive. */
+int record_gone(const Record *r)
+{
+    char v[256];
+    int gone = r->by_hand && !look(r->drawer, NULL) && volume_of(r->drawer, v, sizeof v) && look(v, NULL) != NOTHING;
+    IDOS->SetIoErr(0);
+    return gone;
+}
 
 int version_compare(const char *a, const char *b)
 {

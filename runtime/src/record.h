@@ -17,6 +17,7 @@ typedef struct {
     const char *backups;         /* what the user chose: beside, none or a drawer. Or NULL */
     const char *home;            /* the id of the program whose drawer it is in, or NULL */
     int permanent;               /* it can't be uninstalled */
+    int by_hand;                 /* it has no uninstaller: the user deletes it */
     int restart;                 /* what the package asks for, also after uninstalling, or 0 */
     const char *startup;         /* the name of its block in S:User-Startup, or NULL */
     uint32_t nfiles, ndrawers, nparts, nassigns, nshared, nfound, nvalues, nsettings, nentries, nowns;
@@ -31,6 +32,7 @@ void record_free(Record *r);
 void record_start(Text *t, const char *name, const char *version, const char *drawer);
 void record_list(void);
 int record_each(void (*use)(const char *id, const Record *r));    /* r is NULL if it is damaged. Returns how many */
-int record_count(void);
+int record_count(void);                                        /* those that Alpaca can uninstall */
+int record_gone(const Record *r);                              /* the user has deleted it by hand */
 int version_compare(const char *a, const char *b);             /* major.minor or major.minor.patch, as numbers */
 #endif

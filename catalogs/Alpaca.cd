@@ -74,6 +74,9 @@ This component can't be used on this Amiga. LIST shows them all.
 MSG_08CFBDBF (147832255//)
 It has to be installed in the drawer of %.100s: %s
 ;
+MSG_08E4388D (149174413//)
+the lines from ;BEGIN %s to ;END %s in S:User-Startup
+;
 MSG_09656481 (157639809//)
 %.300s has been uninstalled.
 ;
@@ -188,6 +191,9 @@ any place you like, for example Work:
 MSG_182ADA6F (405461615//)
 This file was not written correctly
 ;
+MSG_186703F7 (409404407//)
+"%s" in Workbench's context menu
+;
 MSG_18A85258 (413684312//)
 The drawer that %.100s is in:
 ;
@@ -224,6 +230,9 @@ From an older version, and no longer needed: %s
 MSG_1D85C12B (495305003//)
 This seems to be installed already. Please check if it is the right one:
 ;
+MSG_1DA87401 (497579009//)
+If you want to remove it later
+;
 MSG_1DDCEF33 (501018419//)
 Copy of your settings: %s
 ;
@@ -253,6 +262,9 @@ Everything together needs a new or empty drawer, and this has something in it
 ;
 MSG_22D86807 (584607751//)
 Other programs may use it too, and may stop working without it. Alpaca can't find that out for certain, so it is your decision.
+;
+MSG_23655FF3 (593846259//)
+It also has these outside its drawer. Other programs may use the files too:
 ;
 MSG_237C3866 (595343462//)
 Choose...
@@ -428,6 +440,9 @@ The record of the installed version is damaged
 MSG_35064C6B (889605227//)
 The script changes a file that this installer changes already
 ;
+MSG_3516CBDE (890686430//)
+"%s" in AmiDock
+;
 MSG_36D9B8FA (920238330//)
 Checking the installer
 ;
@@ -445,6 +460,9 @@ Files: %lu new, %lu replaced, %lu removed. %s will be written.
 ;
 MSG_392072FB (958427899//)
 This can't be added to the context menu, because there is no place for it: %s
+;
+MSG_39E33CA7 (971193511//)
+This program has no uninstaller. Delete its drawer.
 ;
 MSG_3A79652A (981034282//)
 This was installed by a newer version of Alpaca, so this version can't change it
@@ -499,6 +517,9 @@ Files that are replaced or removed:
 ;
 MSG_40294E23 (1076448803//)
 %.60s is needed, and this Amiga doesn't have it.
+;
+MSG_40EE7F1F (1089371935//)
+"%s" in SYS:Prefs/URL
 ;
 MSG_423BE444 (1111221316//)
 _Cancel
@@ -622,6 +643,9 @@ No file of this installer fits that. LIST shows them all.
 ;
 MSG_4FA8A3BA (1336452026//)
 C_lose
+;
+MSG_4FE19902 (1340184834//)
+It is already installed somewhere else. Delete that first
 ;
 MSG_50010F72 (1342246770//)
 This Amiga doesn't have these files:
@@ -847,6 +871,9 @@ These files (%lu) are in places that all programs use:\n%.2500s\nOther programs 
 ;
 MSG_6D3FB3E7 (1832891367//)
 I _agree
+;
+MSG_707D4754 (1887258452//)
+This program has no uninstaller. To remove it, delete its drawer: %.1000s
 ;
 MSG_709CA778 (1889314680//)
 The window could not be opened.

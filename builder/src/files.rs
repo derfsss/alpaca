@@ -199,7 +199,7 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         add(component, name, 2, icon::make(&icon).map_err(whom)?)?;
     }
     // A program that is used from Workbench is uninstalled from there too.
-    if s.package.uninstall_icon.unwrap_or(s.package.uninstall && !s.icons.is_empty()) {
+    if s.package.uninstall_icon.unwrap_or(s.package.uninstall.by_alpaca() && !s.icons.is_empty()) {
         let icon = Icon { kind: Type::Project, picture: builtin(crate::UNINSTALL)?, selected: None, tool: "SYS:Alpaca/Alpaca", tooltypes: &[], stack: 131072 };
         add(0xffff, b"Uninstall".to_vec(), 2, format!("alpaca-uninstall {}\n", s.package.id).into_bytes())?;
         add(0xffff, b"Uninstall.info".to_vec(), 2, icon::make(&icon)?)?;

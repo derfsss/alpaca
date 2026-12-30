@@ -309,7 +309,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
     if get(f.p, "package.place").is_empty() && !pack || !get(f.p, "package.suggest").is_empty() { f.text(ui, "package.suggest", "Suggested place", "For a program that people expect somewhere else, such as SYS:. The user can choose another", "Work:", false) }
     f.choice(ui, "package.backups", "Replaced files", "Files of other programs that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
     f.choice(ui, "package.restart", "Restart", "", &[("auto", "Only if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
-    f.check(ui, "package.uninstall", "The program can be uninstalled", "Switch this off only for files that the Amiga may need to start, such as a graphics driver", true);
+    f.choice(ui, "package.uninstall", "Uninstalling", "\"Not possible\" is only for files that the Amiga may need to start, such as a graphics driver", &[("true", "Alpaca removes the program"), ("user", "No uninstaller: the user deletes it by hand"), ("false", "Not possible")]);
 }
 
 fn files(ui: &mut Ui, f: &mut Form) {
@@ -552,7 +552,7 @@ fn look(ui: &mut Ui, f: &mut Form) {
     f.file(ui, "look.banner", "Banner", "A PNG across the top of the window, 680 pixels wide or a little more", false);
     f.file(ui, "look.icon", "Installer's icon", "A PNG for the icon in the .lha. Without it, there is one that Alpaca brings", false);
     react::title(ui, "Icons");
-    if yes(f.p, "package.uninstall") != Some(false) { let usual = count(f.p, "icon") > 0; f.check(ui, "package.uninstall_icon", "An icon that uninstalls the program", "In its drawer", usual) }
+    if matches!(get(f.p, "package.uninstall").as_str(), "" | "true") { let usual = count(f.p, "icon") > 0; f.check(ui, "package.uninstall_icon", "An icon that uninstalls the program", "In its drawer", usual) }
     weak(ui, "Made on the user's Amiga, for the drawer and for programs that don't bring their own.");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.for")), get(p, &format!("{at}.picture"))], name: format!("Icon for {}", get(p, &format!("{at}.for"))), ..Default::default() };
     let (add, i) = f.list(ui, "icon", "icon", 129.0, &[("For", 1.0), ("Picture", 1.0)], &line, &["Add"]);

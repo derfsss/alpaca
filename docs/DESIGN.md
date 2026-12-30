@@ -277,6 +277,51 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 - A file the user has changed is kept.
 - If the Amiga has to be restarted, the last page offers it. See below.
 
+### What uninstalling does (decided 30 December 2026, not built yet)
+
+**Three kinds of package.** The developer chooses one:
+
+| Uninstalling | For | What the user gets |
+|---|---|---|
+| By Alpaca (usual) | Most programs | The Uninstall icon, and `UNINSTALL` in the Shell |
+| By the user | Developers who don't want an uninstaller | No icon. The last page and `INSTALLED` say that the user removes it by hand, and list what is outside the drawer |
+| Not possible | What the Amiga may need to start | As `uninstall = false` today |
+
+In the file it is `uninstall = true`, `"user"` or `false`. `false` keeps the meaning that it has had since 1.129. The record is
+written in all three cases, because updating, checking and undoing need it. For `"user"`:
+
+- `SYS:Alpaca/Alpaca` isn't installed for it, and `UNINSTALL` only shows the list of what is outside the drawer: files, assigns,
+  startup lines, variables and entries, not only files.
+- If its drawer is gone, the user has removed it. Then its record counts for nothing: a new installation can go anywhere, and
+  that record is replaced. Uninstalling another package drops such a record too.
+- It doesn't keep the program whose drawer it is in from being uninstalled.
+
+**Remove, ask or keep.** For each thing outside the program's drawer: files, assigns, startup lines, variables, entries in menus,
+AmiDock and the list of web programs. Without a choice, everything is as before: entries, assigns and lines go, and shared files are asked
+about, or stay in the Shell. *Remove*: it goes. *Ask* is a tick box, with the developer's reason. *Keep* stays, and the
+last page says so. Special drawers still need the user's agreement. In the Shell, what would be asked stays unless the user says otherwise.
+A file is only asked about once, either as a tick box or in the questions about shared files.
+
+The record has the choice, the reason in the language of the installation, and the things that Alpaca didn't install, because
+`SYS:Alpaca/Alpaca` has nothing else to go by. These lines are only written if a package uses them, since an older Alpaca refuses a
+record with lines that it doesn't know. If a new version no longer has an item with *ask* or *keep*, the update leaves it there and the
+record keeps it, so that the question comes when uninstalling.
+
+**Things that Alpaca didn't install.** The developer can list what the program itself or an older version made. The user sees
+these apart from the rest, and none is ticked at first, because Alpaca can't know whose they are.
+
+**New kinds of change:**
+
+- `ENVARC:AppDir`: AmigaOS writes a file for each program that was started, with the program's drawer in it. One is only
+  removed if its name is that of a file that this package installed, and the drawer in it is that file's drawer. The entry has the name of the
+  device (`DH0:Alpaca`), so the drawers are compared by their locks, before anything is removed. It goes from `ENV:` too.
+- Start with Workbench: an entry in `ENVARC:Sys/wbstartup.prefs`, if the user agrees when installing. An icon in
+  `SYS:WBStartup` wasn't started on AmigaOS 4.1 Final Edition Update 3 (tried once, on QEMU). If the file isn't built as expected, it isn't touched, because AmiDock and others are started from it.
+- Lines in `S:User-Startup`, `S:Network-Startup` and `S:Startup-Sequence`, between marks. The user sees the lines and agrees. In
+  `Startup-Sequence` the developer names the line that they go before or after. Without that line, nothing is changed. A copy of the old
+  file is kept. Studio warns that a wrong line can keep the Amiga from starting.
+- Lines that a script adds to files of others are recorded, and taken out if they are still the same. If not, they stay and are listed.
+
 ### Files that belong to others
 
 System software, such as a graphics driver, has to replace, change and remove files that it didn't install. Added on

@@ -114,7 +114,10 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     t += &numbered(steps);
     if s.scripts.file.is_some() { t += "The installer also has a script, which can do more, depending on the Amiga. That\ncan't be described here, so use the installer if you can.\n\n" }
     t += "REMOVING\n\n";
-    if p.uninstall {
+    if p.uninstall.by_user() {
+        t += "There is no uninstaller, also if the installer did the work.\n\n";
+        t += &numbered(undo);
+    } else if p.uninstall.by_alpaca() {
         let icon = p.uninstall_icon.unwrap_or(!s.icons.is_empty());
         t += &format!("Only do this if you installed it by hand. If the installer did it, start\n{}.\nIt knows what was changed.\n\n", if icon { "\"Uninstall\" in the program's drawer, or the program Alpaca in SYS:Alpaca" } else { "the program Alpaca in the drawer SYS:Alpaca" });
         t += &numbered(undo);

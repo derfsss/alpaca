@@ -634,6 +634,8 @@ fn files_of_others() {
     error(&d, &with("place = \"Work:\"", "{ from = \"p\" }"), "system place");
     error(&d, &with("place = \"SYS:a//b\"", "{ from = \"p\" }"), "valid file");
     error(&d, &with("uninstall = false\nuninstall_icon = true", "{ from = \"p\" }"), "uninstall_icon");
+    error(&d, &with("uninstall = \"user\"\nuninstall_icon = true", "{ from = \"p\" }"), "uninstall_icon");
+    error(&d, &with("uninstall = \"never\"", "{ from = \"p\" }"), "package.uninstall can be");
 }
 
 /// Buttons that can be seen at the same time need different keys.
