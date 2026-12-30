@@ -52,7 +52,7 @@ That still works for some programs, and if yours is one of them, a plain archive
 
 Copying these by hand is easy to get wrong. A file in the wrong place means that the program doesn't start. An old library copied over a newer one can break other programs. And when the program's drawer is deleted, everything outside it stays behind.
 
-An installer puts each file in its place, never replaces a newer library with an older one, and remembers what it did. So it can also remove it again.
+An installer puts each file in its place, keeps a newer library that is already there (unless you set it to always replace), and remembers what it did. So it can also remove it again.
 
 ### Why not use the standard Installer?
 
