@@ -30,6 +30,22 @@ Every installer that you build can also:
 
 You can use Alpaca Studio for programs, games, Shell commands, libraries, add-ons and documents.
 
+### Why not use the standard Installer?
+
+AmigaOS has its own installer program, called Installer. It runs a script that the developer writes. It is a good tool, and many programs use it. This is what an installer built with Alpaca does better:
+
+- **No programming.** Installer needs a script in its own language. In Alpaca Studio you choose files and fill in forms. A script is possible, but most programs don't need one.
+- **One file.** Installer needs the script and all files unpacked beside it. An Alpaca installer is a single compressed file that the user double-clicks.
+- **Better pages.** Installer shows plain text in one font, and leaves out lines that don't fit on the page. Alpaca pages have headings, bold text, pictures and links, and long text scrolls. You see every page in the preview while you write it.
+- **Everything is put back.** If something goes wrong, if the user cancels, or even if the power fails, Alpaca restores the files and settings that it had changed. With Installer, every script has to do this itself.
+- **Uninstalling is included.** Your program gets an Uninstall icon. It removes what was installed, and asks what to do with the user's settings. Installer has no function for this.
+- **Safe updates.** Alpaca remembers what it installed. An update replaces the old files, removes those that are no longer needed, and keeps files that the user has changed.
+- **Every file is checked.** After copying, each file is read again and compared. Later, the user can check the whole installation in the Shell.
+- **Clear about what is missing.** Before it changes anything, the installer lists the libraries that the user still needs, and says where to get them.
+- **The user stays in control.** Nothing goes into a special drawer such as `LIBS:` or `C:` until the user has seen the list of files and agreed to it.
+
+**When Installer is the better choice:** if your program is also for AmigaOS 3, or for a version before AmigaOS 4.1 Final Edition Update 3. Alpaca's installers don't run there. Installer is also part of AmigaOS, so it adds nothing to your package, while each Alpaca installer has about 750 KB of its own.
+
 ## Before you start
 
 ### What you need
