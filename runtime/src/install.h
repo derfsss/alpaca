@@ -39,6 +39,8 @@ typedef struct {
     char keep_in[PATHLEN];       /* the new drawer for the files that are replaced, if the user wants one */
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;
+    const uint8_t *picks;        /* when uninstalling: 1 for each choice in the record that the user wants removed, or NULL */
+    Text variables;              /* names in ENV: that go when all is certain, a line for each */
     Text appdirs;                /* names in ENV:AppDir that go when all is certain, a line for each */
     Text where;                  /* and where they are, a line for each place */
     char copy_to[PATHLEN];
@@ -70,8 +72,21 @@ typedef struct { const char *path; int before, changed; Text others; } Shared;  
 int by_hand_list(const Record *r, Text *t);                       /* what is outside the drawer, a line for each. Returns how many */
 int job_shared(const Job *o, const char *id, uint32_t i, Shared *s);    /* i counts from 0 to old.nshared + old.nfound. 0: nothing to ask about this one */
 extern const uint8_t REMOVE_SHARED[];                            /* all that nothing speaks against */
-/* remove: for each of them, 1 to remove it; or REMOVE_SHARED; or NULL, and they stay. */
-const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove);
+/* The things that the package has a choice for. i counts from 0 to old.nchoices. */
+typedef struct {
+    char what;                   /* as in the record */
+    int question;                /* the user is asked: always for a and x, and for r if it is in a place that all programs use */
+    int before, changed;         /* as in Shared */
+    const char *reason;          /* the developer's, or "" */
+    Text name, others;
+} Asked;
+int job_choice(const Job *o, const char *id, uint32_t i, Asked *a);      /* 0: it isn't there. Free name and others in any case */
+int job_question(const Record *r, uint32_t i);                    /* only whether it is one */
+/* For UNINSTALL in the Shell: "ALL" that nothing speaks against, or numbers as job_uninstall() shows them. picks is for the caller to free. */
+const char *job_picks(const char *id, const char *list, uint8_t **picks);
+/* remove: for each of the shared files, 1 to remove it; or REMOVE_SHARED; or NULL, and they stay. Those with a choice don't count.
+   picks: the same for the choices. It has to stay until job_run(). */
+const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove, const uint8_t *picks);
 /* Compares what was installed with its record. Says which files are missing or changed, and returns NULL if none is. */
 const char *verify(const char *id);
 void job_show(const Job *o);

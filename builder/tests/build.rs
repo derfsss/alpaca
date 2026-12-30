@@ -848,3 +848,35 @@ fn starts_with_workbench() {
     assert!(notes("").contains("DONOTWAIT"));
     assert!(!notes("[[icon]]\nfor = \"{drawer}/p\"\npicture = \"i.png\"\ntooltypes = [\"donotwait\"]\n").contains("DONOTWAIT"));
 }
+
+/// What uninstalling does with single things outside the drawer.
+#[test]
+fn choices_for_uninstalling() {
+    let d = folder("choices", &[("p", b"x"), ("l/a.library", b"a"), ("l/b.library", b"b")]);
+    let file = |more: &str| format!("{{ from = \"p\" }}, {{ from = \"l/*\", to = \"LIBS:\", {more} }}");
+    let with = |head: &str, files: &str, more: &str| format!("{head}\n{}\n{more}", one(files));
+    let plain = "{ from = \"p\" }";
+    let has = |out: &[u8], t: &[u8]| out.windows(t.len()).any(|w| w == t);
+    let out = make(&d, &with("", &file("uninstall = \"ask\", reason = \"Game two needs it\""), "[[variable]]\nname = \"A/b\"\nvalue = \"1\"\nuninstall = \"remove\"\n[[assign]]\nname = \"MY:\"\npath = \"SYS:Prefs\"\nuninstall = \"keep\"\n[[leftover]]\npath = \"ENVARC:Old\"\n")).unwrap();
+    for t in [&b"Game two needs it\0\0\x0faLIBS:a.library\0"[..], b"aLIBS:b.library", b"rENVARC:A/b", b"kline Assign >NIL: MY: \"SYS:Prefs\"", b"xENVARC:Old"] { assert!(has(&out, t), "{}", String::from_utf8_lossy(t)) }
+    // Without a choice nothing is in the package, and "remove" is what happens to an entry anyway.
+    let menu = "[[menu]]\nname = \"P\"\nprogram = \"{drawer}/p\"\n";
+    let count = |out: &[u8]| out.windows(3).filter(|w| *w == b"\x17\xff\xff" || *w == b"\x17\0\0").count();
+    assert_eq!(count(&make(&d, &with("", plain, menu)).unwrap()), count(&make(&d, &with("", plain, &format!("{menu}uninstall = \"remove\"\n"))).unwrap()));
+    error(&d, &with("", plain, &format!("{menu}uninstall = \"ask\"\n")), "needs the program's drawer");
+    error(&d, &with("", plain, "[[startup]]\nline = \"Run {drawer}/p\"\nuninstall = \"keep\"\n"), "needs the program's drawer");
+    error(&d, &with("", plain, &format!("{menu}reason = \"x\"\n")), "reason needs uninstall");
+    error(&d, &with("", "{ from = \"p\", uninstall = \"ask\" }", ""), "outside the program's own drawer");
+    error(&d, &with("", plain, "[[write]]\nfile = \"{drawer}/x\"\ntext = \"\"\nuninstall = \"keep\"\n"), "outside the program's own drawer");
+    error(&d, &with("uninstall = false", &file("uninstall = \"ask\""), ""), "can't be uninstalled");
+    make(&d, &with("uninstall = \"user\"", &file("uninstall = \"ask\""), "")).unwrap();
+    error(&d, &with("", &file(&format!("uninstall = \"ask\", reason = \"{}\"", "x".repeat(201))), ""), "200 characters");
+    error(&d, &with("", plain, "[[variable]]\nname = \"A/b\"\nvalue = \"1\"\nuninstall = \"ask\"\n[[settings]]\npath = \"ENVARC:A\"\n"), "ask about it once");
+    let left = |p: &str| format!("[[leftover]]\npath = \"{p}\"\n");
+    for (p, why) in [("ENVARC:Sys", "belongs to AmigaOS"), ("SYS:Libs", "belongs to AmigaOS"), ("{drawer}/x", "[[settings]]"), ("Work:x", "has to start with"), ("LIBS:a.library", "already"), ("S:User-Startup", "starts with it")] { error(&d, &with("", &file("uninstall = \"ask\""), &left(p)), why) }
+    error(&d, &with("", plain, &(left("ENVARC:Old") + &left("ENVARC:old/x"))), "twice");
+    // The text for installing by hand says the same.
+    std::fs::write(d.join("alpaca.toml"), format!("[package]\nid = \"org.x\"\nname = \"X\"\nversion = \"1.1\"\ndrawer = \"X\"\n{}", with("", &file("uninstall = \"ask\", reason = \"Game two needs it\""), &left("ENVARC:Old")))).unwrap();
+    let t = alpaca::instructions(&d.join("alpaca.toml")).unwrap();
+    assert!(t.contains("Think about these") && t.contains("Game two needs it") && t.contains("older version may have made these") && t.contains("ENVARC:Old"), "{t}");
+}

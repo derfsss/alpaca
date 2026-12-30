@@ -277,7 +277,10 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 - A file the user has changed is kept.
 - If the Amiga has to be restarted, the last page offers it. See below.
 
-### What uninstalling does (decided 30 December 2026, not built yet)
+### What uninstalling does (decided 30 December 2026)
+
+Built: the three kinds of package, remove/ask/keep, the things that Alpaca didn't install, `ENVARC:AppDir`, and Start with
+Workbench. Not built yet: lines in `S:Network-Startup` and `S:Startup-Sequence`, and taking out what scripts changed.
 
 **Three kinds of package.** The developer chooses one:
 
@@ -297,18 +300,25 @@ written in all three cases, because updating, checking and undoing need it. For 
 - It doesn't keep the program whose drawer it is in from being uninstalled.
 
 **Remove, ask or keep.** For each thing outside the program's drawer: files, assigns, startup lines, variables, entries in menus,
-AmiDock and the list of web programs. Without a choice, everything is as before: entries, assigns and lines go, and shared files are asked
-about, or stay in the Shell. *Remove*: it goes. *Ask* is a tick box, with the developer's reason. *Keep* stays, and the
-last page says so. Special drawers still need the user's agreement. In the Shell, what would be asked stays unless the user says otherwise.
-A file is only asked about once, either as a tick box or in the questions about shared files.
+AmiDock, the list of web programs and the programs that start with Workbench. Without a choice, everything is as before: entries, assigns and lines go, and shared files are asked
+about, or stay in the Shell. *Remove*: it goes. A file in a place that all programs use still
+is in the list for the user, ticked at first if nothing speaks against it. *Ask* is a tick box, with the developer's reason. *Keep* stays, and the
+last page says so. In the Shell, what would be asked stays, and has a number for `REMOVE 1,3`. `REMOVE ALL` leaves what another
+program uses, what was there before, and what has changed. If a package has any choice, its other shared files are in the same
+list, so a file is only asked about once.
+
+What needs the program's drawer can't be asked about or kept: an entry or a line without its program is of no use. The builder says so.
+What stayed is asked about again after installing again, and then the user is told that it was there before.
 
 The record has the choice, the reason in the language of the installation, and the things that Alpaca didn't install, because
 `SYS:Alpaca/Alpaca` has nothing else to go by. These lines are only written if a package uses them, since an older Alpaca refuses a
 record with lines that it doesn't know. If a new version no longer has an item with *ask* or *keep*, the update leaves it there and the
-record keeps it, so that the question comes when uninstalling.
+record keeps it, so that the question comes when uninstalling. Startup lines are different: they are always those of the new version,
+because a line that was only changed would be there twice. A component that the user leaves out takes its entries with it, as before.
 
 **Things that Alpaca didn't install.** The developer can list what the program itself or an older version made. The user sees
-these apart from the rest, and none is ticked at first, because Alpaca can't know whose they are.
+these apart from the rest, and none is ticked at first, because Alpaca can't know whose they are. The builder refuses what
+belongs to AmigaOS. A drawer goes with all that is in it, except links.
 
 **New kinds of change:**
 

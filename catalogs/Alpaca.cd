@@ -17,8 +17,14 @@ This command did not work (%d): %s
 MSG_015C3116 (22819094//)
 A report for the author is in %s
 ;
+MSG_026C01C7 (40632775//)
+Other programs may use it too.
+;
 MSG_02A829F8 (44575224//)
 Version %.40s is installed, and it is newer.\nThis installer has version %.40s.
+;
+MSG_02BCE887 (45934727//)
+Stays, unless you add REMOVE %lu: %s%s
 ;
 MSG_02E1EC30 (48360496//)
 Drawer
@@ -185,6 +191,9 @@ The installer also has a script, which decides more while installing. It is in %
 MSG_176B5950 (392911184//)
 %lu bytes
 ;
+MSG_17C5DEB3 (398843571//)
+Not made by the installer:
+;
 MSG_17C79EE3 (398958307//)
 Could not replace
 ;
@@ -193,6 +202,9 @@ any place you like, for example Work:
 ;
 MSG_182ADA6F (405461615//)
 This file was not written correctly
+;
+MSG_18345B47 (406084423//)
+Remove too
 ;
 MSG_186703F7 (409404407//)
 "%s" in Workbench's context menu
@@ -220,6 +232,9 @@ Warning: this disk did not keep the comment of %s
 ;
 MSG_1BCB5050 (466309200//)
 %.200s has been installed. The documents are in %.1800s
+;
+MSG_1BE66F0B (468086539//)
+Stays: %s%s
 ;
 MSG_1C0E4D74 (470699380//)
 The files are in %s
@@ -284,6 +299,9 @@ There is a file with the name of a drawer
 MSG_24C1D2C2 (616682178//)
 Warning: this disk did not keep the protection bits of %s
 ;
+MSG_2571E656 (628221526//)
+"%s" in S:User-Startup
+;
 MSG_257440BE (628375742//)
 _Check
 ;
@@ -298,6 +316,9 @@ SET needs id=answer, and this can't be used
 ;
 MSG_26C8F99D (650705309//)
 The installer file could not be read.
+;
+MSG_26F19443 (653366339//)
+This has been kept:
 ;
 MSG_27491BF7 (659102711//)
 This address could not be opened:\n%s
@@ -470,6 +491,9 @@ This can't be added to the context menu, because there is no place for it: %s
 MSG_39E33CA7 (971193511//)
 This program has no uninstaller. Delete its drawer.
 ;
+MSG_3A342E47 (976498247//)
+This is a link, so it stays: %s
+;
 MSG_3A79652A (981034282//)
 This was installed by a newer version of Alpaca, so this version can't change it
 ;
@@ -641,6 +665,9 @@ Ready to install %s %s
 MSG_4E54B80B (1314174987//)
 Keep them in a drawer
 ;
+MSG_4E6A806F (1315602543//)
+Tick what should be removed too. The rest stays.
+;
 MSG_4F621B12 (1331829522//)
 SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.
 ;
@@ -694,6 +721,9 @@ MSG_53F03A72 (1408252530//)
 ;
 MSG_54BE1AA0 (1421744800//)
 _Later
+;
+MSG_54C82900 (1422403840//)
+REMOVE says what UNINSTALL takes away too: ALL, or the numbers that it shows with DRYRUN.
 ;
 MSG_551E0F99 (1428033433//)
 installed by a newer version of Alpaca
@@ -770,6 +800,9 @@ The installer can download these:
 MSG_5EABD477 (1588319351//)
 This can't be installed
 ;
+MSG_5EC614DD (1590039773//)
+Perhaps the program or an older version made it.
+;
 MSG_60942EF4 (1620324084//)
 Drawer for %.100s:
 ;
@@ -818,6 +851,9 @@ its record is damaged
 MSG_64AD7DE4 (1689091556//)
 The Amiga did not restart. Switch it off and on again.
 ;
+MSG_64F0F503 (1693512963//)
+This has been removed too:
+;
 MSG_651F8669 (1696564841//)
 The download failed
 ;
@@ -832,6 +868,9 @@ AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga
 ;
 MSG_66124BE8 (1712475112//)
 "%.100s" can't be used for %.60s.
+;
+MSG_663E7211 (1715368465//)
+ (files: %lu)
 ;
 MSG_66A63D81 (1722170753//)
 This file is changed: %s
@@ -875,6 +914,9 @@ It sets these variables, in ENV: and ENVARC:
 MSG_6B3DD5A5 (1799214501//)
 REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.
 ;
+MSG_6C743E8F (1819557519//)
+What to know about it
+;
 MSG_6D269312 (1831244562//)
 These files (%lu) are in places that all programs use:\n%.2500s\nOther programs may use them too, and may stop working without them. Alpaca can't find that out for certain, so it is your decision.
 ;
@@ -914,6 +956,9 @@ The installer makes these drawers:
 MSG_74F4BB2F (1962195759//)
 The server has another file than the one that this installer expects, so it was not used
 ;
+MSG_75004DE8 (1962954216//)
+_Uninstall
+;
 MSG_754DFCBF (1968045247//)
 Its drawer isn't where it was. To update it in its new place, add TO and this drawer
 ;
@@ -940,6 +985,9 @@ MSG_7939612C (2033803564//)
 ;
 MSG_79EE08A9 (2045642921//)
 This exists already, and unpacking never replaces anything
+;
+MSG_7A187D66 (2048425318//)
+REMOVE needs numbers with commas between them, or ALL. UNINSTALL with DRYRUN shows them.
 ;
 MSG_7A1A75EA (2048554474//)
 Your settings are converted for this version: %s

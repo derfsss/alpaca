@@ -8,6 +8,7 @@ typedef struct { const char *drawer; const char *(*value)(const char *id); } Fil
 void fill_in(Text *t, const Action *a, const Fill *f);     /* a script has filled in its own texts already */
 /* The text of a file with a block for this program: replaced, added at the end, or taken out if lines is NULL. */
 void block_edit(Text *out, const char *old, const char *name, const char *lines);
+void block_lines(Text *out, const char *old, const char *name);      /* the lines in that block, without the marks */
 char *read_bytes(const char *path, size_t *n);            /* any file, with a zero after it, or NULL */
 char *read_text(const char *path, int *problem);           /* NULL with problem 0: there is no such file */
 /* What the package needs and this Amiga doesn't have, or NULL. */

@@ -112,6 +112,7 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
     files::add_icons(&s, root, &mut files)?;
     let (look, mut actions) = (pages::collect(&s, root, &files)?, actions::collect(&s)?);
     actions::earlier(&mut actions, &files)?;
+    actions.extend(actions::choices(&s, &files)?);
     actions.extend(actions::manual(&s, root, &files)?);
     let named = look.documents.iter().map(|d| ("the link", d)).chain(s.menus.iter().map(|m| ("the menu's program", &m.program))).chain(s.docks.iter().map(|d| ("the dock's program", &d.program))).chain(s.autostarts.iter().map(|d| ("the autostart program", &d.program))).chain(s.urls.iter().map(|u| ("the url's program", &u.program)));
     for (what, d) in named {

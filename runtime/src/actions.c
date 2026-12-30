@@ -60,6 +60,19 @@ void block_edit(Text *out, const char *old, const char *name, const char *lines)
     text_add(out, "%s", "");
 }
 
+void block_lines(Text *out, const char *old, const char *name)
+{
+    int in = 0;
+    text_add(out, "%s", "");
+    for (const char *l = old, *next; *l; l = next) {
+        size_t n = strcspn(l, "\n");
+        next = l + n + (l[n] != 0);
+        if (mark(l, ";BEGIN", name)) in = 1;
+        else if (mark(l, ";END", name)) in = 0;
+        else if (in) text_add(out, "%.*s\n", (int)n, l);
+    }
+}
+
 char *read_bytes(const char *path, size_t *size)
 {
     BPTR fh = IDOS->Open(path, MODE_OLDFILE);

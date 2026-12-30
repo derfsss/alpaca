@@ -48,6 +48,8 @@ pub struct Settings {
     pub urls: Vec<UrlEntry>,
     #[serde(default, rename = "autostart")]
     pub autostarts: Vec<Autostart>,
+    #[serde(default, rename = "leftover")]
+    pub leftovers: Vec<Leftover>,
     #[serde(default)]
     pub scripts: Scripts,
     #[serde(default, rename = "language")]
@@ -105,6 +107,26 @@ impl Uninstall {
     pub fn by_user(&self) -> bool { matches!(self, Uninstall::Word(_)) }
 }
 
+/// What uninstalling does with something outside the program's drawer.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Choice {
+    /// Without a question of its own. In a place that all programs use, the user still sees it first.
+    Remove,
+    /// The user decides, and it stays without a yes.
+    Ask,
+    Keep,
+}
+
+/// A file or drawer that the installer didn't make, but the program itself or an older version. Uninstalling asks about it.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Leftover {
+    pub path: String,
+    /// What it is, for the user who decides.
+    pub reason: Option<String>,
+}
+
 /// A program in Workbench's context menu, if the user has the commodity ContextMenus.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
@@ -118,6 +140,9 @@ pub struct MenuEntry {
     #[serde(default)]
     pub before: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// A program or docky in AmiDock.
@@ -127,6 +152,9 @@ pub struct DockEntry {
     pub name: String,
     pub program: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// A program that Workbench starts each time, as in SYS:Prefs/WBStartup.
@@ -136,6 +164,9 @@ pub struct Autostart {
     pub program: String,
     /// It has to be one that the user can leave out, because the user decides what starts with the Amiga.
     pub component: String,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// A program that opens web addresses, in the settings of launch-handler (SYS:Prefs/URL).
@@ -150,6 +181,9 @@ pub struct UrlEntry {
     #[serde(default = "whole_address")]
     pub arguments: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 fn web() -> Vec<String> { ["http", "https", "www"].map(String::from).to_vec() }
 fn whole_address() -> String { "\"{url}\"".into() }
@@ -333,6 +367,9 @@ pub struct Write {
     pub file: String,
     pub text: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// Settings that have other names since an older version.
@@ -455,6 +492,9 @@ pub struct Assign {
     #[serde(default = "drawer")]
     pub path: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// A line for S:User-Startup.
@@ -463,6 +503,9 @@ pub struct Assign {
 pub struct Startup {
     pub line: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -471,6 +514,9 @@ pub struct Variable {
     pub name: String,
     pub value: String,
     pub component: Option<String>,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 /// A command for after the installation. Alpaca can't undo what it does.
@@ -494,6 +540,9 @@ pub struct Files {
     pub replace: Option<Replace>,
     #[serde(default)]
     pub comment: String,
+    /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
+    pub uninstall: Option<Choice>,
+    pub reason: Option<String>,
 }
 
 fn yes() -> bool {

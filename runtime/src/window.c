@@ -49,7 +49,7 @@
 #include <string.h>
 
 enum { BACK = 1, NEXT, CANCEL, SCROLL, PARTS, DRAWER, CHOOSE, ABOUT, CHECK_IT, KEEP, CHOOSE_KEEP, FETCH, UNPACK, WHICH, CHOOSE_OWN = 100 };          /* gadgets, and what the user asked for */
-enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FILES, SHOW_FORM };          /* the pages of the page gadget */
+enum { SHOW_TEXT, SHOW_PARTS, SHOW_DRAWER, SHOW_WORK, SHOW_FILES, SHOW_FORM, SHOW_TICKS = SHOW_DRAWER };          /* the pages of the page gadget. The last one is there when uninstalling */
 static const char *first_drawer;                                 /* TO in the Shell, or NULL */
 typedef enum { S_TEXT, S_LICENCE, S_MISSING, S_FORM, S_PARTS, S_DRAWER, S_READY, S_WORK, S_END } StepKind;
 typedef struct { StepKind kind; const char *title; uint32_t text; } Step;      /* for a form, text is the number of its page */
@@ -1314,13 +1314,14 @@ static int ask_each(Shared *all, uint32_t n, uint8_t *remove)
     return 1;
 }
 
+static const char *shared_name(const Record *r, uint32_t i) { return (i < r->nshared ? r->shared[i] : r->found[i - r->nshared]) + 65; }
 static int ask_shared(const char *id, uint8_t *remove, const char **err)
 {
     const uint32_t n = job.old.nshared + job.old.nfound;
     Shared *all = calloc(n + 1, sizeof *all);
     int go = 1;
     for (uint32_t i = 0; all && i < n; i++) {                    /* once, because it reads them */
-        if (!job_shared(&job, id, i, &all[i])) all[i].path = NULL;
+        if (record_choice(&job.old, shared_name(&job.old, i)) >= 0 || !job_shared(&job, id, i, &all[i])) all[i].path = NULL;
         if (all[i].others.bad) *err = NO_MEMORY;
     }
     if (!all) *err = NO_MEMORY;
@@ -1337,7 +1338,8 @@ static void tell_shared(Text *t, const uint8_t *remove, int removed)
     const uint32_t n = job.old.nshared + (removed ? job.old.nfound : 0);
     int count = 0;
     for (uint32_t i = 0; i < n; i++) {
-        const char *name = (i < job.old.nshared ? job.old.shared[i] : job.old.found[i - job.old.nshared]) + 65;
+        const char *name = shared_name(&job.old, i);
+        if (record_choice(&job.old, name) >= 0) continue;
         if (remove[i] != removed || (!removed && look(name, NULL) != IS_FILE)) continue;
         if (++count <= 12) text_add(&names, "\n%s", name); else if (count == 13) text_add(&names, "\n...");
     }
@@ -1347,22 +1349,133 @@ static void tell_shared(Text *t, const uint8_t *remove, int removed)
     text_free(&names);
 }
 
+/* ---- the list with everything that the user decides about, if the package has choices, see record.h ---- */
+
+static struct List tick_nodes;
+static Object *ticks;
+enum { NOT_ASKED = 0xffffffff };
+static void tick_head(const char *t, const char *why)                             /* a line between the others */
+{
+    struct Node *n = IListBrowser->AllocListBrowserNode(2, LBNA_Flags, LBFLG_READONLY, LBNA_UserData, NOT_ASKED,
+        LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_WordWrap, TRUE, LBNCA_SoftStyle, FSF_BOLD, LBNCA_Text, t,
+        LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_WordWrap, TRUE, LBNCA_Text, why, TAG_DONE);
+    if (n) IExec->AddTail(&tick_nodes, n);
+}
+/* number: of the choice, or behind them that of a shared file without one. */
+static int tick_line(uint32_t number, int on, const char *name, const char *reason, int shared, const char *others, int before, int changed)
+{
+    Text t = {0};
+    text_add(&t, "%s", reason);
+#define MORE(...) do { if (t.len) text_add(&t, strchr(".!?", t.s[t.len - 1]) ? " " : ". "); text_add(&t, __VA_ARGS__); } while (0)
+    if (shared && !*reason) MORE("%s", tr("Other programs may use it too."));
+    if (others) MORE(tr("These programs, also installed with Alpaca, use it: %.500s"), others);
+    if (before) MORE("%s", tr("It was already there before this program was installed."));
+    if (changed) MORE("%s", tr("It has been changed since this program was installed, perhaps by another program."));
+#undef MORE
+    struct Node *n = t.bad ? NULL : IListBrowser->AllocListBrowserNode(2, LBNA_CheckBox, TRUE, LBNA_Checked, on, LBNA_UserData, number,
+        LBNA_Column, 0, LBNCA_CopyText, TRUE, LBNCA_WordWrap, TRUE, LBNCA_VertJustify, LRJ_TOP, LBNCA_Text, name, LBNA_Column, 1, LBNCA_CopyText, TRUE, LBNCA_WordWrap, TRUE, LBNCA_VertJustify, LRJ_TOP, LBNCA_Text, t.s, TAG_DONE);
+    text_free(&t);
+    if (n) IExec->AddTail(&tick_nodes, n);
+    return n != NULL;
+}
+/* Returns 0 to cancel. Nothing is asked if nothing is there. */
+static int ask_ticks(const char *id, uint8_t *remove, uint8_t *picks, const char **err)
+{
+    const Record *r = &job.old;
+    int n = 0, go = 1;
+    SET_IN(ticks, LISTBROWSER_Labels, ~0);
+    IListBrowser->FreeListBrowserList(&tick_nodes);
+    IExec->NewList(&tick_nodes);
+    for (int left = 0; left < 2; left++) {                       /* what Alpaca didn't install comes last */
+        int head = 0;
+        for (uint32_t i = 0; i < r->nchoices && !*err; i++) {
+            Asked a;
+            if (!job_question(r, i) || (r->choices[i].what == 'x') != left) continue;
+            if (job_choice(&job, id, i, &a) && !a.name.bad && !a.others.bad) {
+                if (left && !head++) tick_head(tr("Not made by the installer:"), tr("Perhaps the program or an older version made it."));
+                if (!tick_line(i, a.what == 'r' && !a.before && !a.changed && !a.others.len, a.name.s, a.reason, record_shared(r, r->choices[i].key) >= 0, a.others.s, a.before, a.changed)) *err = NO_MEMORY;
+                n++;
+            }
+            if (a.name.bad || a.others.bad) *err = NO_MEMORY;
+            text_free(&a.name); text_free(&a.others);
+        }
+        for (uint32_t i = 0; !left && i < r->nshared + r->nfound && !*err; i++) {
+            Shared s;
+            if (record_choice(r, shared_name(r, i)) >= 0 || !job_shared(&job, id, i, &s)) continue;
+            if (s.others.bad || !tick_line(r->nchoices + i, 0, s.path, "", 1, s.others.s, s.before, s.changed)) *err = NO_MEMORY;
+            text_free(&s.others);
+            n++;
+        }
+    }
+    if (n && !*err) {
+        IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
+        show(SHOW_TICKS);                                        /* only then has it a width, for the breaks in the lines */
+        SET_IN(ticks, LISTBROWSER_Labels, &tick_nodes, LISTBROWSER_Top, 0);
+        ILayout->RefreshPageGadget((struct Gadget *)ticks, pages, win, NULL);
+        buttons("_Uninstall", 0, 1, 1);
+        SET(about, GA_Disabled, TRUE);
+        SET(check, GA_Disabled, TRUE);
+        SET(cancel, GA_Text, tr("_Cancel"));
+        int what;
+        do what = answer(); while (what != NEXT && what != CANCEL);
+        go = what == NEXT;
+        for (struct Node *k = IExec->GetHead(&tick_nodes); k && go; k = IExec->GetSucc(k)) {
+            uint32 on = 0, i = 0;
+            IListBrowser->GetListBrowserNodeAttrs(k, LBNA_Checked, &on, LBNA_UserData, &i, TAG_DONE);
+            if (i == NOT_ASKED) continue;
+            if (i < r->nchoices) picks[i] = on != 0; else remove[i - r->nchoices] = on != 0;
+        }
+        show(SHOW_PARTS);
+        buttons("_Uninstall...", 0, 1, 1);
+        SET(cancel, GA_Text, tr("C_lose"));
+        IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
+    }
+    SET_IN(ticks, LISTBROWSER_Labels, ~0);
+    IListBrowser->FreeListBrowserList(&tick_nodes);
+    IExec->NewList(&tick_nodes);
+    SET_IN(ticks, LISTBROWSER_Labels, &tick_nodes);
+    return go;
+}
+/* The same for the last page. Before it is done, because afterwards nothing is there. */
+static void tell_choices(Text *t, const char *id, const uint8_t *picks, int removed)
+{
+    Text names = {0};
+    int count = 0;
+    for (uint32_t i = 0; i < job.old.nchoices; i++) {
+        const int q = job_question(&job.old, i), gone = q ? picks[i] : job.old.choices[i].what == 'r';
+        Asked a;
+        if (gone != removed) continue;
+        if (job_choice(&job, id, i, &a) && ++count <= 12) text_add(&names, !removed && !q && *a.reason ? "\n%s: %s" : "\n%s", a.name.s, a.reason);
+        else if (count == 13) text_add(&names, "\n...");
+        text_free(&a.name); text_free(&a.others);
+    }
+    if (count) text_add(t, "\n\n%s%s", tr(removed ? "This has been removed too:" : "This has been kept:"), names.s);
+    text_free(&names);
+}
+
 int window_uninstall(const char *id)
 {
+    struct ColumnInfo tick_columns[] = {{50, tr("Remove too"), CIF_WEIGHTED}, {50, tr("What to know about it"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
     struct ColumnInfo columns[] = {{40, tr("Program"), CIF_WEIGHTED}, {15, tr("Version"), CIF_WEIGHTED}, {45, tr("Drawer"), CIF_WEIGHTED}, {-1, (STRPTR)~0, -1}};
     const char *err = NULL;
     int one = 0;
     screen = IIntuition->LockPubScreen(NULL);
     if (!screen || !view_fonts(screen)) { if (screen) IIntuition->UnlockPubScreen(NULL, screen); window_message("The window could not be opened."); return RETURN_FAIL; }
     IExec->NewList(&programs);
+    IExec->NewList(&tick_nodes);
     Object *list = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_ID, PARTS, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, columns,
         LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &programs, LISTBROWSER_ShowSelected, TRUE, TAG_DONE);
+    ticks = IIntuition->NewObject(IListBrowser->LISTBROWSER_GetClass(), NULL, GA_RelVerify, TRUE, LISTBROWSER_ColumnInfo, tick_columns,
+        LISTBROWSER_ColumnTitles, TRUE, LISTBROWSER_Labels, &tick_nodes, LISTBROWSER_ShowSelected, FALSE, LISTBROWSER_WrapText, TRUE, LISTBROWSER_HorizSeparators, TRUE, TAG_DONE);
+    Object *tick_page = !ticks ? NULL : IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+        LAYOUT_AddChild, IIntuition->NewObject(IButton->BUTTON_GetClass(), NULL, GA_ReadOnly, TRUE, GA_Text, tr("Tick what should be removed too. The rest stays."), BUTTON_BevelStyle, BVS_NONE, BUTTON_Transparent, TRUE, BUTTON_Justification, BCJ_LEFT, TAG_DONE), CHILD_WeightedHeight, 0,
+        LAYOUT_AddChild, ticks, TAG_DONE);
     Object *all = IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_VERT, LAYOUT_SpaceOuter, TRUE,
-        LAYOUT_AddChild, pages = IIntuition->NewObject(ILayout->PAGE_GetClass(), NULL, PAGE_Add, make_text_page(), PAGE_Add, list, PAGE_Current, SHOW_PARTS, TAG_DONE),
+        LAYOUT_AddChild, pages = IIntuition->NewObject(ILayout->PAGE_GetClass(), NULL, PAGE_Add, make_text_page(), PAGE_Add, list, PAGE_Add, tick_page, PAGE_Current, SHOW_PARTS, TAG_DONE),
         LAYOUT_AddChild, IIntuition->NewObject(ILayout->LAYOUT_GetClass(), NULL, LAYOUT_Orientation, LAYOUT_ORIENT_HORIZ, LAYOUT_EvenSize, TRUE,
             LAYOUT_AddChild, next = button(NEXT, "_Uninstall..."), LAYOUT_AddChild, check = button(CHECK_IT, "_Check"),
             LAYOUT_AddChild, about = button(ABOUT, "Licence_s..."), LAYOUT_AddChild, cancel = button(CANCEL, "C_lose"), TAG_DONE), CHILD_WeightedHeight, 0, TAG_DONE);
-    window = !list || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
+    window = !list || !ticks || !tick_page || !all ? NULL : IIntuition->NewObject(IWindow->WINDOW_GetClass(), NULL, WA_PubScreen, screen, WA_Title, tr("Installed with Alpaca"), WA_ScreenTitle, "Alpaca " VERSION,
         WA_CloseGadget, TRUE, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_SizeGadget, TRUE, WA_Activate, TRUE, WA_Width, 568, WA_Height, 373,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_GADGETUP | IDCMP_MOUSEBUTTONS | IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE | IDCMP_NEWSIZE | IDCMP_RAWKEY,
         WINDOW_IDCMPHook, &idcmp_hook, WINDOW_IDCMPHookBits, IDCMP_IDCMPUPDATE | IDCMP_EXTENDEDMOUSE,
@@ -1414,25 +1527,27 @@ int window_uninstall(const char *id)
         notes_clear();
         Text shared = {0}, name = {0};
         IIntuition->SetAttrs(window, WA_BusyPointer, TRUE, TAG_DONE);
-        err = job_uninstall(&job, of, KEEP_SETTINGS, NULL, NULL);
+        err = job_uninstall(&job, of, KEEP_SETTINGS, NULL, NULL, NULL);
         if (!err) {
             snprintf(t, sizeof t, tr(job.removed == 1 ? "Uninstall %s %s?\n%lu file will be removed from\n%.1000s" : "Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
             static char to[PATHLEN];
             int settings = KEEP_SETTINGS;
-            uint8_t *remove = calloc(job.old.nshared + job.old.nfound + 1, 1);
+            uint8_t *remove = calloc(job.old.nshared + job.old.nfound + 1, 1), *picks = calloc(job.old.nchoices + 1, 1);
             int go = job.nsettings ? ask_settings(t, sizeof t, &settings, to) : ask(t, "Uninstall|Cancel");
-            if (go && remove) go = ask_shared(of, remove, &err);
+            if (go && remove && picks) go = job.old.nchoices ? ask_ticks(of, remove, picks, &err) : ask_shared(of, remove, &err);
             if (go && !err) {
                 job_free(&job);
                 notes_clear();
-                err = remove ? job_uninstall(&job, of, settings, to, remove) : NO_MEMORY;
+                err = remove && picks ? job_uninstall(&job, of, settings, to, remove, picks) : NO_MEMORY;
             }
-            if (go && !err) { text_add(&name, "%s %s", job.old.name, job.old.version); tell_shared(&shared, remove, 1); tell_shared(&shared, remove, 0); }
+            if (go && !err) { text_add(&name, "%s %s", job.old.name, job.old.version); tell_choices(&shared, of, picks, 1); tell_shared(&shared, remove, 1); tell_choices(&shared, of, picks, 0); tell_shared(&shared, remove, 0); }
             free(remove);
             if (!go || err) { text_free(&shared); text_free(&name); }
-            if (!go) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
-            if (!err && !nothing_runs()) { text_free(&shared); text_free(&name); IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); continue; }
+            if (!go) { IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); free(picks); continue; }
+            if (!err && !nothing_runs()) { text_free(&shared); text_free(&name); IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE); job_free(&job); free(of); free(picks); continue; }
             if (!err) err = job_run(&job);
+            job.picks = NULL;
+            free(picks);
         }
         free(of);
         IIntuition->SetAttrs(window, WA_BusyPointer, FALSE, TAG_DONE);
@@ -1459,6 +1574,7 @@ int window_uninstall(const char *id)
     IIntuition->DisposeObject(window);
     window = NULL; win = NULL;
     free_programs();
+    IListBrowser->FreeListBrowserList(&tick_nodes);
     view_fonts_close();
     IIntuition->UnlockPubScreen(NULL, screen);
     screen = NULL;

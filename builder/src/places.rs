@@ -61,6 +61,23 @@ pub fn special(to: &str) -> Option<(String, &'static str)> {
     Some((if rest.is_empty() { home.to_string() } else { format!("{home}/{rest}") }, if home.contains("lasses") || home.contains("SObjs") || home.contains("System") { SHARES } else { STARTS }))
 }
 
+/// Why uninstalling may not even offer to remove this file or drawer. None if it may.
+pub fn not_a_leftover(path: &str) -> Option<&'static str> {
+    const OWN: &str = "it belongs to AmigaOS or is a place that all programs use. Name the program's own file or drawer in it";
+    // The drawers of AmigaOS on its volume. COMMON has those deeper inside.
+    const SYS: [&str; 32] = ["Alpaca", "C", "Classes", "Devs", "Documentation", "Emulation", "Expansion", "Fonts", "Help", "Internet", "Kickstart", "L", "Libs", "Locale", "MUI", "Prefs", "Prefs/Env-Archive", "Prefs/Presets", "Printers", "Rexx", "Rexxc", "S", "SDK", "SObjs", "Storage", "System", "T", "Tools", "Trashcan", "Utilities", "WBStartup", "Tools/Commodities"];
+    let p = path.trim_end_matches('/').to_lowercase();
+    let (place, name) = p.split_once(':')?;
+    // DEVS:Networks is also SYS:Devs/Networks.
+    let whole = if place == "sys" { name.to_string() } else if place == "envarc" { format!("prefs/env-archive/{name}") } else { format!("{place}/{name}") };
+    let whole = whole.trim_end_matches('/');
+    let is = |at: &str| { let at = at.to_lowercase(); let at = at.strip_prefix("sys:").map_or(at.replace(':', "/"), String::from); at.trim_end_matches('/') == whole || at.starts_with(&format!("{whole}/")) };
+    if name.is_empty() || SYS.iter().any(|s| is(s)) || COMMON.iter().any(|c| is(c.at)) { return Some(OWN) }
+    if whole.starts_with("kickstart/") || whole == "prefs/env-archive/sys" || whole.starts_with("prefs/env-archive/sys/") { return Some(OWN) }
+    if ["s/startup-sequence", "s/user-startup", "s/network-startup"].contains(&whole) { return Some("the Amiga starts with it") }
+    None
+}
+
 /// Where AmigaOS looks for the files that `from` names, and what they are. None if the name doesn't tell it.
 pub fn usual(from: &str) -> Option<(String, &'static Place)> {
     let (folder, name) = from.rsplit_once('/').unwrap_or(("", from));
@@ -103,6 +120,11 @@ mod tests {
         assert_eq!(at("libs:Warp3D/").as_deref(), Some("SYS:Libs/Warp3D"));
         assert_eq!(at("SYS:").as_deref(), Some("SYS:"));
         for t in ["{drawer}", "{drawer}/Libs", "SYS:Storage", "SYS:Utilities", "SYS:Prefs", "FONTS:", "LOCALE:Catalogs", "MUI:Libs/mui", "ENVARC:", ""] { assert_eq!(at(t), None, "{t}") }
+    }
+    #[test]
+    fn what_can_be_a_leftover() {
+        for p in ["SYS:Prefs", "sys:libs/", "SYS:Devs/Networks", "DEVS:USB", "DEVS:Networks", "ENVARC:Sys", "ENVARC:Sys/x", "SYS:Prefs/Env-Archive/Sys/x", "SYS:Kickstart/x", "S:Startup-Sequence", "SYS:S/User-Startup", "SYS:Alpaca", "MUI:Libs", "SYS:Utilities/Dockies", "LIBS:"] { assert!(not_a_leftover(p).is_some(), "{p}") }
+        for p in ["ENVARC:MyProgram", "ENVARC:System", "SYS:Prefs/MyPrefs", "LIBS:my.library", "S:MyScript", "SYS:Utilities/Mine", "LOCALE:Catalogs/german/mine.catalog", "DEVS:Mine"] { assert!(not_a_leftover(p).is_none(), "{p}") }
     }
     #[test]
     fn the_name_tells_the_place() {

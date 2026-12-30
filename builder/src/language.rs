@@ -109,6 +109,9 @@ pub fn of_package(s: &Settings) -> Vec<&str> {
         for f in &p.fields { l.push(&f.label); l.extend(f.choices.iter().map(String::as_str)) }
     }
     for c in &s.components { l.extend([c.name.as_str(), &c.description]) }
+    l.extend(s.components.iter().flat_map(|c| &c.files).filter_map(|x| x.reason.as_deref()));
+    l.extend(s.write.iter().map(|x| &x.reason).chain(s.assigns.iter().map(|x| &x.reason)).chain(s.startup.iter().map(|x| &x.reason)).chain(s.variables.iter().map(|x| &x.reason)).chain(s.menus.iter().map(|x| &x.reason))
+        .chain(s.docks.iter().map(|x| &x.reason)).chain(s.autostarts.iter().map(|x| &x.reason)).chain(s.urls.iter().map(|x| &x.reason)).chain(s.leftovers.iter().map(|x| &x.reason)).filter_map(|r| r.as_deref()));
     let mut seen = std::collections::HashSet::new();
     l.retain(|t| !t.is_empty() && seen.insert(*t));
     l

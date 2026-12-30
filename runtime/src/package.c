@@ -191,8 +191,8 @@ const char *package_open(Package *p, const char *path)
     if (!(p->actions = calloc(p->nactions + 1, sizeof *p->actions))) return MEMORY;
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
-        a->needed = 0; a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
-        if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER || a->kind == DO_NAMES) && !safe_name(a->a)) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || ((a->kind == DO_EARLIER || a->kind == DO_OLD_FILE) && (!safe_name(a->a) || strchr(a->a, ':'))) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
+        a->needed = 0; a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = a->kind == DO_CHOICE ? text(&in) : str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
+        if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER || a->kind == DO_NAMES) && !safe_name(a->a)) || (a->kind == DO_CHOICE && (!*a->b || !strchr("arkx", *a->b) || !a->b[1] || strpbrk(a->a, "\t\n"))) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || ((a->kind == DO_EARLIER || a->kind == DO_OLD_FILE) && (!safe_name(a->a) || strchr(a->a, ':'))) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
     if (in.bad || p->nfiles > len / 55) return DAMAGED;

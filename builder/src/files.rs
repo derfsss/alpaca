@@ -2,7 +2,7 @@
 use crate::os::{At, Show};
 use crate::actions::PLACES;
 use crate::icon::{self, Icon, Type};
-use crate::settings::{Replace, Restart, Settings, amiga_date};
+use crate::settings::{Choice, Replace, Restart, Settings, amiga_date};
 use globset::GlobBuilder;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ pub struct Entry {
     pub date: u32,
     pub restart: Restart,
     pub replace: Replace,
+    /// What uninstalling does with it, and why.
+    pub choice: Option<(Choice, String)>,
     pub data: Vec<u8>,
 }
 
@@ -101,6 +103,8 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 to.extend(check_part(part).map_err(whom)?);
                 to.push(b'/');
             }
+            if f.uninstall.is_some() && !to.contains(&b':') { return Err(whom(format!("to = \"{}\": uninstall is only for files outside the program's own drawer. What is in it goes with the program", f.to))) }
+            if f.reason.is_some() && f.uninstall.is_none() { return Err(whom("reason needs uninstall = \"ask\", \"keep\" or \"remove\"".into())) }
             let given = f.protect.as_deref().map(protection).transpose().map_err(whom)?;
             let comment = amiga_text(&f.comment).map_err(whom)?;
             if comment.len() > 79 {
@@ -130,7 +134,7 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 };
                 let protection = given.unwrap_or_else(|| default_protection(&name, &data));
                 let key = fold(&name);
-                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), data };
+                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), choice: f.uninstall.map(|c| (c, f.reason.clone().unwrap_or_default())), data };
                 if let Some(old) = all.insert(key, e) {
                     return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.show(), from.show())));
                 }
@@ -166,7 +170,7 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         if files.iter().any(|f| fold(&f.name) == fold(&name)) {
             return Err(format!("{} is made by an [[icon]] or by Alpaca, so it can't be one of the files", String::from_utf8_lossy(&name)));
         }
-        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, replace: Replace::Older, data });
+        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, replace: Replace::Older, choice: None, data });
         Ok(())
     };
     for i in &s.icons {

@@ -1,7 +1,7 @@
 //! What an installer changes outside its drawer. Everything is checked here, so the runtime can stay simple.
 use crate::os::At;
 use crate::files::amiga_text;
-use crate::settings::{Download, Requires, Restart, Settings};
+use crate::settings::{Choice, Download, Requires, Restart, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -27,6 +27,8 @@ pub enum Kind {
     OldStartup = 20,
     Manual = 21,
     Autostart = 22,
+    /// What uninstalling does with one thing outside the drawer.
+    Choice = 23,
 }
 
 #[derive(Debug)]
@@ -257,6 +259,79 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
     }
     if let Some(b) = match s.package.restart { Restart::Warm => Some("warm"), Restart::Cold => Some("cold"), _ => None } {
         out.push(Action { kind: Kind::Restart, component: 0xffff, a: Vec::new(), b: b.into() });
+    }
+    Ok(out)
+}
+
+/// What uninstalling does with single things: the reason, and a letter with the name that the thing has in the record.
+pub fn choices(s: &Settings, files: &[crate::files::Entry]) -> Result<Vec<Action>, String> {
+    type Said<'a> = (&'a Option<Choice>, &'a Option<String>, &'a Option<String>);
+    let fields: Vec<&str> = s.pages.iter().flat_map(|p| p.fields.iter().map(|f| f.id.as_str())).collect();
+    let mut out: Vec<Action> = Vec::new();
+    let mut add = |what: &str, letter: u8, reason: &str, component: u16, key: Vec<u8>| -> Result<(), String> {
+        if s.package.uninstall == crate::settings::Uninstall::Fixed(false) { return Err(format!("{what}: this package can't be uninstalled (package.uninstall = false), so nothing can be decided for it")) }
+        if reason.chars().count() > 200 { return Err(format!("{what}: its reason can have 200 characters")) }
+        let b = [&[letter][..], &key].concat();
+        if !out.iter().any(|a| a.component == component && a.b == b) { out.push(Action { kind: Kind::Choice, component, a: crate::files::shown(reason)?, b }) }
+        Ok(())
+    };
+    let letter = |c: Choice| match c { Choice::Remove => b'r', Choice::Ask => b'a', Choice::Keep => b'k' };
+    let part = |c: &Option<String>| c.as_ref().and_then(|id| s.components.iter().position(|c| c.id == *id)).map_or(0xffff, |i| i as u16);
+    for f in files {
+        if let Some((c, reason)) = &f.choice { add(&String::from_utf8_lossy(&f.name), letter(*c), reason, f.component as u16, f.name.clone())? }
+    }
+    // leads: a text that names the thing's program or place. What leads into the drawer is of no use without it.
+    let mut one = |what: String, said: Said, leads: &str, removed: bool, key: Vec<u8>| -> Result<(), String> {
+        let Some(c) = *said.0 else { return if said.1.is_some() { Err(format!("{what}: reason needs uninstall = \"ask\", \"keep\" or \"remove\"")) } else { Ok(()) } };
+        if c != Choice::Remove && leads.contains("{drawer}") { return Err(format!("{what}: it needs the program's drawer, which is gone after uninstalling. So it can't stay, and uninstall can only be \"remove\"")) }
+        if c == Choice::Remove && removed { return Ok(()) }      // as without the setting
+        add(&what, letter(c), said.1.as_deref().unwrap_or(""), part(said.2), key)
+    };
+    for x in &s.assigns {
+        let n = x.name.trim_end_matches(':');
+        one(format!("assign \"{n}\""), (&x.uninstall, &x.reason, &x.component), &x.path, true, [format!("line Assign >NIL: {n}: \"").as_bytes(), &template(&x.path, &fields)?, b"\""].concat())?;
+    }
+    for x in &s.startup { one(format!("startup line \"{}\"", x.line), (&x.uninstall, &x.reason, &x.component), &x.line, true, [&b"line "[..], &template(&x.line, &fields)?].concat())? }
+    let mut written = Vec::new();
+    for x in &s.variables {
+        one(format!("variable \"{}\"", x.name), (&x.uninstall, &x.reason, &x.component), "", false, amiga_text(&format!("ENVARC:{}", x.name))?)?;
+        written.push((format!("ENVARC:{}", x.name), x.uninstall.is_some()));
+    }
+    for x in &s.write {
+        let to = inside(&x.file, "write file")?;
+        if x.uninstall.is_some() && !to.contains(':') { return Err(format!("write file \"{}\": uninstall is only for files outside the program's own drawer. What is in it goes with the program", x.file)) }
+        one(format!("write file \"{}\"", x.file), (&x.uninstall, &x.reason, &x.component), "", false, amiga_text(&to)?)?;
+        written.push((to, x.uninstall.is_some()));
+    }
+    for (kind, what, name, program, said) in s.menus.iter().map(|x| ("menu", "menu", &x.name, &x.program, (&x.uninstall, &x.reason, &x.component)))
+        .chain(s.docks.iter().map(|x| ("dock", "dock", &x.name, &x.program, (&x.uninstall, &x.reason, &x.component)))) {
+        one(format!("{what} \"{name}\""), said, program, true, [&amiga_text(kind)?[..], b" ", &template(program, &[])?, b"\t", &amiga_text(name)?].concat())?;
+    }
+    for x in &s.autostarts {
+        let name = x.program.rsplit(['/', ':']).next().unwrap();
+        one(format!("autostart \"{}\"", x.program), (&x.uninstall, &x.reason, &Some(x.component.clone())), &x.program, true, [&b"auto "[..], &template(&x.program, &[])?, b"\t", &amiga_text(name)?].concat())?;
+    }
+    for x in &s.urls {
+        let file = x.program.rsplit(['/', ':']).next().unwrap();
+        one(format!("url \"{}\"", x.name), (&x.uninstall, &x.reason, &x.component), &x.program, true, amiga_text(&format!("link APPDIR:{file}")).map(|a| [&a[..], b"\t"].concat())?.into_iter().chain(amiga_text(&x.name)?).collect())?;
+    }
+    // Is a the same as b, or a drawer around it?
+    let around = |a: &str, b: &str| { let (a, b) = (a.to_lowercase(), b.to_lowercase()); b.strip_prefix(&a).is_some_and(|r| r.is_empty() || r.starts_with('/')) };
+    let settings: Vec<String> = s.settings.iter().map(|x| x.path.trim_end_matches('/').to_string()).collect();
+    for (name, _) in written.iter().filter(|w| w.1) {
+        if settings.iter().any(|x| around(x, name)) { return Err(format!("\"{name}\": [[settings]] has it too, and uninstalling can only ask about it once. Take one of them out")) }
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for x in &s.leftovers {
+        let wrong = |why: &str| Err(format!("leftover \"{}\": {why}", x.path));
+        if x.path.starts_with("{drawer}") { return wrong("this list is for what is outside the program's drawer. For files in it that belong to the user, use [[settings]]") }
+        let to = inside(x.path.trim_end_matches('/'), "leftover")?;
+        if let Some(why) = crate::places::not_a_leftover(&to) { return wrong(why) }
+        let mine = files.iter().map(|f| f.name.iter().map(|b| *b as char).collect::<String>()).chain(written.iter().map(|w| w.0.clone())).chain(settings.iter().cloned());
+        if let Some(m) = mine.into_iter().find(|m| around(&to, m) || around(m, &to)) { return wrong(&format!("the package has \"{m}\" already. This list is only for what the installer doesn't make")) }
+        if seen.iter().any(|y| around(y, &to) || around(&to, y)) { return wrong("it is there twice, or in a drawer that is there too") }
+        add(&format!("leftover \"{}\"", x.path), b'x', x.reason.as_deref().unwrap_or(""), 0xffff, amiga_text(&to)?)?;
+        seen.push(to);
     }
     Ok(out)
 }

@@ -72,8 +72,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -110,6 +110,13 @@ static int special_found(const char *drawer, const char *why, const char *files)
     return ++specials;
 }
 
+/* Is there a shared file that the package has no choice for? */
+static int unmarked(const Record *r)
+{
+    for (uint32_t i = 0; i < r->nshared; i++) if (record_choice(r, r->shared[i] + 65) < 0) return 1;
+    return 0;
+}
+
 static const char *work(Package *p, LONG *a)
 {
     char bits[9];
@@ -120,6 +127,7 @@ static const char *work(Package *p, LONG *a)
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
     const int shared_too = a[SHARED_FILES] && same_name((const char *)a[SHARED_FILES], "REMOVE");
     if (a[SHARED_FILES] && (!a[UNINSTALL] || (!shared_too && !same_name((const char *)a[SHARED_FILES], "KEEP")))) return "SHARED says what UNINSTALL does with the program's files in C:, LIBS: and other places that all programs use: KEEP or REMOVE.";
+    if (a[REMOVE_THESE] && !a[UNINSTALL]) return "REMOVE says what UNINSTALL takes away too: ALL, or the numbers that it shows with DRYRUN.";
     if (a[FILES] && !a[EXTRACT]) return "FILES says which files EXTRACT unpacks. LIST shows them all.";
     if (a[EXTRACT] && (a[TO] || a[UNINSTALL])) return "EXTRACT only unpacks the files. It can't be used together with TO or UNINSTALL.";
     if (a[REPAIR] && (a[TO] || a[DRAWERS] || a[COMPONENTS] || a[SET] || a[OLDER])) return "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.";
@@ -150,13 +158,14 @@ static const char *work(Package *p, LONG *a)
     if (!lock_home()) return fail("Another installation is running, or this drawer can't be used", HOME);
     Job job = {0};
     Record old = {0};
-    uint8_t *selected = calloc(p->ncomponents + 1, 1);
+    uint8_t *picks = NULL, *selected = calloc(p->ncomponents + 1, 1);
     if (!selected) err = NO_MEMORY;
     if (!err) err = journal_recover(a[FORGET] != 0);
     if (!err && a[UNINSTALL]) {
         const char *s = a[SETTINGS] ? (const char *)a[SETTINGS] : "KEEP";
-        err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s, shared_too ? REMOVE_SHARED : NULL);
-        if (!err && !quiet && !a[SHARED_FILES] && job.old.nshared) say("SHARED REMOVE removes such files too, if no other program needs them.");
+        if (a[REMOVE_THESE]) err = job_picks((const char *)a[UNINSTALL], (const char *)a[REMOVE_THESE], &picks);
+        if (!err) err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s, shared_too ? REMOVE_SHARED : NULL, picks);
+        if (!err && !quiet && !a[SHARED_FILES] && unmarked(&job.old)) say("SHARED REMOVE removes such files too, if no other program needs them.");
         if (!err) tell("Uninstalling %s %s", job.old.name, job.old.version);
     }
     else if (!err) {
@@ -225,7 +234,7 @@ static const char *work(Package *p, LONG *a)
     form_end();
     download_end();
     record_free(&old);
-    free(selected);
+    free(selected); free(picks);
     unlock_home();
     return err;
 }

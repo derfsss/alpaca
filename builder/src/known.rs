@@ -208,7 +208,7 @@ pub fn add_files(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
 fn entry(name: Vec<u8>, date: u32, text: &str) -> Result<Entry, String> {
     let text = String::from_utf8(crate::pages::simple_lines(text)?).unwrap();
     let data = text.lines().map(amiga_text).collect::<Result<Vec<_>, _>>()?.join(&b'\n');
-    Ok(Entry { component: 0xffff, from: Default::default(), name, comment: Vec::new(), protection: 2, date, restart: Restart::Auto, replace: Replace::Older, data })
+    Ok(Entry { component: 0xffff, from: Default::default(), name, comment: Vec::new(), protection: 2, date, restart: Restart::Auto, replace: Replace::Older, choice: None, data })
 }
 
 /// The installed file with the text of somebody else's licence. The installer then only says where it is, because

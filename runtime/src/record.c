@@ -29,11 +29,19 @@ int record_read(const char *id, Record *r)
     r->settings = calloc(lines, sizeof *r->settings);
     r->entries = calloc(lines, sizeof *r->entries);
     r->owns = calloc(lines, sizeof *r->owns);
-    int ok = r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
+    r->choices = calloc(lines, sizeof *r->choices);
+    int ok = r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared;
     for (char *line = r->text, *next; ok && *line; line = next) {
         next = line + strcspn(line, "\n");
         if (*next) *next++ = 0;
         if ((!strncmp(line, "menu ", 5) || !strncmp(line, "dock ", 5) || !strncmp(line, "link ", 5) || !strncmp(line, "auto ", 5)) && strchr(line, '\t')) { r->entries[r->nentries++] = line; continue; }
+        if (!strncmp(line, "choice ", 7)) {
+            char *reason = strchr(line, '\t'), *key = reason ? strchr(reason + 1, '\t') : NULL;
+            if (!key || reason != line + 8 || !strchr("arkx", line[7]) || !key[1]) { ok = 0; break; }
+            *reason++ = 0; *key++ = 0;
+            r->choices[r->nchoices++] = (Choice){line[7], reason, key};
+            continue;
+        }
         char *v = strchr(line, ' ');
         if (!v) { ok = 0; break; }
         *v++ = 0;
@@ -61,7 +69,7 @@ int record_read(const char *id, Record *r)
         else ok = 0;
     }
     if (ok && r->name && r->version && r->drawer) return 1;
-    int out = r->text && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
+    int out = r->text && r->choices && r->found && r->owns && r->entries && r->settings && r->values && r->files && r->drawers && r->parts && r->assigns && r->shared ? -2 : -1;
     record_free(r);
     return out;                                                  /* its checksum is right, so it has lines that this version doesn't know */
 }
@@ -87,6 +95,23 @@ const Had *record_find(const Record *r, const char *name)
     return NULL;
 }
 
+int same_key(const char *key, const char *thing)
+{
+    const size_t n = strlen(key);
+    return same_name(key, thing) || (!strncmp(key, "link ", 5) && !strncmp(key, thing, n) && thing[n] == '\t');
+}
+int record_choice(const Record *r, const char *thing)
+{
+    for (uint32_t i = 0; i < r->nchoices; i++) if (r->choices[i].what != 'x' && same_key(r->choices[i].key, thing)) return (int)i;
+    return -1;
+}
+int record_shared(const Record *r, const char *name)
+{
+    for (uint32_t i = 0; i < r->nshared + r->nfound; i++)
+        if (same_name((i < r->nshared ? r->shared[i] : r->found[i - r->nshared]) + 65, name)) return (int)i;
+    return -1;
+}
+
 int record_move(Record *r, const char *to)
 {
     size_t old = strlen(r->drawer), room = strlen(to) + 1;
@@ -109,7 +134,7 @@ int record_move(Record *r, const char *to)
 
 void record_free(Record *r)
 {
-    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->found); free(r->values); free(r->settings); free(r->entries); free(r->owns);
+    free(r->text); free(r->moved); free(r->files); free(r->drawers); free(r->parts); free(r->assigns); free(r->shared); free(r->found); free(r->values); free(r->settings); free(r->entries); free(r->owns); free(r->choices);
     memset(r, 0, sizeof *r);
 }
 

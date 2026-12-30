@@ -413,6 +413,7 @@ static int is_settings(const Package *p, const char *name)
 }
 
 /* The script says that this file is written whatever is there. */
+static char new_choice(const Job *o, const char *thing);
 static int is_forced(const Package *p, const char *name)
 {
     for (uint32_t i = 0; i < p->nactions; i++) if (p->actions[i].kind == DO_REPLACE && same_name(p->actions[i].a, name)) return 1;
@@ -461,13 +462,13 @@ static const char *plan_actions(Job *o, int had)
             if (!place(path, o->drawer, name)) err = LONG_NAME;
             else if (!look(path, NULL)) plan_text(o, path, &v, 0);
             else if (!hash_file(path, sha)) err = fail("Could not read", path);
-            else if (!memcmp(sha, new_sha, 32)) { if (!was && !own) { text_free(&v); continue; } }
+            else if (!memcmp(sha, new_sha, 32)) { if (!was && !own && new_choice(o, name) != 'a') { text_free(&v); continue; } }
             else if (was && !memcmp(sha, was->sha, 32)) plan_text(o, path, &v, 0);
             else if (is_forced(o->p, name)) plan_text(o, path, &v, 1);
             else {
                 kept(path);
                 if (was) hex(was->sha, h);
-                else if (!own) { text_free(&v); continue; }   /* there before us, and perhaps not ours */
+                else if (!own && new_choice(o, name) != 'a') { text_free(&v); continue; }   /* there before us, and perhaps not ours */
             }
             text_free(&v);
             text_add(&o->record, "written %s %s\n", h, name);
@@ -573,6 +574,7 @@ static void set_now(Job *o)
     }
     for (uint32_t i = 0; i < o->old.nfiles; i++)                 /* variables that went away */
         if (!strncmp(o->old.files[i].name, "ENVARC:", 7) && !look(o->old.files[i].name, NULL)) set_variable(o->old.files[i].name + 7, NULL);
+    for (char *s = o->variables.s, *e; s && *s; s = e + 1) { e = s + strcspn(s, "\n"); *e = 0; set_variable(s, NULL); }
     for (uint32_t i = 0; o->p && i < o->p->nactions; i++) {
         const Action *a = &o->p->actions[i];
         if (!wanted(o, a) || a->kind > DO_RUN) continue;
@@ -601,6 +603,37 @@ static void set_now(Job *o)
 }
 
 /* ---- entries in the settings of other programs, see entries.h ---- */
+
+/* What the new package says about this thing: a, k or r, or 0. */
+static char new_choice(const Job *o, const char *thing)
+{
+    char what = 0;
+    for (uint32_t i = 0; o->p && i < o->p->nactions && !what; i++) {
+        const Action *a = &o->p->actions[i];
+        Text key = {0};
+        if (a->kind != DO_CHOICE || *a->b == 'x' || !wanted(o, a)) continue;
+        fill_in(&key, a, &o->fill);
+        if (!key.bad && same_key(key.s + 1, thing)) what = *key.s;
+        text_free(&key);
+    }
+    return what;
+}
+static void keep_choice(Job *o, int i)                           /* from the old record in the new one */
+{
+    const Choice *c = &o->old.choices[i];
+    Text t = {0};
+    text_add(&t, "\nchoice %c\t%s\t%s\n", c->what, c->reason, c->key);
+    if (t.bad || !o->record.s) o->j.bad = 1;
+    else if (!strstr(o->record.s, t.s)) text_add(&o->record, "%s", t.s + 1);     /* a link has several lines, and one choice */
+    text_free(&t);
+}
+int job_question(const Record *r, uint32_t i)
+{
+    const Choice *c = &r->choices[i];
+    return c->what == 'a' || c->what == 'x' || (c->what == 'r' && record_shared(r, c->key) >= 0);
+}
+static int goes(const Job *o, int i) { return o->old.choices[i].what != 'k' && (!job_question(&o->old, (uint32_t)i) || (o->picks && o->picks[i])); }
+static int stays(const Job *o, const char *thing) { int i = record_choice(&o->old, thing); return i >= 0 && !goes(o, i); }
 
 static const char *const entry_lines[] = {NULL, "menu ", "dock ", "link ", "auto "};
 /* Where the entries are, in ENVARC: or ENV:. launch-handler has a file for each protocol. */
@@ -652,9 +685,10 @@ static int old_entry(const char *line, int kind, const char *protocol, char *roo
     return !protocol || !strcmp(e->submenu, protocol);
 }
 /* The entry of the package. room holds its lines: program, submenu, before, path. */
+static int entry_kind(int kind) { return kind == IN_MENU ? DO_MENU : kind == IN_DOCK ? DO_DOCK : kind == IN_START ? DO_AUTOSTART : DO_URL; }
 static int new_entry(Job *o, const Action *a, int kind, const char *protocol, Text *room, Entry *e)
 {
-    if (a->kind != (kind == IN_MENU ? DO_MENU : kind == IN_DOCK ? DO_DOCK : kind == IN_START ? DO_AUTOSTART : DO_URL) || !wanted(o, a)) return 0;
+    if (a->kind != entry_kind(kind) || !wanted(o, a)) return 0;
     text_free(room);
     fill_in(room, a, &o->fill);
     if (room->bad || !room->s) { o->j.bad = 1; return 0; }
@@ -691,7 +725,15 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
         for (uint32_t i = 0; i < o->old.nentries; i++) had += old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w);
         for (uint32_t i = 0; i < o->old.nentries; i++) {         /* what isn't wanted any more */
             if (!old_entry(o->old.entries[i], kind, protocol, line, sizeof line, &w)) continue;
-            int still = 0;
+            int still = 0, known = 0;
+            const int said = record_choice(&o->old, o->old.entries[i]);
+            if (!o->p && stays(o, o->old.entries[i])) continue;
+            for (uint32_t k = 0; k < n; k++) known |= entry_kind(kind) == o->p->actions[k].kind && !strcmp(o->p->actions[k].a, w.name);
+            if (o->p && said >= 0 && o->old.choices[said].what != 'r' && !known) {      /* a new version doesn't have it any more. Uninstalling still asks */
+                text_add(&o->record, "%s\n", o->old.entries[i]);
+                keep_choice(o, said);
+                continue;
+            }
             for (uint32_t k = 0; k < n && !still; k++) still = new_entry(o, &o->p->actions[k], kind, protocol, &room, &e) && same_name(e.program, w.program) && !strcmp(e.name, w.name);
             if (still || !text || !entry_there(kind, text, &w)) continue;
             if (change_entry(&text, kind, 1, &w)) { changed = 1; go_live(o, kind, 1, &w); }
@@ -705,7 +747,15 @@ static const char *plan_entry_file(Job *o, int kind, const char *protocol)
             if (!ours && o->old.moved && text && entry_there(kind, text, &e))
                 for (uint32_t k = 0; k < o->old.nentries && !ours; k++) ours = old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && same_name(IDOS->FilePart(w.program), IDOS->FilePart(e.program)) && !strcmp(e.name, w.name);
             if (!ours) {                                         /* one that was ours and is gone was taken out by the user */
-                if (text && entry_there(kind, text, &e)) continue;
+                if (text && entry_there(kind, text, &e)) {       /* the user's own, or one that stayed when this was uninstalled before */
+                    static char all[2 * PATHLEN];
+                    snprintf(all, sizeof all, "%s%s\t%s%s%s", entry_lines[kind], e.program, e.name, protocol ? "\t" : "", protocol ? protocol : "");
+                    Text without = {0};
+                    const int same = entry_remove(&without, kind, text, &e);
+                    text_free(&without);
+                    if (same && new_choice(o, all) == 'a') text_add(&o->record, "%s\n", all);
+                    continue;
+                }
                 for (uint32_t k = 0; first && k < o->old.nentries; k++)
                     if (old_entry(o->old.entries[k], kind, protocol, line, sizeof line, &w) && (had == 1 || same_name(IDOS->FilePart(w.program), IDOS->FilePart(e.program))) && start_state(first, &w, state)) e.before = state;
                 if (!text || !change_entry(&text, kind, 0, &e)) {
@@ -969,7 +1019,7 @@ void job_free(Job *o)
     free(o->transfers);
     for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); free(o->live[i].path); }
     free(o->live);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->appdirs); text_free(&o->in_use);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->variables); text_free(&o->appdirs); text_free(&o->in_use);
     memset(o, 0, sizeof *o);
 }
 
@@ -1087,6 +1137,26 @@ static const char *plan_others(Job *o)
     }
     IDOS->SetIoErr(0);
     return NULL;
+}
+
+/* Does the package have this, in any component? */
+static int names_it(const Package *p, const char *name)
+{
+    for (uint32_t i = 0; i < p->nfiles; i++) if (same_name(p->files[i].name, name)) return 1;
+    for (uint32_t i = 0; i < p->nactions; i++) if (written_name(&p->actions[i]) && same_name(written_name(&p->actions[i]), name)) return 1;
+    return 0;
+}
+/* Is this shared file in the new record already? */
+static int in_record(const Job *o, const char *name)
+{
+    char line[PATHLEN];
+    for (const char *s = o->record.s; s && *s; s += strcspn(s, "\n") + 1) {
+        if (strncmp(s, "shared ", 7) && strncmp(s, "found ", 6)) continue;
+        strlcpy(line, strchr(s, ' ') + 1, sizeof line);
+        line[strcspn(line, "\n")] = 0;
+        if (strlen(line) > 65 && same_name(line + 65, name)) return 1;
+    }
+    return 0;
 }
 
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how)
@@ -1242,6 +1312,13 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         while (v < p->nactions && !(written_name(&p->actions[v]) && wanted(o, &p->actions[v]) && same_name(written_name(&p->actions[v]), o->old.files[i].name))) v++;
         if (k < p->nfiles || v < p->nactions || !place(path, o->drawer, o->old.files[i].name) || look(path, NULL) != IS_FILE) continue;
         if (stays_ours(o, &o->old.files[i])) continue;
+        const int said = record_choice(&o->old, o->old.files[i].name);
+        if (said >= 0 && o->old.choices[said].what != 'r' && !names_it(p, o->old.files[i].name)) {      /* a new version doesn't have it any more. Uninstalling still asks */
+            hex(o->old.files[i].sha, h);
+            text_add(&o->record, "%s %s %s\n", o->old.files[i].written ? "written" : "file", h, o->old.files[i].name);
+            keep_choice(o, said);
+            continue;
+        }
         if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, o->old.files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
         else kept(path);
     }
@@ -1258,6 +1335,23 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         }
         if (is && !now && look(name, NULL) == IS_FILE) text_add(&o->record, "shared %s\n", o->old.shared[i]);
         IDOS->SetIoErr(0);
+    }
+    for (uint32_t i = 0; i < o->old.nchoices; i++) {             /* shared files that this version doesn't have stay, and so does the question */
+        const char *name = o->old.choices[i].key;
+        const int k = o->old.choices[i].what == 'x' ? -1 : record_shared(&o->old, name);
+        if (k < 0 || in_record(o, name) || look(name, NULL) != IS_FILE) continue;
+        if ((uint32_t)k < o->old.nshared) text_add(&o->record, "shared %s\n", o->old.shared[k]);
+        else text_add(&o->record, "found %s\n", o->old.found[(uint32_t)k - o->old.nshared]);
+        keep_choice(o, (int)i);
+    }
+    IDOS->SetIoErr(0);
+    for (uint32_t i = 0; i < p->nactions; i++) {
+        const Action *a = &p->actions[i];
+        Text key = {0};
+        if (a->kind != DO_CHOICE || !wanted(o, a)) continue;
+        fill_in(&key, a, &o->fill);
+        if (key.bad) o->j.bad = 1; else text_add(&o->record, "choice %c\t%s\t%s\n", *key.s, translate(a->a), key.s + 1);
+        text_free(&key);
     }
     restart_plan(o);
     if (o->uninstall_restart) text_add(&o->record, "restart %s\n", o->uninstall_restart == RESTART_COLD ? "cold" : "warm");
@@ -1306,12 +1400,14 @@ const char *verify(const char *id)
     return err;
 }
 
+enum { REMOVE_LEFTOVER = COPY_SETTINGS + 1 };                   /* for plan_settings(): without the lists for the user's own files */
 /* One of the user's own files. In a copy it has the name it had in the drawer, or for example ENVARC/name. */
 static const char *plan_settings_file(Job *o, int how, const char *path, const char *name)
 {
     char to[PATHLEN], flat[PATHLEN];
     o->nsettings++;
     if (how == KEEP_SETTINGS) return NULL;
+    if (how == REMOVE_LEFTOVER) for (uint32_t i = 0; i < o->j.n; i++) if (o->j.list[i].kind == MOVE_AWAY && same_name(o->j.list[i].path, path)) return NULL;
     struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE);
     uint64_t size = x ? x->FileSize : 0;
     if (!x) return fail("Could not read", path);
@@ -1391,22 +1487,39 @@ static const char *check_copy(Job *o, const char *to)
     return bad ? fail("The copy can't be in the drawer that is uninstalled", o->copy_to) : NULL;
 }
 
+/* What an entry or a line is called, for the user. */
+static void thing_name(Text *t, const char *key)
+{
+    if (!strncmp(key, "line ", 5)) { text_add(t, translate("\"%s\" in S:User-Startup"), key + 5); return; }
+    const char *name = strchr(key, '\t');
+    if (!name) { text_add(t, "%s", key); return; }
+    char only[100];
+    snprintf(only, sizeof only, "%.*s", (int)strcspn(name + 1, "\t"), name + 1);
+    text_add(t, translate(*key == 'm' ? "\"%s\" in Workbench's context menu" : *key == 'd' ? "\"%s\" in AmiDock" : *key == 'a' ? "\"%s\" in SYS:Prefs/WBStartup" : "\"%s\" in SYS:Prefs/URL"), only);
+}
+
 /* What a program without an uninstaller has outside its drawer, for the user who deletes it by hand. A line for each. */
 int by_hand_list(const Record *r, Text *t)
 {
     int n = 0;
-    for (uint32_t i = 0; i < r->nshared; i++, n++) text_add(t, "%s\n", r->shared[i] + 65);
-    for (uint32_t i = 0; i < r->nfiles; i++) if (strchr(r->files[i].name, ':')) { text_add(t, "%s\n", r->files[i].name); n++; }
+#define WHY(thing) do { int c = record_choice(r, thing); if (c >= 0 && *r->choices[c].reason) text_add(t, " (%s)", r->choices[c].reason); text_add(t, "\n"); } while (0)
+    for (uint32_t i = 0; i < r->nshared; i++, n++) { text_add(t, "%s", r->shared[i] + 65); WHY(r->shared[i] + 65); }
+    for (uint32_t i = 0; i < r->nfiles; i++) if (strchr(r->files[i].name, ':')) { text_add(t, "%s", r->files[i].name); WHY(r->files[i].name); n++; }
     for (uint32_t i = 0; i < r->nsettings; i++) if (strchr(r->settings[i], ':') && !record_find(r, r->settings[i])) { text_add(t, "%s\n", r->settings[i]); n++; }
     for (uint32_t i = 0; i < r->nowns; i++, n++) text_add(t, "%s\n", strchr(r->owns[i], ' ') + 1);
     if (r->startup) { text_add(t, translate("the lines from ;BEGIN %s to ;END %s in S:User-Startup"), r->startup, r->startup); text_add(t, "\n"); n++; }
     for (uint32_t i = 0; i < r->nentries; i++, n++) {
-        const char *e = r->entries[i], *name = strchr(e, '\t') + 1;
-        char only[100];
-        snprintf(only, sizeof only, "%.*s", (int)strcspn(name, "\t"), name);
-        text_add(t, translate(*e == 'm' ? "\"%s\" in Workbench's context menu" : *e == 'd' ? "\"%s\" in AmiDock" : *e == 'a' ? "\"%s\" in SYS:Prefs/WBStartup" : "\"%s\" in SYS:Prefs/URL"), only);
-        text_add(t, "\n");
+        thing_name(t, r->entries[i]);
+        WHY(r->entries[i]);
     }
+    for (uint32_t i = 0; i < r->nchoices; i++) {
+        const Choice *c = &r->choices[i];
+        if (c->what != 'x' || !look(c->key, NULL)) continue;
+        text_add(t, *c->reason ? "%s (%s)\n" : "%s\n", c->key, c->reason);
+        n++;
+    }
+    IDOS->SetIoErr(0);
+#undef WHY
     return n;
 }
 static const char *say_by_hand(const Record *r)
@@ -1473,13 +1586,20 @@ static void add_part(const char *id, const Record *r)
     if (r && r->home && !r->by_hand && !strcmp(r->home, home_of.id)) text_add(&home_of.names, "%s%s", home_of.names.len ? ", " : "", r->name);
 }
 
-static struct { const char *id, *path; Text *names; } user_of;
+static struct { const char *id, *path; Text *names; int around; } user_of;    /* around: path may be a drawer that something of it is in */
 static void add_user(const char *id, const Record *r)
 {
     int uses = 0;
     if (!r || !strcmp(id, user_of.id)) return;
     for (uint32_t i = 0; i < r->nshared && !uses; i++) uses = same_name(r->shared[i] + 65, user_of.path);
     for (uint32_t i = 0; i < r->nfound && !uses; i++) uses = same_name(r->found[i] + 65, user_of.path);
+    if (user_of.around && !uses) {
+        char full[PATHLEN];
+        uses = covers(user_of.path, r->drawer) || covers(r->drawer, user_of.path) || (full_path(user_of.path, full, sizeof full) && (covers(full, r->drawer) || covers(r->drawer, full)));
+        for (uint32_t i = 0; i < r->nshared && !uses; i++) uses = covers(user_of.path, r->shared[i] + 65);
+        for (uint32_t i = 0; i < r->nfiles && !uses; i++) uses = covers(user_of.path, r->files[i].name);
+        for (uint32_t i = 0; i < r->nsettings && !uses; i++) uses = covers(user_of.path, r->settings[i]) || covers(r->settings[i], user_of.path);
+    }
     if (uses) text_add(user_of.names, "%s%s", user_of.names->len ? ", " : "", r->name);
 }
 
@@ -1503,18 +1623,159 @@ int job_shared(const Job *o, const char *id, uint32_t i, Shared *s)
     if (!there || for_kickstart(s->path)) return 0;
     s->before = i >= r->nshared;
     s->changed = !unhex(line, was) || !hash_file(s->path, sha) || memcmp(was, sha, 32) != 0;
-    user_of.id = id; user_of.path = s->path; user_of.names = &s->others;
+    user_of.id = id; user_of.path = s->path; user_of.names = &s->others; user_of.around = 0;
     record_each(add_user);
     IDOS->SetIoErr(0);
     return 1;
 }
 
-const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove)
+/* How many files are in this drawer. */
+static uint32_t count_files(const char *path, int depth)
+{
+    uint32_t n = 0;
+    struct ExamineData *x;
+    APTR d = depth > 30 ? NULL : IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
+    while (d && (x = IDOS->ExamineDir(d))) {
+        char *in = EXD_IS_DIRECTORY(x) && !EXD_IS_LINK(x) ? malloc(PATHLEN) : NULL;
+        if (in && strlcpy(in, path, PATHLEN) < PATHLEN && IDOS->AddPart(in, x->Name, PATHLEN)) n += count_files(in, depth + 1);
+        else if (!EXD_IS_DIRECTORY(x)) n++;
+        free(in);
+    }
+    if (d) IDOS->ReleaseDirContext(d);
+    IDOS->SetIoErr(0);
+    return n;
+}
+/* The file with this kind of entry, as a text. */
+static int entry_is_there(const Record *r, const char *key)
+{
+    static char line[PATHLEN + 200], file[120];
+    int found = 0;
+    for (uint32_t i = 0; i < r->nentries && !found; i++) {
+        if (!same_key(key, r->entries[i])) continue;
+        for (int kind = IN_MENU; kind <= IN_START && !found; kind++) {
+            Entry e;
+            int problem;
+            if (!old_entry(r->entries[i], kind, NULL, line, sizeof line, &e)) continue;
+            entry_file(file, sizeof file, "ENVARC:", kind, e.submenu);
+            char *text = read_entries(file, kind, &problem);
+            found = text && entry_there(kind, text, &e);
+            free(text);
+        }
+    }
+    IDOS->SetIoErr(0);
+    return found;
+}
+static void startup_block(const Record *r, Text *lines)
+{
+    int problem;
+    char *old = r->startup ? read_text("S:User-Startup", &problem) : NULL;
+    if (old) block_lines(lines, old, r->startup);
+    free(old);
+    IDOS->SetIoErr(0);
+}
+static int has_line(const char *lines, const char *line)
+{
+    const size_t n = strlen(line);
+    for (const char *s = lines; s && *s; s += strcspn(s, "\n") + 1) if (!strncmp(s, line, n) && s[n] == '\n') return 1;
+    return 0;
+}
+
+int job_choice(const Job *o, const char *id, uint32_t i, Asked *a)
+{
+    const Record *r = &o->old;
+    const Choice *c = &r->choices[i];
+    const int shared = c->what == 'x' ? -1 : record_shared(r, c->key);
+    memset(a, 0, sizeof *a);
+    a->what = c->what; a->reason = c->reason; a->question = job_question(r, i);
+    thing_name(&a->name, c->key);
+    if (c->what == 'x') {
+        const int is = look(c->key, NULL);
+        IDOS->SetIoErr(0);
+        if (!is || for_kickstart(c->key)) return 0;
+        if (is == IS_DRAWER) text_add(&a->name, translate(" (files: %lu)"), (unsigned long)count_files(c->key, 0));
+        user_of.id = id; user_of.path = c->key; user_of.names = &a->others; user_of.around = 1;
+        record_each(add_user);
+        IDOS->SetIoErr(0);
+        return 1;
+    }
+    if (shared >= 0) {
+        Shared s;
+        if (!job_shared(o, id, (uint32_t)shared, &s)) return 0;
+        a->before = s.before; a->changed = s.changed; a->others = s.others;
+        return 1;
+    }
+    if (!strncmp(c->key, "line ", 5)) {
+        Text lines = {0};
+        startup_block(r, &lines);
+        const int is = !lines.bad && has_line(lines.s, c->key + 5);
+        text_free(&lines);
+        return is;
+    }
+    if (strchr(c->key, '\t')) return entry_is_there(r, c->key);
+    const int is = record_find(r, c->key) && look(c->key, NULL) == IS_FILE;
+    IDOS->SetIoErr(0);
+    return is;
+}
+
+const char *job_picks(const char *id, const char *list, uint8_t **picks)
+{
+    static const char wrong[] = "REMOVE needs numbers with commas between them, or ALL. UNINSTALL with DRYRUN shows them.";
+    Job o = {0};
+    const char *err = NULL;
+    if (record_read(id, &o.old) != 1) { IDOS->SetIoErr(0); return NULL; }      /* job_uninstall() says why */
+    const int all = same_name(list, "ALL");
+    uint32_t n = 0;
+    if (!(*picks = calloc(o.old.nchoices + 1, 1))) err = NO_MEMORY;
+    for (uint32_t i = 0; !err && all && i < o.old.nchoices; i++) {
+        Asked a;
+        (*picks)[i] = job_question(&o.old, i) && job_choice(&o, id, i, &a) && !a.before && !a.changed && !a.others.len;
+        if (job_question(&o.old, i)) { text_free(&a.name); text_free(&a.others); }
+    }
+    for (const char *s = list; !err && !all && *s;) {
+        char *end;
+        const unsigned long want = strtoul(s, &end, 10);
+        uint32_t i = 0;
+        for (n = 0; i < o.old.nchoices && !(job_question(&o.old, i) && ++n == want); i++) ;
+        if (end == s || !want || i == o.old.nchoices || (*end && *end != ',')) { err = wrong; break; }
+        (*picks)[i] = 1;
+        s = end + (*end == ',');
+    }
+    if (!err && !all && !*list) err = wrong;
+    record_free(&o.old);
+    IDOS->SetIoErr(0);
+    return err;
+}
+
+/* Something that Alpaca didn't install, and that the user wants removed. */
+static const char *plan_leftover(Job *o, const char *key)
+{
+    char path[PATHLEN], real[PATHLEN], icon[PATHLEN];
+    const int is = look(key, NULL);
+    if (!is || for_kickstart(key)) { IDOS->SetIoErr(0); return NULL; }
+    if (!full_path(key, real, sizeof real)) return fail("Could not read", key);
+    strlcpy(path, key, sizeof path);
+    *IDOS->PathPart(path) = 0;
+    if (!full_path(path, path, sizeof path) || !IDOS->AddPart(path, IDOS->FilePart(key), sizeof path)) return LONG_NAME;
+    if (!same_name(path, real)) { tell("This is a link, so it stays: %s", key); return NULL; }
+    const uint32_t first = o->j.n, before = o->nsettings;
+    const uint64_t size = o->settings_size;
+    const char *err = plan_settings(o, REMOVE_LEFTOVER, path, key, 0);
+    if (!err && is == IS_DRAWER && snprintf(icon, sizeof icon, "%s.info", path) < (int)sizeof icon && look(icon, NULL) == IS_FILE) err = plan_settings_file(o, REMOVE_LEFTOVER, icon, key);
+    o->removed += o->nsettings - before;
+    o->nsettings = before; o->settings_size = size;
+    for (uint32_t i = first; !err && !strncasecmp(key, "ENVARC:", 7) && i < o->j.n; i++)
+        if (o->j.list[i].kind == MOVE_AWAY && covers(path, o->j.list[i].path)) text_add(&o->variables, "%s%s\n", key + 7, o->j.list[i].path + strlen(path));
+    IDOS->SetIoErr(0);
+    return err ? err : o->variables.bad ? NO_MEMORY : NULL;
+}
+
+const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove, const uint8_t *picks)
 {
     static char path[PATHLEN];
     uint8_t sha[32];
     const char *err;
     memset(o, 0, sizeof *o);
+    o->picks = picks;
     int had = record_read(id, &o->old);
     const Record *r = &o->old;
     record_path(id, o->record_file, sizeof o->record_file);
@@ -1546,6 +1807,11 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
         if (!place(path, r->drawer, name)) return LONG_NAME;
         if (look(path, NULL) != IS_FILE) continue;
         for (uint32_t k = 0; k < r->nsettings && !own; k++) own = covers(r->settings[k], name);
+        const int said = strchr(name, ':') ? record_choice(r, name) : -1;
+        if (said >= 0) {
+            if (goes(o, said)) journal_add(&o->j, MOVE_AWAY, path);
+            continue;
+        }
         if (own) continue;                                       /* below, with what the program put beside it */
         if (r->files[i].written) {
             if ((err = plan_settings_file(o, settings, path, name))) return err;
@@ -1583,8 +1849,10 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     }
     for (uint32_t i = 0; i < r->nshared + r->nfound; i++) {
         const char *name = (i < r->nshared ? r->shared[i] : r->found[i - r->nshared]) + 65;
-        int go = remove && remove != REMOVE_SHARED && remove[i] && !for_kickstart(name);
+        const int said = record_choice(r, name);
+        int go = said >= 0 ? goes(o, said) && !for_kickstart(name) : remove && remove != REMOVE_SHARED && remove[i] && !for_kickstart(name);
         if (look(name, NULL) != IS_FILE) { IDOS->SetIoErr(0); continue; }
+        if (said >= 0) { if (go) { journal_add(&o->j, MOVE_AWAY, name); o->removed++; } continue; }     /* it is told below */
         if (remove == REMOVE_SHARED) {                           /* only then is the file read, which can take a while */
             Shared s;
             go = job_shared(o, id, i, &s) && !s.before && !s.changed && !s.others.len;
@@ -1598,8 +1866,45 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
         before_only = 0;
         IDOS->SetIoErr(0);
     }
-    if (r->startup && (err = plan_startup(o, r->startup, NULL))) return err;
+    if (r->startup) {
+        Text lines = {0}, left = {0};
+        for (uint32_t i = 0; i < r->nchoices && !lines.s; i++) if (!strncmp(r->choices[i].key, "line ", 5)) startup_block(r, &lines);
+        for (char *s = lines.s, *e; s && *s; s = e + 1) {
+            char key[PATHLEN];
+            e = s + strcspn(s, "\n");
+            *e = 0;
+            if (snprintf(key, sizeof key, "line %s", s) < (int)sizeof key && stays(o, key)) text_add(&left, "%s\n", s);
+        }
+        err = lines.bad || left.bad ? NO_MEMORY : plan_startup(o, r->startup, left.len ? left.s : NULL);
+        text_free(&lines); text_free(&left);
+        if (err) return err;
+    }
     if ((err = plan_entries(o))) return err;
+    before_only = 1;                                             /* the window has a list of its own */
+    for (uint32_t i = 0, number = 0; i < r->nchoices && !err; i++) {
+        Asked a;
+        if (job_question(r, i)) number++;
+        const int there = job_choice(o, id, i, &a);
+        if (a.name.bad || a.others.bad) err = NO_MEMORY;
+        else if (there) {
+            const int go = goes(o, (int)i);
+            Text why = {0};
+            if (!go) {
+                if (*a.reason) text_add(&why, "\n    %s", a.reason);
+                if (a.others.len) { text_add(&why, "\n    "); text_add(&why, translate("These programs, also installed with Alpaca, use it: %.500s"), a.others.s); }
+                if (a.before) text_add(&why, "\n    %s", translate("It was already there before this program was installed."));
+                if (a.changed) text_add(&why, "\n    %s", translate("It has been changed since this program was installed, perhaps by another program."));
+            }
+            if (go) tell("Also removed: %s", a.name.s);
+            else if (a.question) tell("Stays, unless you add REMOVE %lu: %s%s", (unsigned long)number, a.name.s, why.s ? why.s : "");
+            else tell("Stays: %s%s", a.name.s, why.s ? why.s : "");
+            if (go && a.what == 'x') err = plan_leftover(o, r->choices[i].key);
+            text_free(&why);
+        }
+        text_free(&a.name); text_free(&a.others);
+    }
+    before_only = 0;
+    if (err) return err;
     journal_add(&o->j, MOVE_AWAY, o->record_file);
     forget_in = o;
     record_each(forget_one);

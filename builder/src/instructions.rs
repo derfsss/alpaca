@@ -6,6 +6,18 @@ use crate::settings::{Restart, Settings};
 /// For places with more files than this, the text only says where their names are.
 const MANY: usize = 60;
 
+/// In lines that fit.
+fn wrapped(t: &str) -> String {
+    let mut out = String::new();
+    let mut n = 0;
+    for w in t.split(' ') {
+        if n > 0 && n + w.chars().count() > 70 { out.push('\n'); n = 0 } else if n > 0 { out.push(' '); n += 1 }
+        out += w;
+        n += w.chars().count();
+    }
+    out
+}
+
 pub fn text(s: &Settings, files: &[Entry]) -> String {
     let p = &s.package;
     let top = if ["system", "components"].contains(&p.drawer.to_lowercase().as_str()) { "Program" } else { &p.drawer };
@@ -101,6 +113,16 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     if !others.is_empty() { undo.push(format!("Delete these files, but not those that another program needs too. If you\n   kept a copy of an older file, put it back:\n{}", list(others))) }
     let settings: Vec<_> = s.settings.iter().map(|x| x.path.clone()).collect();
     if !settings.is_empty() { undo.push(format!("These are your own settings and files. Copy them to another place if you want\n   to keep them, or delete them:\n{}", list(settings))) }
+    let told = |letter: u8, what: &str| {
+        let l: Vec<_> = crate::actions::choices(s, files).unwrap_or_default().into_iter().filter(|a| a.b[0] == letter).map(|a| {
+            let key: String = a.b[1..].iter().map(|b| *b as char).collect();
+            let name = match key.split_once('\t') { Some((_, n)) => format!("{n}, in {}", if key.starts_with("menu") { "the context menu" } else if key.starts_with("dock") { "AmiDock" } else if key.starts_with("auto") { "SYS:Prefs/WBStartup" } else { "SYS:Prefs/URL" }), None => key.strip_prefix("line ").map_or(key.clone(), String::from) };
+            let why = String::from_utf8_lossy(&a.a).into_owned();
+            if why.is_empty() { name } else { format!("{name}\n{}", wrapped(&why)) }
+        }).collect();
+        (!l.is_empty()).then(|| format!("{what}:\n{}", list(l)))
+    };
+    undo.extend([(b'k', "Leave these where they are"), (b'a', "Think about these before you delete them"), (b'x', "The program or an older version may have made these. Delete them only if\n   nothing else needs them")].iter().filter_map(|x| told(x.0, x.1)));
     if s.part_of.is_some() {
         let l: Vec<_> = files.iter().filter(|f| !f.name.contains(&b':') && !f.name.starts_with(b"{")).map(|f| drawer(&name(f))).collect();
         if !l.is_empty() { undo.push(format!("Delete only these files of it. The rest belongs to {}:\n{}", s.part_of.as_ref().unwrap().name, if l.len() > MANY { list(vec![format!("{} files. \"File details.txt\" has their names", l.len())]) } else { list(l) })) }
