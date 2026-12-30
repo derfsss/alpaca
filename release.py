@@ -4,7 +4,7 @@ the examples. The runtime has to be built before: see README.md.
 
     release.py [--amiga] [--studio-target <folder>]
 
-Messages about a crash name source files, and so the user name of this computer. Other letters go in its place, as many."""
+Messages about a crash name source files, and so folders of this computer. Other letters go in their place, as many."""
 import datetime, os, re, shutil, subprocess, sys, tempfile, zipfile
 root = os.path.dirname(os.path.abspath(__file__)); os.chdir(root)
 def run(*c, **k): return subprocess.run(c, check=True, **k)
@@ -25,8 +25,8 @@ if any([j.wait() for j in jobs]): sys.exit('FAILED')
 name = os.path.basename(os.path.expanduser('~')).encode()
 for d, f in ((os.path.join(root, 'target'), 'alpaca.exe'), (target, 'AlpacaStudio.exe')):
     b = open(os.path.join(d, 'release', f), 'rb').read()
-    b, n = re.subn(rb'(?i)((?:users|home)[\\/]+)' + re.escape(name) + rb'(?=[\\/])', lambda m: m[1] + b'x' * len(name), b)
-    if name in b: sys.exit(f'FAILED: {f} still has the user name in it')
+    b, n = re.subn(rb'(?i)[a-z]:[\\/]+(?:users|msys64[\\/]+home)[\\/]+' + re.escape(name) + rb'(?=[\\/])', lambda m: re.sub(rb'[^\\/]', b'x', m[0]), b)
+    if name in b or re.search(rb'(?i)[a-z]:[\\/]+(users|msys64)[\\/]', b): sys.exit(f'FAILED: {f} still names folders of this computer')
     if b'vcruntime' in b.lower(): sys.exit(f'FAILED: {f} needs vcruntime140.dll, which not every PC has')
     open(os.path.join(to, f), 'wb').write(b); print(f, version, len(b), 'bytes,', n, 'names replaced')
 if '--amiga' in sys.argv:

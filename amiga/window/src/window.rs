@@ -382,7 +382,7 @@ fn when_it_fails() {
             if let Ok(mut f) = FAILED.try_lock() { *f = Some(said) }
             // SAFETY: the main program is there until it has seen this.
             unsafe { o.main.send() }
-            // Not sleep(): in a thread, clib4 then tells the program that Ctrl-C was pressed.
+            // Not sleep(): with some versions of clib4 (seen with 2.8) it tells the program, in a thread, that Ctrl-C was pressed.
             loop { std::thread::park() }
         }
         // SAFETY: the libraries stay open, because nothing is given back any more, and nothing else uses the window from now on.

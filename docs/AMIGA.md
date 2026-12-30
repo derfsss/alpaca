@@ -44,8 +44,8 @@ The user decided all three on 29 December 2026.
    requesters from asl.library. Clipboard. Screens with 256 colours. Iconify.
    *Done on 29 December 2026, tried by hand on QEMU: menus and their keys, requesters, copy and paste, undo, dropped files, the wheel, iconify,
    the question about unsaved changes, 256 colours, and an installer built there. The same started from Workbench. It ends with nothing left open, also after Ctrl-C.
-   Tried on 30 December 2026: accents typed with a dead key (events with the two keys before, sent through input.device; NotePad gets the same letters),
-   the History submenu, and a fault while a file requester is open, in the main program and in a thread.*
+   Tried on 30 December 2026: accents typed with a dead key (`tests/deadkey.c` sends them; NotePad gets the same letters),
+   the History submenu (`tests/menu.c`), and a fault while a file requester is open, in the main program and in a thread.*
 4. **Speed.** Draw only what has changed, and nothing while nothing happens. Measured on the X5000. Goal: a click or a key shows its
    result within 100 ms. This is the largest risk, so a simple version of it comes together with stage 3, before the details.
    *Done: the X5000 (clib4 2.6, a 1920 x 1080 screen) shows every one of 40 presses of the mouse within 92 ms, half of them within 5 ms. The first
