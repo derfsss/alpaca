@@ -79,5 +79,5 @@ finally:
     if q: click(q, 13, 13); time.sleep(1.5)
     if window('Alpaca Studio'): dh('picture', m, to + '/stays.png'); print('WRONG  Alpaca Studio is still open: stays.png')
     else:
-        run('Delete "Work:My Program" ALL QUIET FORCE'); run('SYS:Alpaca/Alpaca UNINSTALL io.github.derfsss.alpaca-studio SHARED REMOVE SETTINGS REMOVE')
+        run('Delete "Work:My Program" ALL QUIET FORCE'); run('SYS:Alpaca/Alpaca UNINSTALL io.github.derfsss.alpaca-studio SHARED REMOVE SETTINGS REMOVE AGREE')
         run('Assign Work: REMOVE'); print(run('Delete Test:Work RAM:Install_AlpacaStudio ALL QUIET FORCE').strip().split('\n')[0])
