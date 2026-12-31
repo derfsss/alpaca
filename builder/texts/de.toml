@@ -172,6 +172,7 @@
 "%s %s is complete, and as it was installed." = "%s %s ist vollständig und so, wie es installiert wurde."
 "Not as it was installed, so it is replaced: %s" = "Nicht mehr so, wie sie installiert wurde, deshalb wird diese Datei ersetzt: %s"
 "Only the installer of the version that is installed can repair it." = "Nur das Installationsprogramm der installierten Version kann sie reparieren."
+"RESULT only works in the Shell, and only when installing, uninstalling, or with DRYRUN." = "RESULT geht nur in der Shell, und nur beim Installieren, beim Deinstallieren oder mit DRYRUN."
 "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER." = "REPAIR kann nicht zusammen mit TO, COMPONENTS, SET oder OLDER verwendet werden."
 "Files that are not as they were installed: %lu. They may be damaged, or you changed them.\nPut them back as they were? Your changes to them would be lost." = "Dateien, die nicht mehr so sind, wie sie installiert wurden: %lu. Sie sind vielleicht beschädigt, oder Sie haben sie geändert.\nSollen sie wiederhergestellt werden? Ihre Änderungen daran gehen dabei verloren."
 "Repair|Keep them" = "Reparieren|Behalten"

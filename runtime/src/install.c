@@ -22,6 +22,7 @@
 static const char TESTED[] = "A test made this step fail.";
 static const char LONG_NAME[] = "A file name is too long.";
 const char IS_OLDER[] = "A newer version is installed. Add OLDER to replace it.";
+const char NO_PLACE[] = "Say where to install, for example: TO Work:MyDrawer";
 
 /* The drawer's own icon lies beside it. A whole disk has none. */
 static const char OWN_ICON[] = "{drawer}.info";
@@ -1373,7 +1374,7 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
         else if (n) return fail("An installation was found that may be an earlier version. To update it, add TO and this drawer", found[0].drawer);
     }
     static const char none[] = "Nothing was changed, because this program isn't installed yet, and UPDATE only updates.";
-    if (!to && !had) return how & ONLY_UPDATE ? none : "Say where to install, for example: TO Work:MyDrawer";
+    if (!to && !had) return how & ONLY_UPDATE ? none : NO_PLACE;
     if (to && !full_path(to, o->drawer, sizeof o->drawer)) return fail("This drawer can't be used", to);
     for (const char *c = o->drawer; *c; c++)                     /* plans and records are lines of text */
         if ((unsigned char)*c < 32) return "The name of this drawer has a character that can't be used.";

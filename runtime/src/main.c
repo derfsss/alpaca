@@ -14,6 +14,7 @@
 #include "record.h"
 #include "report.h"
 #include "restart.h"
+#include "result.h"
 #include "window.h"
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -72,8 +73,8 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, NO_STARTUP, UPDATE, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K,NOSTARTUP/S,UPDATE/S"
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, NO_STARTUP, UPDATE, RESULT, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K,NOSTARTUP/S,UPDATE/S,RESULT/K"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -121,7 +122,7 @@ static const char *work(Package *p, LONG *a)
 {
     char bits[9];
     const char *err = NULL;
-    int quiet = a[QUIET] != 0;
+    int quiet = a[QUIET] != 0, older = 0;
     if (a[INSTALLED]) { record_list(); return NULL; }
     if (a[VERIFY]) return verify((const char *)a[VERIFY]);
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
@@ -178,7 +179,7 @@ static const char *work(Package *p, LONG *a)
         if (!err) err = script_open(p, selected, had == 1 ? &old : NULL);
         if (!err && a[COMPONENTS]) err = choose(p, (const char *)a[COMPONENTS], selected);
         if (!err && a[SET]) err = form_set_all((const char *)a[SET]);
-        if (!err) err = form_missing();
+        if (!err && (err = form_missing())) result_need(NEED_SET);
         if (!err) err = script_call("check", NULL);
         Text missing = {0};
         if (!err && missing_files(p, &missing, 0)) {
@@ -192,13 +193,25 @@ static const char *work(Package *p, LONG *a)
                 still = !err && missing_needed(p);
             } else if (offers) { say("The installer can download these:"); page_print(&offer); }
             text_free(&offer);
+            if (!err && still && !a[LATER]) result_need(NEED_LATER);
             if (!err && still && !a[LATER] && !a[DRYRUN])
                 err = offers && !a[DOWNLOAD] ? "Nothing was changed. Add DOWNLOAD to get these files from the internet, or LATER to install them yourself afterwards."
                                              : "Nothing was changed. Install these files first, or add LATER to install them afterwards.";
         }
         text_free(&missing);
-        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0) | (a[NO_STARTUP] ? NO_LINES : 0) | (a[UPDATE] ? ONLY_UPDATE : 0));
+        const int how = (a[OLDER] ? OLDER_TOO : 0) | (a[REPAIR] ? REPAIR_IT : 0) | (a[NO_STARTUP] ? NO_LINES : 0) | (a[UPDATE] ? ONLY_UPDATE : 0);
+        if (!err) err = job_install(&job, p, (const char *)a[TO], selected, how);
+        if (err == NO_PLACE) result_need(NEED_TO);
+        if (err == IS_OLDER) {
+            result_need(NEED_OLDER);
+            if (a[DRYRUN] && result_wanted()) {                  /* what else would it need? */
+                job_free(&job);
+                older = 1;
+                err = job_install(&job, p, (const char *)a[TO], selected, how | OLDER_TOO);
+            }
+        }
     }
+    if (!err) result_plan(&job, &old);
     /* There is no question in the Shell, because a script may have started it. */
     if (!err && !a[UNINSTALL] && (!a[AGREE] || a[NO_STARTUP])) {
         const int r = a[AGREE] ? 1 : special_ask(&job, special_found);
@@ -210,6 +223,7 @@ static const char *work(Package *p, LONG *a)
             tell("Lines for a file that starts the Amiga: %s", start_files[i]);
             say(job.lines[i].s);
         }
+        if (lines || (specials && !a[AGREE])) result_need(NEED_AGREE);
         if (r < 0 || a[DRYRUN]) ;
         else if (needed && a[NO_STARTUP]) err = "Nothing was changed. The program needs its lines, so NOSTARTUP can't be used.";
         else if (needed) err = "Nothing was changed. Add AGREE if you agree to all this. The program needs the lines.";
@@ -218,6 +232,7 @@ static const char *work(Package *p, LONG *a)
     }
     Text busy = {0};
     if (!err && !a[RUNNING] && job_running(&job, &busy)) {
+        result_need(NEED_RUNNING);
         if (a[DRYRUN]) tell("These programs are running, and have to be ended first: %s", busy.s);
         else {
             static char t[600];
@@ -226,6 +241,7 @@ static const char *work(Package *p, LONG *a)
         }
     }
     text_free(&busy);
+    if (older && !err) err = IS_OLDER;
     if (!err && a[DRYRUN]) {
         job_show(&job);
         if (job.restart) tell(job.restart == RESTART_COLD ? "Afterwards the Amiga needs a cold restart." : "Afterwards the Amiga has to be restarted.");
@@ -233,13 +249,18 @@ static const char *work(Package *p, LONG *a)
     } else if (!err && !(err = job_run(&job))) {
         say(a[UNINSTALL] ? "Uninstalled." : "Installed.");
         restart_look(&job);
+        result_run(&job);
         if (job.restart && a[RESTART]) restart_wanted = job.restart;
         else if (job.restart) puts(restart_text(&job));
     }
-    else if (job.p && job.started && err != STOPPED) {
-        const char *where = report_write(p, &job, err);
-        if (where) tell("A report for the author is in %s", where);
+    else {
+        if (job.started) result_run(&job);
+        if (job.p && job.started && err != STOPPED) {
+            const char *where = report_write(p, &job, err);
+            if (where) tell("A report for the author is in %s", where);
+        }
     }
+    result_plan(&job, &old);
     job_free(&job);
     script_close();
     form_end();
@@ -273,6 +294,11 @@ int main(int argc, char **argv)
     if (!window && (a[VERIFY] || (shared && a[LICENCES]))) ;                    /* they need no package */
     else if (shared && !window && !a[UNINSTALL] && !a[INSTALLED]) err = "This copy of Alpaca only knows INSTALLED, UNINSTALL, VERIFY and LICENCES.";
     else if (!shared && !a[UNINSTALL] && !a[INSTALLED]) err = *path ? package_open(&p, path) : "The installer could not find its own file.";
+    if (a[RESULT] && (a[WINDOW] || a[LIST] || a[CHECK] || a[INSTALLED] || a[VERIFY] || a[LICENCES] || a[EXTRACT])) { window = 0; err = "RESULT only works in the Shell, and only when installing, uninstalling, or with DRYRUN."; }
+    else if (a[RESULT]) {
+        const char *bad = result_start((const char *)a[RESULT], a[DRYRUN] != 0);
+        if (bad && !err) err = bad;
+    }
     if (!err && p.index) choose_language(&p, (const char *)a[LANGUAGE]);
     else choose_own_language((const char *)a[LANGUAGE]);
     if (a[LICENCES] && !window) licences_print(err || !p.index ? NULL : &p);
@@ -284,6 +310,7 @@ int main(int argc, char **argv)
         say = shell_say;
         if (!err && !a[LICENCES]) err = work(&p, a);
         if (err) puts(tr(err));
+        result_write(&p, (const char *)a[UNINSTALL], err);
     }
     if (err) rc = RETURN_FAIL;
     package_close(&p);

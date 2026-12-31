@@ -195,6 +195,7 @@ char own_texts[] =
     "REMOVE needs numbers with commas between them, or ALL. UNINSTALL with DRYRUN shows them.\0" "REMOVE braucht Nummern mit Kommas dazwischen, oder ALL. UNINSTALL mit DRYRUN zeigt sie an.\0"
     "REMOVE says what UNINSTALL takes away too: ALL, or the numbers that it shows with DRYRUN.\0" "REMOVE sagt, was UNINSTALL noch entfernt: ALL, oder die Nummern, die es mit DRYRUN anzeigt.\0"
     "REPAIR can't be used together with TO, COMPONENTS, SET or OLDER.\0" "REPAIR kann nicht zusammen mit TO, COMPONENTS, SET oder OLDER verwendet werden.\0"
+    "RESULT only works in the Shell, and only when installing, uninstalling, or with DRYRUN.\0" "RESULT geht nur in der Shell, und nur beim Installieren, beim Deinstallieren oder mit DRYRUN.\0"
     "Ready\0" "Bereit\0"
     "Ready to change %s %s\0" "Bereit zum \303\204ndern von %s %s\0"
     "Ready to install %s %s\0" "Bereit zur Installation von %s %s\0"

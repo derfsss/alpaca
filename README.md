@@ -601,6 +601,7 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame UPDATE                  only if it is installed already
     Install_MyGame NOSTARTUP               without lines in S:Startup-Sequence and S:Network-Startup
     Install_MyGame RUNNING                 update it although the program is running
+    Install_MyGame DRYRUN RESULT RAM:r     also write the result into a file, for a program that reads it (see below)
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
@@ -609,6 +610,8 @@ to get the window. With arguments it works in the Shell:
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame REMOVE ALL        also what its settings mark with uninstall = "remove" or "ask"
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
+- The exit code is 0 if everything was done, and 20 if not. The reason is in the output, in the user's language.
+- `RESULT <file>` is for programs that start installers. See [below](#the-result-for-another-program).
 - **Unpack...** in the window, or `EXTRACT`, gets the files out without installing anything. That also works on an Amiga that the
   program can't be installed on. The program is in its own drawer, files for `LIBS:` are in `System/LIBS`, and those of a component with its own drawer in
   `Components/<id>`. A single file goes straight into the drawer. Bits, dates and comments are kept, and nothing is ever replaced.
@@ -632,6 +635,31 @@ to get the window. With arguments it works in the Shell:
   files and drawers that `[[settings]]` names, such as saved games. A copy has the same drawers inside, so putting settings back
   means copying them into the program's drawer. What was in `ENVARC:` is in its drawer `ENVARC`. A variable that was there
   before the installation always stays, since it may belong to another program, unless `[[settings]]` names it.
+
+### The result for another program
+
+With `RESULT <file>`, the installer writes what happened into this file. It works when installing, when uninstalling, and with `DRYRUN`,
+and only in the Shell. Each line is `name=value`, always all of them and in this order:
+
+| Name | Value |
+|---|---|
+| `result` | `done`; `uptodate`: this version was there already, and no file had to be changed; `refused`: nothing was changed; `failed`: it was started, and then put back. With `DRYRUN`: `possible`, `uptodate` or `refused`, never `done` |
+| `dryrun` | `yes` or `no` |
+| `id`, `version` | The package's. When uninstalling, `version` is empty |
+| `installed` | The version that was there before, or empty |
+| `drawer` | The program's drawer, or empty if that isn't known yet |
+| `needs` | What has to be added, with commas between them: `AGREE`, `LATER`, `RUNNING`, `OLDER`, `SET` (an answer is missing), `TO` (no drawer was given). Empty if that wouldn't help, see `reason` |
+| `restart` | `no`, `warm` or `cold`. With `DRYRUN` it is what is known before: a library that is still in use is only noticed afterwards |
+| `reason` | Why it was refused or has failed, on one line. It is for people: in the user's language, and the text can change |
+| `alpaca` | The version of the installer's own program |
+
+- The file is made empty at the start. If it is still empty at the end, the installer didn't get to its end, for example because of a crash.
+- `AGREE`, `LATER`, `RUNNING` and `OLDER` are decisions of the user. Show them the output of `DRYRUN` and ask, before you add one of them.
+- Ask with `DRYRUN` first: it names everything that is needed at once. Only after `SET` or `TO` there can be more, so ask again then. Its exit code can
+  be 0 although something is needed.
+- Installers made before Alpaca 1.159 don't know `RESULT`, and do nothing then (exit code 20). The file has
+  `$VER: Alpaca runtime` with the version in it. `SYS:Alpaca/Alpaca`, which uninstalls, is as new as the newest installer that was used.
+- The text is in the character set of the Amiga. New lines may be added at the end later.
 
 ## With a window
 

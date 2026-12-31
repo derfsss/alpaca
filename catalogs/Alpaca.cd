@@ -914,6 +914,9 @@ Ready to update to %s %s
 MSG_65A5F961 (1705376097//)
 AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga from starting.
 ;
+MSG_65BFF4B3 (1707078835//)
+RESULT only works in the Shell, and only when installing, uninstalling, or with DRYRUN.
+;
 MSG_66124BE8 (1712475112//)
 "%.100s" can't be used for %.60s.
 ;

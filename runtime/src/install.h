@@ -53,7 +53,7 @@ typedef struct {
     Fill fill;
     char drawer[PATHLEN], record_file[256];
 } Job;
-extern const char IS_OLDER[];
+extern const char IS_OLDER[], NO_PLACE[];
 /* Also for unpacking. write_file() reads the file again and compares it, and sets its bits, date and comment. */
 void write_start(uint64_t bytes);                                /* how much there will be, for the progress bar */
 const char *write_file(Stream *s, const File *f, uint64_t at, const char *path);

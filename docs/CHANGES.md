@@ -4,6 +4,13 @@ Newest first. The [README](../README.md) describes every setting, and [SCRIPTS.m
 themselves are `builder/src/settings.rs`: the builder refuses what isn't there. [FORMAT.md](FORMAT.md) is about the inside of an
 installer, and nobody needs it to make a package.
 
+## Next version
+
+New:
+
+- `RESULT <file>` for installers in the Shell: they write what happened, what the user would have to agree to, and whether a restart is
+  needed, for a program that starts them. See the README, "The result for another program".
+
 ## 1.157
 
 New:
