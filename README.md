@@ -488,6 +488,7 @@ files = [
   needed there. With `only_on` in `[package]`, the installer refuses to install on other Amigas.
 - `LIST` shows everything. `EXTRACT` and Unpack put such files in drawers of their own, such as `Only for A1222`.
 - In a script, `alpaca.is("altivec")` asks the same.
+- All this needs an Alpaca newer than 1.157.
 
 **Libraries for the A1222** often have the same version number as those for other Amigas. So Alpaca looks into the files. On an A1222 it doesn't
 put a usual library over one with SPE instructions, and it replaces a usual one by yours with SPE if both have the same version. `alpaca check`

@@ -73,6 +73,7 @@ def open_package(path):
 def listed(where): return run(f'List {where} NOHEAD LFORMAT "=%N="')
 # From the window's upper left corner.
 BUILD, TREE, NAME, CLOSE = (385, 60), (494, 60), (440, 130), (13, 13)
+ONLY = (454, 723), (531, 723)
 def page(n): click(48, 130 + 17 * n)
 TEMPLATES = (40, 77)            # Project, Open template..., on the screen
 
@@ -101,11 +102,13 @@ try:
     click(*TREE); time.sleep(.5); picture(); click(*TREE)
     click(*NAME); devhub('type', machine, 'abc'); time.sleep(.6)
     check('a change is shown in the title', '*' in title(), title())
+    page(1); time.sleep(1); [click(*x) for x in ONLY]; time.sleep(1); picture()                  # only for an A1222 and an X5000
     click(*BUILD)
     check('it builds an installer', until(lambda: '-Install.lha' in listed(AT + '/weather')), listed(AT + '/weather'))
     time.sleep(1); picture()
     check('and has saved the change', '*' not in title(), title())
     toml = get(f'{AT}/weather/alpaca.toml') or b''; check('it is in the settings', b'abc"' in toml, toml[:300])
+    check('the ticked Amigas too', b'only_on = ["a1222", "x5000"]' in toml, toml)
     open(d + '/p/weather/alpaca.toml', 'wb').write(toml)
     r = subprocess.run([alpaca, 'build', 'alpaca.toml'], cwd=d + '/p/weather', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     for f in [f for f in os.listdir(d + '/p/weather') if f.startswith('Install_') or f.endswith('.lha')]:

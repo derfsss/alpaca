@@ -47,7 +47,7 @@ undoing, updating and uninstalling work for a script's changes too, with nothing
 | `alpaca.list(drawer)` | The names of everything in a drawer, as a table |
 | `alpaca.cards()` | The graphics cards, as a table of texts such as `"1002:67ef"` (vendor and device), or nil if that can't be found out |
 | `alpaca.machine()` | The name of the Amiga, and the number of its processor type (`GCIT_Model` in AmigaOS's `exec/exectags.h`) |
-| `alpaca.is(word)` | true if this Amiga is that machine, or its processor can do that: `"altivec"`, `"spe"` (the A1222's own instructions), `"a1222"`, `"x5000"`, `"x1000"`, `"sam460"`, `"sam440"`, `"pegasos2"`, `"amigaone"`. Another word is an error |
+| `alpaca.is(word)` | true if this Amiga is that machine, or its processor can do that: `"altivec"`, `"spe"` (the A1222's own instructions), `"a1222"`, `"x5000"`, `"x1000"`, `"sam460"`, `"sam440"`, `"pegasos2"`, `"amigaone"`. Another word is an error. Not in 1.157 and older: there the script stops with "attempt to call a nil value" when it comes to this line |
 | `alpaca.lock(component, yes)` | As `select()`, and the user can't change it. Only in `start()` and `check()` |
 | `alpaca.describe(component, text)` | Another description, for example why it is locked |
 | `alpaca.need(name, yes)` | Is this file of `[[requires]]` with `later = true` missing or not? Instead of comparing versions, for example when only one version is right. A download then replaces what is there. Only in `start()` |
