@@ -34,7 +34,7 @@ try:
     devhub('run', '--no-wait', machine, f'RAM:good TO Test:AlpacaDownload/Prog WINDOW LANGUAGE {language}'); devhub('wait-window', machine, 'Download', '--limit', '30'); time.sleep(2)
     picture('4-missing'); key(DOWN); time.sleep(5); picture('5-downloaded')
     key(NEXT); picture('6-drawer'); key(NEXT); time.sleep(1); picture('7-ready')
-    key(INSTALL); time.sleep(5); picture('8-finished')
+    key(INSTALL); time.sleep(1); picture('8-special'); key(AGREE); time.sleep(5); picture('9-finished')
     check('it is installed', 'exit code 0,' in full('List >NIL: SYS:Libs/alpaca-dl/x.library') and 'exit code 0,' in full('List >NIL: Test:AlpacaDownload/Prog/prog'))
     key(CLOSE); time.sleep(1); check('the window closes', 'RAM:good' not in run('Status'))
 finally:

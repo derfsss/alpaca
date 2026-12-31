@@ -79,7 +79,7 @@ make('slow', 'slow/good.lha', plain=False)
 for n, (how, _) in BAD.items(): make(n, plain=False, **how)
 def fresh(): run(f'Delete {HERE} {LIBS} SYS:Alpaca ALL QUIET FORCE'); run(f'MakeDir {HERE} {LIBS}')
 def there(f): return 'exit code 0,' in run(f'List >NIL: {f}')
-TO = f'TO {HERE}/Prog'
+TO = f'TO {HERE}/Prog AGREE'                                  # AGREE: LIBS: is a special drawer
 if 'org.' in run('List SYS:Alpaca/records LFORMAT "%n"'): sys.exit('Alpaca has records on this machine. Look at them first')
 server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.py'), os.path.join(d, 'web'), str(PORT)], stderr=subprocess.DEVNULL)
 run(f'MakeDir {AT}'); devhub('put', machine, *(f'{os.path.join(d, n)}={AT}/{n}' for n in ('good', 'slow', 'exact', 'optional', *BAD)))
@@ -87,6 +87,7 @@ try:
     fresh(); r = run(f'{AT}/good {TO}')
     check('without DOWNLOAD it offers and stops', 'exit code 20,' in r and '10.0.2.2' in r and 'Add DOWNLOAD' in r, r)
     r = run(f'{AT}/good {TO} DRYRUN DOWNLOAD'); check('a dry run downloads nothing', 'exit code 0,' in r and 'Downloading' not in r, r)
+    r = run(f'{AT}/good TO {HERE}/Prog DOWNLOAD'); check('without AGREE nothing is installed in LIBS:', 'exit code 20,' in r and 'Add AGREE' in r and not there(f'{LIBS}/x.library') and not there(f'{HERE}/Prog') and not there('RAM:Alpaca-downloads'), r)
     r = run(f'{AT}/good {TO} DOWNLOAD'); check('it downloads and installs', 'exit code 0,' in r and 'Installed.' in r and 'unfreed' not in r, r)
     devhub('get', machine, f'{LIBS}/x.library', d); devhub('get', machine, f'{LIBS}/plain.data', d)
     check('the file from the archive is right', open(os.path.join(d, 'x.library'), 'rb').read() == NEW)
