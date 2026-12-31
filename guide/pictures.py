@@ -39,7 +39,7 @@ try:
     run('MakeDir Test:Work'); run('Assign Work: Test:Work'); dh('put', m, f'{inst}=RAM:Install_AlpacaStudio')
     if 'exit code 0,' not in (r := run(f'RAM:Install_AlpacaStudio TO {AT} AGREE')): sys.exit(r)
     if len(sys.argv) > 3: dh('put', m, f'{os.path.abspath(sys.argv[3])}={AT}/AlpacaStudio')
-    dh('run', '--no-wait', m, f'WBRun {AT}/AlpacaStudio'); w = until(lambda: window('Alpaca Studio')); time.sleep(2)
+    dh('run', '--no-wait', m, f'WBRun {AT}/AlpacaStudio'); w = until(lambda: window('Alpaca Studio')); time.sleep(8)         # the first start after a restart is slow
     middle = w['width'] // 2
     shot('start', w)
     key('n', 1); click(w, 740, 322); typed('My Program')
@@ -61,15 +61,16 @@ try:
     click(w, 387, 64); until(lambda: 'Install_My_Program' in run('List Work:MyPackage NOHEAD')); time.sleep(2.5)
     call('input.mouse_move', x=w['left'] + 560, y=w['top'] + 700); time.sleep(.6); shot('build', w)
     click(w, 335, 272); until(lambda: window('My Program 1.0')); time.sleep(2)
-    installer_page(5); time.sleep(1)
-    print('ok    ' if 'Uninstall' in run('List "Work:My Program" NOHEAD') else 'WRONG ', 'the example has an Uninstall icon')
+    installer_page(6); time.sleep(1)                       # one of them says that the drawer can be deleted
+    r = run('List "Work:My Program" NOHEAD'); print('ok    ' if 'exit code 0,' in r and 'Uninstall' not in r else 'WRONG ', 'the example is installed, without an Uninstall icon')
     until(lambda: not window('My Program 1.0'), 8)
     # The example with questions and pictures shows more of the files and of the tree.
     click(w, 91, 64); until(lambda: window('Open a package')); time.sleep(.5); typed(f'{AT}/Examples/weather/alpaca.toml'); key('return'); key('return')
     until(lambda: 'weather' in (window('Alpaca Studio') or {}).get('title', '')); time.sleep(1)
     click(w, 48, 147); time.sleep(.8); shot('files', w)
     click(w, 496, 64); call('input.mouse_move', x=w['left'] + 1000, y=w['top'] + 100); time.sleep(1.2); shot('tree', w); click(w, 496, 64)
-    # The installer on an empty Workbench.
+    # The installer on an empty Workbench, as if the example had never been installed.
+    run('Delete "Work:My Program" SYS:Alpaca/records/org.example.myprogram ALL QUIET FORCE')
     click(w, 13, 13); until(lambda: not window('Alpaca Studio'))
     dh('run', '--no-wait', m, 'Work:MyPackage/Install_My_Program'); until(lambda: window('My Program 1.0')); time.sleep(2); shot('installer', window('My Program 1.0'))
     key('esc', 1); key('return'); until(lambda: not window('My Program 1.0'))
@@ -78,5 +79,5 @@ finally:
     if q: click(q, 13, 13); time.sleep(1.5)
     if window('Alpaca Studio'): dh('picture', m, to + '/stays.png'); print('WRONG  Alpaca Studio is still open: stays.png')
     else:
-        run('SYS:Alpaca/Alpaca UNINSTALL org.example.myprogram'); run('SYS:Alpaca/Alpaca UNINSTALL io.github.derfsss.alpaca-studio SHARED REMOVE SETTINGS REMOVE')
+        run('Delete "Work:My Program" ALL QUIET FORCE'); run('SYS:Alpaca/Alpaca UNINSTALL io.github.derfsss.alpaca-studio SHARED REMOVE SETTINGS REMOVE')
         run('Assign Work: REMOVE'); print(run('Delete Test:Work RAM:Install_AlpacaStudio ALL QUIET FORCE').strip().split('\n')[0])

@@ -63,7 +63,7 @@ own = '[[url]]\nname = "Alpaca own"\nprogram = "{drawer}/alpacalink"\nprotocols 
 make('v1', '1.1', '{ from = "x/alpacalink" }', url + own)
 make('v2', '1.2', '{ from = "x/alpacalink" }', url.replace('"Alpaca Browser"\n', '"Alpaca Browser"\nprotocols = ["http"]\n'))
 make('stops', '1.1', '{ from = "x/same" }, { from = "x/old" }')
-make('takes', '1.1', '{ from = "x/same", replace = "always" }, { from = "x/old", replace = "always" }', package='backups = true')
+make('takes', '1.1', '{ from = "x/same", replace = "always" }, { from = "x/old", replace = "always" }', '[[variable]]\nname = "alpacalinks"\nvalue = "1"\n', package='backups = true')      # the variable is outside the drawer, so there is an uninstaller
 
 names = 'HTTP', 'HTTPS', 'WWW'
 before = {p: both(p) for p in names}
