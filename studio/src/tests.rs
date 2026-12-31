@@ -1808,7 +1808,7 @@ fn files_for_some_amigas() {
     let d = folder("amigas");
     std::fs::create_dir_all(d.join("special")).unwrap();
     std::fs::write(d.join("special/tool"), [0; 5000]).unwrap(); std::fs::write(d.join("tool"), [0; 100]).unwrap();
-    std::fs::write(d.join("alpaca.toml"), "[package]\nid = \"a.b\"\nname = \"A\"\nversion = \"1.0\"\ndrawer = \"A\"\n[[component]]\nid = \"m\"\nname = \"M\"\nrequired = true\nfiles = [{ from = \"special/tool\" }]\n[[component]]\nid = \"x\"\nname = \"X\"\nonly_on = [\"altivec\", \"x5000\"]\nfiles = [{ from = \"tool\", to = \"{drawer}/x\" }]\n").unwrap();
+    std::fs::write(d.join("alpaca.toml"), "[package]\nid = \"a.b\"\nname = \"A\"\nversion = \"1.0\"\ndrawer = \"A\"\n[[component]]\nid = \"m\"\nname = \"M\"\nrequired = true\nfiles = [{ from = \"special/tool\" }]\n[[component]]\nid = \"x\"\nname = \"X\"\nonly_on = [\"altivec\", \"x5000\"]\nfiles = [{ from = \"tool\", to = \"{drawer}/x\" }]\n[[component]]\nid = \"y\"\nname = \"Y\"\nfiles = [{ from = \"tool\", to = \"{drawer}/y\" }]\n").unwrap();
     let mut h = window(Some(d.join("alpaca.toml")));
     h.state_mut().section = Section::Files;
     h.run_steps(4);

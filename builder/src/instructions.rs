@@ -67,6 +67,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
         steps.push(what);
     }
     for c in &own { steps.push(format!("Copy what is in \"Components/{}\" to {}, or to another place you like.{}\n", c.id, c.drawer.as_deref().unwrap_or(""), if c.required { String::new() } else { format!("\n   This is \"{}\", which is optional.", c.name) })) }
+    if files.iter().any(|f| !f.only_on.is_empty()) { steps.push("A drawer whose name begins with \"Only for\" has files for some Amigas. If yours is\n   one of them, copy these too, after the others and over them.\n".into()) }
     if !system.is_empty() {
         let mut t = String::from("Copy the files in \"System\" to these places. If a file is there already, compare\n   the versions first: never replace a newer one by an older one, and keep a copy\n   of each file that you replace.\n");
         t += &list(names(&system));

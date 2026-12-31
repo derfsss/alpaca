@@ -21,6 +21,10 @@ Changed:
 - Drawers in `LIBS:`, such as `LIBS:Mesa`, have a milder text, because AmigaOS doesn't need them to start.
 - On an A1222, a warm restart is a cold one, because a Radeon card didn't start again there after a warm one.
 
+Fixed:
+
+- A library that replaced one with the same version while a program was using it didn't offer a restart, so the old one stayed in use.
+
 ## 1.157
 
 New:

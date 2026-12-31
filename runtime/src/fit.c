@@ -68,7 +68,7 @@ int file_code(const char *path)
                 if (IDOS->Read(fh, b, (int32)want) != (int32)want) break;
                 for (uint32_t k = 0; k < want; k += 4) {
                     const uint32_t w = be(b + k), op = w >> 26, x = w & 0x7ff;
-                    if (op == 4) spe += x == 0x301 || x == 0x321 || (x & ~0x29u) == 0x2c0;
+                    if (op == 4) spe += x == 0x301 || (x & ~9u) == 0x2c0;
                     else usual += (op >= 48 && op <= 55) || op == 59 || op == 63;
                 }
                 left -= want;
@@ -77,5 +77,5 @@ int file_code(const char *path)
     }
     IDOS->Close(fh);
     IDOS->SetIoErr(0);
-    return spe >= 8 ? 's' : usual ? 'f' : 0;
+    return spe >= 8 && spe > usual / 4 ? 's' : usual ? 'f' : 0;
 }

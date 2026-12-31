@@ -46,7 +46,7 @@ key('w'); picture('5-ready')
 check('nothing is changed before Install', 'object not found' in run('List Test:win/WeatherWindow'))
 key('i'); picture('5b-special')                                  # its assign needs a line in S:User-Startup
 check('it asks before it changes something in S:', 'object not found' in run('List Test:win/WeatherWindow'))
-key('a')                                                         # I agree, on the page with the special drawers
+key('return')                                                    # I agree, on the page with the special drawers
 check('the program is installed', soon('List SYS:Alpaca/records', 'org.alpaca.example.weather'))
 time.sleep(1); picture('6-finished')
 check('the answer is in the file', 'TOWN=Bath' in run('Type Test:win/WeatherWindow/settings'))

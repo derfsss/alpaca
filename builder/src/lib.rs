@@ -69,7 +69,7 @@ pub fn archive(s: &settings::Settings, root: &Path, name: &str, installer: &[u8]
 pub fn write(settings_file: &Path, runtime: &[u8], out: Option<&Path>) -> Result<(format::Summary, Vec<(std::path::PathBuf, usize)>), String> {
     use settings::Kind;
     let (s, data, mut sum) = build(settings_file, runtime)?;
-    sum.note = no_auto_install(&s);
+    sum.note = sum.note.into_iter().chain(no_auto_install(&s)).reduce(|a, b| format!("{a}\nnote: {b}"));
     let name = format!("{}-{}-Install", s.output.name.as_ref().unwrap_or(&s.package.name).replace([' ', '/', ':', '\\'], "-").replace(['"', '<', '>', '|', '?', '*'], ""), s.package.version);
     let installer = format::installer_name(&s);
     let folder = folder_of(settings_file);
@@ -144,6 +144,8 @@ pub fn build(settings_file: &Path, runtime: &[u8]) -> Result<(settings::Settings
             return Err(format!("{what} \"{d}\" needs an icon, or AmiDock shows a requester: add an [[icon]] for it"));
         }
     }
-    let (out, summary) = format::write(runtime, &s, &look, &actions, files)?;
+    let spe = files.iter().filter_map(|f| check::for_the_a1222(&s, f)).reduce(|a, b| format!("{a}\nnote: {b}"));
+    let (out, mut summary) = format::write(runtime, &s, &look, &actions, files)?;
+    summary.note = spe;
     Ok((s, out, summary))
 }

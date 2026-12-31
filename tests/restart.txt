@@ -28,6 +28,24 @@ Type RAM:o
 Search >NIL: RAM:o "test: warm restart" QUIET
 Test:u/treesum -t "replaced while in use rc $RC, expected 0"
 Wait 9
+Test:q/v2 AGREE OLDER TO Test:out QUIET
+Delete >NIL: LIBS:alpacatest.library FORCE QUIET
+Test:q/v2 AGREE TO Test:out QUIET
+Run >NIL: Test:q/uselib hold
+Wait 1
+Test:q/v2b AGREE RESTART >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "test: warm restart" QUIET
+Test:u/treesum -t "the same version, in use rc $RC, expected 0"
+Wait 9
+Test:q/v2 AGREE TO Test:out QUIET
+Delete >NIL: LIBS:alpacatest.library FORCE QUIET
+Test:q/v2 AGREE TO Test:out QUIET
+Test:q/v2b AGREE RESTART >RAM:o
+Type RAM:o
+Search >NIL: RAM:o "test: " QUIET
+Test:u/treesum -t "the same version, not in use rc $RC, expected 5"
+Test:q/v3 AGREE TO Test:out QUIET
 Wait 1
 Test:q/uselib
 Delete >NIL: Test:out SYS:Alpaca LIBS:alpacatest.library ALL FORCE QUIET

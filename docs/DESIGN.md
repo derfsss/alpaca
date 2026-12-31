@@ -450,7 +450,7 @@ Each installation leaves a record: its files with their checksums, assigns, star
   once, before anything is chosen: what doesn't fit gets the number of a component that nobody can choose, so nothing else has to know about it.
   `LIST` and `EXTRACT` still have everything. Two builds of a library can have the same version, so the builder writes down which kind of
   instructions a file for a system place has, and the runtime looks into the one that is there (`file_code()`). In three builds of clib4 for the
-  A1222 there are more than 9000 SPE loads, stores and calculations, and none in four others. An older usual library is replaced as always, and
+  A1222 there are more than 5000 SPE instructions that AltiVec doesn't have too, and none in two others. An older usual library is replaced as always, and
   a newer one stays: usual programs, such as the installers themselves, ran on an A1222 too. Tested with an Amiga that pretends to be an A1222.
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.

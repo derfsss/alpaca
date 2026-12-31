@@ -484,7 +484,7 @@ files = [
 - The first version in the settings that fits is taken, and the one without `only_on` only if no other fits. If there is none for an Amiga, the
   file is left out there, and the installer says so. `alpaca check` tells you.
 - All versions of a file have to be in the same component.
-- A `[[component]]` with `only_on` can only be chosen on these Amigas. The others show it, with the reason. A `[[requires]]` with it is only
+- A `[[component]]` with `only_on` can only be chosen on these Amigas. The others show it with the reason, if there is something else to choose. A `[[requires]]` with it is only
   needed there. With `only_on` in `[package]`, the installer refuses to install on other Amigas.
 - `LIST` shows everything. `EXTRACT` and Unpack put such files in drawers of their own, such as `Only for A1222`.
 - In a script, `alpaca.is("altivec")` asks the same.

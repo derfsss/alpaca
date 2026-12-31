@@ -208,7 +208,7 @@ fn code_for_the_a1222() {
     assert_eq!(code(&elf(0x1000_0301, 5)), Some('s'));
     assert_eq!(code(&elf(0xc001_0000, 5)), Some('f'));
     assert_eq!(code(&elf(0x1000_0301, 4)), None);          // not code
-    assert_eq!(code(&elf(0x1000_000a, 5)), None);          // AltiVec
+    for altivec in [0x1000_000a, 0x1000_0321, 0x1000_02e0, 0x1000_02e8] { assert_eq!(code(&elf(altivec, 5)), None) }
     assert_eq!(code(&elf(0x1000_0301, 5)[..60]), None);
     assert_eq!(code(b"text"), None);
 }

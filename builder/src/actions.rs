@@ -50,7 +50,8 @@ pub struct Action {
 pub fn only_on(what: char, n: usize, words: &[String]) -> Action { Action { kind: Kind::OnlyOn, component: 0xffff, a: format!("{what}{n}").into(), b: words.join(" ").into() } }
 
 /// 's' for a program or library with the SPE instructions of the A1222, 'f' for one with the usual ones for numbers with a fraction.
-/// Three builds of clib4 for the A1222 have more than 9000 of these, and four others none. fit.c does the same.
+/// Three builds of clib4 for the A1222 have more than 5000 of these, and two others none. Only instructions are counted
+/// that AltiVec doesn't have, which shares their beginning. A program with a few SPE routines that it only uses on an A1222 isn't meant. fit.c does the same.
 pub fn code(d: &[u8]) -> Option<char> {
     let n = |i: usize, bytes: usize| Some(d.get(i..i + bytes)?.iter().fold(0usize, |n, b| n << 8 | *b as usize));
     if !d.starts_with(b"\x7fELF\x01\x02") || n(42, 2)? != 32 { return None }
@@ -62,13 +63,13 @@ pub fn code(d: &[u8]) -> Option<char> {
         for w in d.get(from..from + (n(at + 16, 4)? & !3))?.chunks_exact(4) {
             let w = u32::from_be_bytes(w.try_into().unwrap());
             match (w >> 26, w & 0x7ff) {
-                (4, x) => spe += (x == 0x301 || x == 0x321 || x & !0x29 == 0x2c0) as u32,
+                (4, x) => spe += (x == 0x301 || x & !9 == 0x2c0) as u32,
                 (48..=55 | 59 | 63, _) => usual += 1,
                 _ => (),
             }
         }
     }
-    if spe >= 8 { Some('s') } else { (usual > 0).then_some('f') }
+    if spe >= 8 && spe > usual / 4 { Some('s') } else { (usual > 0).then_some('f') }
 }
 
 /// Places outside the drawer where files may go. Other programs can use what is there.

@@ -1,5 +1,5 @@
 """only_on: files, components, requirements and packages for some Amigas. Other Amigas are pretended, with ALPACA_MACHINE.
-Usage: onlyon.py <folder> <alpaca.exe> <test runtime> <DevHub machine>
+Usage: onlyon.py <folder> <alpaca.exe> <test runtime> <DevHub machine> [<clib4.library with SPE> <a usual one with the same version>]
 
 The machine has to be booked and running. SYS:Alpaca has to be empty."""
 import os, re, shutil, struct, subprocess, sys
@@ -81,6 +81,16 @@ for amiga, before, package, after, say in (('a1222', 'fp', 'both', 'spe', 'with 
     run(clean); there(before); pretend(amiga); r = run(f'{AT}/{package} TO {TO} AGREE')
     old = run(f'Version {LIB} FILE') + r
     check(f'{amiga}: {before} is there, the package has {package}: {after}', 'exit code 0,' in r and is_now(after) and say in r, old)
+if len(sys.argv) > 6:                                            # real ones, with another name. They are never opened: this Amiga can't run both
+    REAL, HERE = 'alpt4.library', 'LIBS:alpt4.library'
+    for kind, f in ('rspe', sys.argv[5]), ('rfp', sys.argv[6]): write(f'{kind}/{REAL}', open(f, 'rb').read().replace(b'clib4.library', REAL.encode()))
+    build('real', HEAD % '' + MAIN % ', '.join([one('rfp/*', to='LIBS:'), one('rspe/*', '"spe"', 'LIBS:')]))
+    r = build('bad', HEAD % '' + MAIN % one('rspe/*', to='LIBS:'), False); check('building says that a real one is only for an A1222', r[0] == 0 and 'only the processor of an A1222' in r[1], r[1])
+    r = build('bad', HEAD % '' + MAIN % one('rfp/*', to='LIBS:'), False); check('and says nothing about the usual one', r[0] == 0 and 'A1222' not in r[1], r[1])
+    pretend('a1222')
+    devhub('put', machine, f'{d}/rfp/{REAL}={HERE}'); r = run(f'{AT}/real TO {TO} DRYRUN'); check('a real usual one would be replaced', 'with the same version' in r, r)
+    # The other way round can't be tested on QEMU: DevHub doesn't copy libraries with SPE to it. codetest.py reads them on the PC.
+    run(f'Delete {HERE} FORCE QUIET')
 run(clean); run('UnSetEnv ALPACA_MACHINE'); run(f'Delete {AT} ALL FORCE QUIET')
 print('all right' if not wrong else f'{wrong} wrong')
 sys.exit(wrong != 0)

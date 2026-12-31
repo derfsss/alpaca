@@ -9,7 +9,7 @@ def make(name, version, files, more='', ident='', script='', runtime='alpaca-run
     open(os.path.join(d, 'data-' + name), 'w', newline='\n').write(f'{name} $VER: data {version} (1.1.2026)\n')
     if script: open(os.path.join(d, name + '.lua'), 'w', newline='\n').write(script); script = f'[scripts]\nfile = "{name}.lua"\n'
     p = os.path.join(d, name + '.toml')
-    files = ', '.join('{ from = "%s", to = "%s"%s }' % (f[0], f[1], f', restart = "{f[2]}"' if len(f) > 2 else '') for f in [('data-' + name, '{drawer}')] + files)
+    files = ', '.join('{ from = "%s", to = "%s"%s }' % (f[0], f[1], (f[2] if '=' in f[2] else f', restart = "{f[2]}"') if len(f) > 2 else '') for f in [('data-' + name, '{drawer}')] + files)
     open(p, 'w', newline='\n').write(f'''[package]
 id = "org.alpaca.restart{ident}"
 name = "Restart"
@@ -30,6 +30,8 @@ path = "ENVARC:alpacatest-none"
 for v in '123':
     os.makedirs(os.path.join(d, 'l' + v)); shutil.copy(os.path.join(d, 'lib' + v), os.path.join(d, 'l' + v, 'alpacatest.library'))
     make('v' + v, v + '.1', [(f'l{v}/alpacatest.library', 'LIBS:')])
+os.makedirs(d + '/l2b'); open(d + '/l2b/alpacatest.library', 'wb').write(open(d + '/lib2', 'rb').read() + b'other')      # the same version, for example for another processor
+make('v2b', '2.1', [('l2b/alpacatest.library', 'LIBS:', ', replace = "always"')])
 def data(name, version):                                         # the same file name in each version
     os.makedirs(os.path.join(d, name), exist_ok=True)
     open(os.path.join(d, name, 'alpacatest'), 'w', newline='\n').write(f'$VER: alpacatest {version} (1.1.2026)\n')

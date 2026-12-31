@@ -78,7 +78,8 @@ static void look_at(Job *o, const char *path, int *waited)
     int before = in_memory(name, theirs, 0), known, old;
     if (!before && !is_library(name)) return;
     known = file_version(path, ours);
-    if (before && known && version_compare(theirs, ours) >= 0) return;                       /* somebody has loaded it already */
+    /* Somebody has loaded it already. With the same version that isn't certain: the old one can be for another processor. */
+    if (before && known && version_compare(theirs, ours) > 0) return;
     old = in_memory(name, theirs, 1);
     if (!old && is_library(name) && known) {
         /* AmigaOS keeps programs and libraries that nobody uses for some minutes, and takes a new file for the old one if

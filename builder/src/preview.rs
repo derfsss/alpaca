@@ -162,7 +162,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
         l.push(Line::Text(text(tr("If you agree, the installation continues anyway, and you install the missing files yourself later."))));
         steps.push(Step { title: tr("Missing files"), page: None, body: Body::Text(l), next: button("I _agree") });
     }
-    if (0..s.components.len()).any(|i| !fixed(i)) {
+    if (0..s.components.len()).any(|i| !fixed(i) && fits(i)) {
         let list = s.components.iter().enumerate().map(|(i, c)| Part {
             name: tr(&c.name), size: size(part(i).1, &tr), chosen: chosen.contains(&i), fixed: fixed(i) || !fits(i),
             about: if !fits(i) { fill(&tr("Only for: %.150s"), &[&crate::settings::amigas(&c.only_on)]) } else if !c.description.is_empty() { tr(&c.description) } else if c.required { tr("Always installed") } else { String::new() },

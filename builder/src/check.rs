@@ -138,6 +138,14 @@ pub fn names(b: &[u8]) -> BTreeSet<String> {
     }).collect()
 }
 
+/// A file with SPE instructions that other Amigas would get too.
+pub fn for_the_a1222(s: &Settings, f: &Entry) -> Option<String> {
+    let around = s.components.get(f.component).map_or(&s.package.only_on, |c| if c.only_on.is_empty() { &s.package.only_on } else { &c.only_on });
+    let words = if f.only_on.is_empty() { around } else { &f.only_on };
+    if !words.is_empty() && words.iter().all(|w| w == "a1222" || w == "spe") || crate::actions::code(&f.data) != Some('s') { return None }
+    Some(format!("{} ({}) has instructions that only the processor of an A1222 has. Give it only_on = \"spe\", or other Amigas crash with it", f.name.iter().map(|b| *b as char).collect::<String>(), f.from.show()))
+}
+
 pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec<Finding>, String> {
     let mut have: BTreeSet<String> = SYSTEM.lines().map(String::from).collect();
     have.extend(files.iter().map(|f| String::from_utf8_lossy(&f.name).rsplit(['/', ':']).next().unwrap().to_ascii_lowercase()));
@@ -164,11 +172,7 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
     }
     for f in files {
         let who = f.name.iter().map(|b| *b as char).collect::<String>();
-        let around = s.components.get(f.component).map_or(&s.package.only_on, |c| if c.only_on.is_empty() { &s.package.only_on } else { &c.only_on });
-        let words = if f.only_on.is_empty() { around } else { &f.only_on };
-        if crate::actions::code(&f.data) == Some('s') && (words.is_empty() || words.iter().any(|w| w != "a1222" && w != "spe")) {
-            notes.push(Finding::Note(format!("{who} ({}) has instructions that only the processor of an A1222 has. Give it only_on = \"spe\", or other Amigas crash with it", f.from.show())));
-        }
+        notes.extend(for_the_a1222(s, f).map(Finding::Note));
         if !f.only_on.is_empty() && files.iter().find(|x| x.name.eq_ignore_ascii_case(&f.name)).is_some_and(|x| std::ptr::eq(x, f)) && !files.iter().any(|x| x.only_on.is_empty() && x.name.eq_ignore_ascii_case(&f.name)) {
             let all: Vec<String> = files.iter().filter(|x| x.name.eq_ignore_ascii_case(&f.name)).flat_map(|x| x.only_on.clone()).collect();
             notes.push(Finding::Note(format!("{who} is only for {}, and other Amigas are installed without it. If they need it too, add a version without only_on", crate::settings::amigas(&all))));
