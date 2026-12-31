@@ -451,7 +451,8 @@ where it is installed, without any question. It keeps the user's settings, compo
 - It only updates. A program that was installed without Alpaca is updated if you describe it in `[earlier]` and it is found in exactly one
   place.
 - AmiUpdate's RollBack doesn't know these updates.
-- In your program's entry in AmiUpdate's database, leave the path empty. AmiUpdate then looks for the program itself, also with `APPDIR:`.
+- In your program's entry in AmiUpdate's database, give `APPDIR:MyProgram` as its path, with the name of your program's file. It leads to where the user last started
+  the program, also after its drawer was moved. Only something in the system's own drawers, such as `C:` or `LIBS:`, gets its real path.
 - Nothing asks for a restart. If your update needs one, tell the users.
 
 `Install_MyGame UPDATE` does the same in the Shell.

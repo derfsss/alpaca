@@ -308,7 +308,7 @@ A file that comes from the internet without an archive can lose its icon and its
 
 Tick **Updates with AmiUpdate** in **Program**, and the archive also gets the script `AutoInstall`. AmiUpdate runs it, and the installer updates the program where it is installed, without any question.
 
-In your program's entry in AmiUpdate's database, leave the path empty. AmiUpdate then looks for the program itself.
+In your program's entry in AmiUpdate's database, give `APPDIR:MyProgram` as its path, with the name of your program's file. It leads to where the user last started the program, also after its drawer was moved. Only something in the system's own drawers, such as `C:` or `LIBS:`, gets its real path.
 
 If the user has to agree to something, AmiUpdate can't do that. This is so for files in special drawers such as `LIBS:`, for assigns, and for lines in startup files. Then the archive gets no `AutoInstall`, and AmiUpdate gives the archive to the user, who installs it by hand. Studio says so under the tick box.
 
