@@ -138,6 +138,12 @@ def base(text):
 def read(outs): return '\n'.join(open(o, encoding='latin-1').read() for o in outs)
 def bodies(text): return dict(re.findall(r'^## (\w+ (?:fail|crash) .*?)$(.*?)(?=^## |\Z)', text, re.M | re.S))
 
+def not_reached(body, n):
+    """Whether it ended before step n. Uninstalling has a few steps less if AmigaOS has no note about Alpaca in ENVARC:AppDir,
+    and the undisturbed run can have had one."""
+    s = [int(x) for x in re.findall(r'^steps (\d+)', body, re.M)]
+    return 'TEST: ' not in body and any(x < int(n) <= x + 4 for x in s)
+
 def cases(b, first=None):
     """(what is interrupted, ALPACA_TEST for it, ALPACA_TEST for the next start)"""
     for k in SETUP:
@@ -147,6 +153,7 @@ def cases(b, first=None):
                     yield k, f'{how} {n}', ''
                     if how == 'crash': yield k, f'{how} {n}', 'again'
                     continue
+                if not_reached(first[f'{k} {how} {n}'], n): continue
                 # How many steps undoing took: counted on from n after a failure, from 1 in a new start.
                 last = int(re.findall(r'^steps (\d+)', first[f'{k} {how} {n}'].split('TEST: ')[1], re.M)[0])
                 low = n + 1 if how == 'fail' else 1
@@ -173,7 +180,7 @@ def script(d, base_out, *outs):
         print(name, len(cs[f:f + per]))
 
 def judge(base_out, *outs):
-    b = base(read([base_out])); bad = back = forward = 0
+    b = base(read([base_out])); bad = back = forward = short = 0
     for name, body in bodies(read(outs)).items():
         t = re.findall(r'^tree .*', body, re.M)
         words = name.split()
@@ -184,10 +191,11 @@ def judge(base_out, *outs):
         good = len(t) >= 3 * N and all(w in body for w in want)
         # After a failure without a crash, everything must be right already, without another start.
         if again and after != b[words[0]][1]: good = False
-        if good and not again and after == before and ('crash' in name or at_once == before): back += 1
+        if not_reached(body, words[2]) and at_once == after == b[words[0]][1]: short += 1     # nothing was interrupted, and it is right
+        elif good and not again and after == before and ('crash' in name or at_once == before): back += 1
         elif good and after == b[words[0]][1]: forward += 1
         else: bad += 1; bad < 6 and print('BAD', name, body[:1500])
-    print(f'{back} put back, {forward} finished, {bad} wrong')
+    print(f'{back} put back, {forward} finished, {bad} wrong' + (f', {short} ended before that step' if short else ''))
     sys.exit(bad > 0)
 
 if __name__ == '__main__':
