@@ -1989,7 +1989,7 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
         journal_add(&o->j, MOVE_AWAY, o->record_file);
         return o->j.bad ? NO_MEMORY : NULL;
     }
-    o->restart = r->restart;
+    o->restart = restart_here(r->restart);
     home_of.id = id; home_of.names = (Text){0};
     record_each(add_part);
     o->has_parts = home_of.names.len != 0;

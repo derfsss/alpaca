@@ -1,4 +1,5 @@
 #include "restart.h"
+#include "machine.h"
 #include <exec/execbase.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -9,6 +10,9 @@
 int restart_wanted;
 
 int restart_kind(const char *word) { return !strcmp(word, "cold") ? RESTART_COLD : !strcmp(word, "warm") ? RESTART_WARM : 0; }
+
+/* After ColdReboot() the graphics card of an A1222 doesn't start, and its screen stays black. After IceColdReboot() it does. */
+int restart_here(int kind) { return kind == RESTART_WARM && machine_is("a1222") ? RESTART_COLD : kind; }
 
 static int starts(const char *name, const char *with) { return !strncasecmp(name, with, strlen(with)); }
 
@@ -34,6 +38,7 @@ void restart_plan(Job *o)
         if (kind > o->uninstall_restart) o->uninstall_restart = kind;
         if ((changed || a->script) && kind > o->restart) o->restart = kind;
     }
+    o->restart = restart_here(o->restart);
     o->must_restart = o->restart != 0;
 }
 
@@ -88,7 +93,7 @@ static void look_at(Job *o, const char *path, int *waited)
         } else old = before;
     } else if (!old) old = before;                               /* it was there, and nothing shows that the new one comes next */
     if (!old) return;
-    o->restart = RESTART_WARM;
+    o->restart = restart_here(RESTART_WARM);
     text_add(&o->in_use, "%s%s", o->in_use.len ? ", " : "", name);
 }
 

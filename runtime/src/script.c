@@ -1,4 +1,5 @@
 #include "script.h"
+#include "machine.h"
 #include "actions.h"
 #include "form.h"
 #include "language.h"
@@ -212,22 +213,18 @@ static int l_cards(lua_State *L)
 /* The name of this Amiga, and the number that AmigaOS has for its processor. */
 static int l_machine(lua_State *L)
 {
-    struct Library *b = IExec->OpenLibrary("expansion.library", 50);
-    struct ExpansionIFace *IExp = b ? (struct ExpansionIFace *)IExec->GetInterface(b, "main", 1, NULL) : NULL;
-    STRPTR name = NULL;
-    uint32 model = 0;
-    if (IExp) IExp->GetMachineInfoTags(GMIT_MachineString, &name, TAG_DONE);
-    lua_pushstring(L, name ? (const char *)name : "");
-    IExec->GetCPUInfoTags(GCIT_Model, &model, TAG_DONE);
-#ifdef ALPACA_TEST
-    char v[20];
-    if (IDOS->GetVar("ALPACA_CPU", v, sizeof v, 0) > 0) model = strtoul(v, NULL, 10);
-#endif
-    lua_pushinteger(L, model);
-    if (IExp) IExec->DropInterface((struct Interface *)IExp);
-    if (b) IExec->CloseLibrary(b);
-    IDOS->SetIoErr(0);
+    lua_pushstring(L, machine()->name);
+    lua_pushinteger(L, machine()->model);
     return 2;
+}
+/* The same words as only_on in the settings file. */
+static int l_is(lua_State *L)
+{
+    const char *word = luaL_checkstring(L, 1);
+    int is = machine_is(word);
+    if (is < 0) return luaL_error(L, "alpaca.is() doesn't know \"%s\"", word);
+    lua_pushboolean(L, is);
+    return 1;
 }
 
 /* These go into the plan, with the same checks as in the settings file. */
@@ -312,7 +309,7 @@ static const luaL_Reg functions[] = {
     {"memory", l_memory}, {"get_variable", l_variable_value}, {"read", l_read}, {"assign", l_assign}, {"startup", l_startup},
     {"variable", l_variable}, {"write", l_write}, {"convert", l_convert}, {"run", l_run}, {"edit", l_edit}, {"remove", l_remove}, {"copy", l_copy}, {"replace", l_replace}, {"no_backup", l_no_backup}, {"backup", l_backup}, {"need", l_need},
     {"lock", l_lock}, {"describe", l_describe}, {"skip", l_skip}, {"contains", l_contains}, {"size", l_size}, {"list", l_list},
-    {"cards", l_cards}, {"machine", l_machine}, {"restart", l_restart}, {NULL, NULL}};
+    {"cards", l_cards}, {"machine", l_machine}, {"is", l_is}, {"restart", l_restart}, {NULL, NULL}};
 
 static void watch(lua_State *L, lua_Debug *d) { (void)d; if (stopped()) { strlcpy(stop_text, STOPPED, sizeof stop_text); luaL_error(L, "stop"); } }
 

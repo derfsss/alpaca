@@ -10,6 +10,11 @@ New:
 
 - `RESULT <file>` for installers in the Shell: they write what happened, what the user would have to agree to, and whether a restart is
   needed, for a program that starts them. See the README, "The result for another program".
+- `alpaca.is(word)` in scripts: is this Amiga an `"a1222"`, or does its processor have `"altivec"`? See `docs/SCRIPTS.md`.
+
+Changed:
+
+- On an A1222, a warm restart is a cold one, because a Radeon card didn't start again there after a warm one.
 
 ## 1.157
 

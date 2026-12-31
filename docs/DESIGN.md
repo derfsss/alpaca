@@ -389,6 +389,9 @@ is the **cold** one. What decides, the strongest first:
 3. A file in `DEVS:Monitors`, `DEVS:DOSDrivers` or `SYS:WBStartup` was replaced: warm.
 4. A library, device or class was replaced: Alpaca looks if the old version is still used, and only then offers a warm one.
 
+On an **A1222** every warm restart becomes a cold one (`restart_here()`): after a warm one its Radeon card didn't start, in two of
+two tries on one machine, and after a cold one it did. Tested so far only with an Amiga that pretends to be an A1222.
+
 Only files that were really written count, so the same installation again asks for nothing. With 1 to 3 the last page has
 only **Restart now**, and the user chooses the moment, so that they can save their work first. With 4 there is also **Later**.
 The Shell never restarts by itself: it says that a restart is needed, or does it with `RESTART`.

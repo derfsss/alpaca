@@ -9,5 +9,6 @@ void restart_plan(Job *o);
 void restart_look(Job *o);
 const char *restart_text(const Job *o);          /* for the user, or NULL */
 extern int restart_wanted;                       /* main() does it when everything is closed */
+int restart_here(int kind);                      /* the same, or RESTART_COLD on a machine that a warm one is not enough for */
 void restart_now(int kind);                      /* returns only if it didn't work */
 #endif
