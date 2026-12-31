@@ -1445,6 +1445,8 @@ fn about_shows_the_age_and_every_licence() {
     h.get_by_label("Licence of Alpaca Studio");
     picture(&mut h, "about");
     assert_eq!(about::VERSION, alpaca::VERSION);
+    let title = h.state().title();
+    assert!(title.starts_with(&format!("Alpaca Studio v{} [ ", alpaca::VERSION)), "{title}");
     let (major, minor) = about::VERSION.split_once('.').unwrap();
     assert!(major == "1" && minor.parse::<u32>().unwrap() > 90);
     h.get_by_label("paypal.me/derfsss");

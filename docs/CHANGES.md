@@ -19,6 +19,7 @@ New:
 - Uninstalling takes out the lines that a script added with `alpaca.edit()`, unless its third word is `"keep"`, and asks about files that
   `alpaca.copy()` made outside the program's drawer.
 - Uninstalling also takes out AmigaOS's notes about the program in `ENVARC:AppDir`.
+- Alpaca Studio shows its version in the title bar.
 - After the user has moved the program's drawer, an update corrects its entries in menus, AmiDock and so on.
 
 An older package is different when it is built again:

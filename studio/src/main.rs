@@ -30,6 +30,8 @@ const TEXT: &str = concat!("\0$STACK: 1000000\0$VER: AlpacaStudio ", env!("STUDI
 #[unsafe(link_section = ".text.alpaca_version")]
 static VERSION: [u8; TEXT.len()] = *TEXT.as_bytes().first_chunk().unwrap();
 const NAME: &str = concat!("Alpaca Studio ", env!("STUDIO_VERSION"));
+/// How each title bar begins.
+const TITLE: &str = concat!("Alpaca Studio v", env!("STUDIO_VERSION"));
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Section { Program, Files, Pages, Licences, Look, Needs, Earlier, System, Workbench, Languages, Script, Build, Text }
@@ -713,12 +715,19 @@ impl eframe::App for Studio {
     }
 }
 impl Studio {
+    fn title(&self) -> String {
+        match (&self.project, &self.package) {
+            (_, Some(_)) => format!("{TITLE} [ Unpack ]"),
+            (Some(p), _) => format!("{TITLE} [ {}{} ]", p.toml.path.show(), if p.changed() { " *" } else { "" }),
+            _ => TITLE.into(),
+        }
+    }
+
     fn draw(&mut self, ui: &mut Ui) {
         for f in ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) {
             if self.busy.is_none() { self.picked(if f.extension().is_some_and(|e| e == "toml") { Want::Open } else { Want::Unpack }, vec![f]) }
         }
-        let title = match (&self.project, &self.package) { (_, Some(_)) => "Alpaca Studio [ Unpack ]".into(), (Some(p), _) => format!("Alpaca Studio [ {}{} ]", p.toml.path.show(), if p.changed() { " *" } else { "" }), _ => "Alpaca Studio".to_string() };
-        let (r, close) = react::window(ui, &title);
+        let (r, close) = react::window(ui, &self.title());
         if close { self.leave(After::Close) }
         let r = r.shrink(4.0);
         let part = |x0: f32, y0: f32, x1: f32, y1: f32| egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1));
@@ -759,7 +768,7 @@ impl Studio {
 fn main() -> eframe::Result {
     #[cfg(target_os = "amigaos")]
     std::hint::black_box(&VERSION);
-    let view = egui::ViewportBuilder::default().with_icon(about::icon()).with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title("Alpaca Studio");
+    let view = egui::ViewportBuilder::default().with_icon(about::icon()).with_inner_size([1400.0, 800.0]).with_min_inner_size([640.0, 480.0]).with_drag_and_drop(true).with_decorations(false).with_resizable(true).with_title(TITLE);
     let given = std::env::args_os().nth(1).map(PathBuf::from);
     eframe::run_native(NAME, eframe::NativeOptions { viewport: view, centered: true, ..Default::default() }, Box::new(move |cc| {
         let mut s = Studio::new(&cc.egui_ctx);

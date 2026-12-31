@@ -96,6 +96,7 @@ try:
     check(f'the {len(want)} templates are beside the program', got == want, got)
     key('esc')
     check('it opens a package', open_package(f'{AT}/weather/alpaca.toml'), window()); picture()
+    check('the title bar has the version', re.match(r'Alpaca Studio v\d+\.\d+ \[ ', title()), title())
     for i in [*range(1, 13), 0]: page(i)
     click(*TREE); time.sleep(.5); picture(); click(*TREE)
     click(*NAME); devhub('type', machine, 'abc'); time.sleep(.6)
