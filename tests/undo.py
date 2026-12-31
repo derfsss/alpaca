@@ -7,7 +7,7 @@
 Files go to Test:u on the Amiga, and the program is installed in Test:t."""
 import hashlib, os, re, shutil, subprocess, sys
 U = 'Test:u/'
-KEEP = f'If NOT EXISTS {U}keep\nCopy S:User-Startup {U}keep CLONE QUIET\nCopy S:Startup-Sequence {U}keepseq CLONE QUIET\nCopy S:Network-Startup {U}keepnet CLONE QUIET\nEndIf\nSetDate {U}user 01-Jan-26 12:00:00'      # the machine's own one
+KEEP = ''.join(f'If NOT EXISTS {U}{k}\nCopy S:{s} {U}{k} CLONE QUIET\nEndIf\n' for k, s in (('keep', 'User-Startup'), ('keepseq', 'Startup-Sequence'), ('keepnet', 'Network-Startup'))) + f'SetDate {U}user 01-Jan-26 12:00:00'      # the machine's own one
 CLEAN = f'Assign >NIL: ALPTEST: REMOVE\nDelete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest SYS:Kickstart/alpacatest S:Startup-Sequence.before-alpaca S:Network-Startup.before-alpaca ALL FORCE QUIET\nCopy {U}keep S:User-Startup CLONE QUIET\nCopy {U}keepseq S:Startup-Sequence CLONE QUIET\nCopy {U}keepnet S:Network-Startup CLONE QUIET'
 V1, V2, OFF = U + 'v1', U + 'v2', 'UnSetEnv ALPACA_TEST'
 SUM = U + 'treesum -w settings Test:t -n SYS:Alpaca S: LIBS:alpacatest ENVARC:alpacatest SYS:Kickstart/alpacatest'

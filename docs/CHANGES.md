@@ -4,7 +4,7 @@ Newest first. The [README](../README.md) describes every setting, and [SCRIPTS.m
 themselves are `builder/src/settings.rs`: the builder refuses what isn't there. [FORMAT.md](FORMAT.md) is about the inside of an
 installer, and nobody needs it to make a package.
 
-## In the source, not released yet
+## 1.157
 
 New:
 

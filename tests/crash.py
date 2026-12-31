@@ -1,7 +1,8 @@
 """Runs all crash cases of undo.py on one or more machines at once, and judges them.
 Usage: crash.py <folder of undo.py make> [goon] <DevHub machine>...
 With goon, what an earlier run has finished isn't run again. The packages must be the same as then.
-The machines have to be booked, with the volume Test:. Nothing else may run on them meanwhile. About 25 minutes with two."""
+The machines have to be booked, with the volume Test:. Nothing else may run on them meanwhile, and midnight may not come in between:
+backups are named after the date. About 25 minutes with two."""
 import glob, os, re, subprocess, sys, threading
 folder, machines = os.path.abspath(sys.argv[1]), sys.argv[2:]
 goon = machines[0] == 'goon'
