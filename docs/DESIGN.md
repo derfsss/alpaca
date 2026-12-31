@@ -477,6 +477,9 @@ Each installation leaves a record: its files with their checksums, assigns, star
 - After that a running AmiDock is told, through its ARexx port. With `OPEN` it reads its file in `ENVARC:` again. `ADDOBJECT`
   isn't used: AmiDock then writes the object itself, for a moment with the name of the file, and it can't remove one that way. A message to it needs the name `REXX`, or it is never answered.
 - AmiDock writes its file again itself, so an object there is known by its program. A menu entry is known by the whole line.
+- These entries and `[[autostart]]` have the program's complete path, not `APPDIR:<program>` (the user's decision, 2026-12-31). Tried on QEMU:
+  AmiDock starts it rightly from `APPDIR:`, and so does the context menu, but without the small picture. A program in Workbench's
+  start list gets `APPDIR:` itself as its current drawer, so it doesn't find files that it opens by a plain name.
 
 `[[url]]` adds a line to `launch-handler/URL/<PROTOCOL>.LH` for each protocol (launch-handler.doc). Its record line is `link <program>`,
 a tab, the name, a tab and the protocol. What we found with launch-handler 53.39:

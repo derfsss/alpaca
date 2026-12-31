@@ -10,7 +10,7 @@ There are two programs, for Windows and for AmigaOS 4, and both make the same in
 - **Alpaca Studio** has a window. It needs no knowledge of programming.
 - **alpaca** is for the command line. You describe your program in a text file, `alpaca.toml`. The rest of this page is about that.
 
-> **Status:** ready for releases. Every version is tested on QEMU, and 1.3 was also tested on an X5000. What was tested, and
+> **Status:** ready for releases. Every release is tested on QEMU, and since 1.157 also on an X5000. What was tested, and
 > what nobody has tried yet, is in [docs/DESIGN.md](docs/DESIGN.md).
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md) and the file format in [docs/FORMAT.md](docs/FORMAT.md).
@@ -490,7 +490,7 @@ files = [
   needed there. With `only_on` in `[package]`, the installer refuses to install on other Amigas.
 - `LIST` shows everything. `EXTRACT` and Unpack put such files in drawers of their own, such as `Only for A1222`.
 - In a script, `alpaca.is("altivec")` asks the same.
-- All this needs an Alpaca newer than 1.157.
+- All this needs Alpaca 1.172 or newer.
 
 **Libraries for the A1222** often have the same version number as those for other Amigas. So Alpaca looks into the files. On an A1222 it doesn't
 put a usual library over one with SPE instructions, and it replaces a usual one by yours with SPE if both have the same version. `alpaca check`
