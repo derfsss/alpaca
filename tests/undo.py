@@ -19,18 +19,18 @@ LUA = b'function plan()\n  local old = alpaca.read(alpaca.drawer() .. "/own/conv
 SETUP = {   # what is there before, and the command that is interrupted
     'install':   ([], V1 + ' TO Test:t/App AGREE QUIET'),
     'update':    ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', f'Copy {U}user Test:t/App/mine CLONE QUIET', *OWN, *OTHERS], V2 + ' AGREE QUIET'),
-    'uninstall': ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'uninstall': ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN, f'Copy {U}user Test:t/App/extra CLONE QUIET', 'MakeLink Test:t/App/convlink ENVARC:alpacatest/mine SOFT'], V1 + ' UNINSTALL org.alpaca.undo AGREE QUIET'),
     'repair':    ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/prog CLONE QUIET', f'Copy {U}user Test:t/App/settings CLONE QUIET', 'Delete Test:t/App/docs/guide LIBS:alpacatest/x.library FORCE QUIET'], V1 + ' AGREE REPAIR QUIET'),
-    'remove':    ([V1 + ' TO Test:t/App AGREE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE QUIET'),
+    'remove':    ([V1 + ' TO Test:t/App AGREE QUIET', *OWN], V1 + ' UNINSTALL org.alpaca.undo SETTINGS REMOVE AGREE QUIET'),
     'copy':      ([V1 + ' TO Test:t/App AGREE QUIET', *OWN, *(f'SetDate ENVARC:alpacatest/{n} 01-Jan-26 12:00:00' for n in ('both', 'only1'))],   # a copy keeps the date
-                  V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App QUIET'),
+                  V1 + ' UNINSTALL org.alpaca.undo SETTINGS Test:t/Saved/App AGREE QUIET'),
     'choose':    ([V1 + ' TO Test:t/App AGREE QUIET', *OWN, f'Copy {U}user Test:t/App/own/convnames CLONE QUIET', *OTHERS],    # copies on another volume, a component's own drawer, [[convert]]
                   U + 'v3 AGREE COMPONENTS all BACKUPS Test:t/Kept DRAWERS "sdk=Test:t/Sdk" QUIET'),
     'takeover':  (['MakeDir Test:t', 'MakeDir Test:t/App', 'MakeDir Test:t/App/docs Test:t/App/tools Test:t/App/tools/deep', *(f'Copy {U}user Test:t/App/{n} CLONE QUIET' for n in ('prog', 'conf', 'docs/guide', 'oldtool', 'mine', 'tools/deep/a', 'tools/b')),
                    f'Join {U}keep {U}oldstart AS S:User-Startup'], U + 'v4 TO Test:t/App AGREE QUIET'),    # installed without Alpaca
-    'choices':   ([U + 'v5 TO Test:t/App AGREE QUIET', *OWN, 'MakeDir ENVARC:alpacatest/left', f'Copy {U}user ENVARC:alpacatest/left/a CLONE QUIET', f'Copy {U}user LIBS:alpacatest/left CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo REMOVE 1,3,4,5 QUIET'),    # some of what is asked about, and things that Alpaca didn't install
+    'choices':   ([U + 'v5 TO Test:t/App AGREE QUIET', *OWN, 'MakeDir ENVARC:alpacatest/left', f'Copy {U}user ENVARC:alpacatest/left/a CLONE QUIET', f'Copy {U}user LIBS:alpacatest/left CLONE QUIET'], V1 + ' UNINSTALL org.alpaca.undo REMOVE 1,3,4,5 AGREE QUIET'),    # some of what is asked about, and things that Alpaca didn't install
     'lines':     ([], U + 'v6 TO Test:t/App AGREE QUIET'),    # and lines in S:Startup-Sequence and S:Network-Startup
-    'linesout':  ([U + 'v6 TO Test:t/App AGREE QUIET'], V1 + ' UNINSTALL org.alpaca.undo QUIET'),
+    'linesout':  ([U + 'v6 TO Test:t/App AGREE QUIET'], V1 + ' UNINSTALL org.alpaca.undo AGREE QUIET'),
     'moved':     ([V1 + ' TO Test:t/App AGREE QUIET', f'Copy {U}user Test:t/App/conf CLONE QUIET', *OWN, 'Rename Test:t/App Test:t/Moved'], U + 'v4 TO Test:t/Moved AGREE QUIET'),
 }
 RECOVER = V1 + ' UNINSTALL nothing QUIET'

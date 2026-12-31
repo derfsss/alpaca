@@ -682,7 +682,7 @@ fn earlier(ui: &mut Ui, f: &mut Form) {
         weak(ui, "The window shows the drawer it found and offers to update it. The user can choose another one.");
     }
     react::title(ui, "What belongs to the user");
-    weak(ui, "Settings and saved games that your program makes. Uninstalling asks whether to keep, copy or remove them. Without an uninstaller, the installer names them, so that the user can copy them before deleting the drawer.");
+    weak(ui, "Settings and saved games that your program makes. Uninstalling deletes the program's drawer, and offers to copy these files to another place first. Without an uninstaller, the installer names them, so that the user can copy them before deleting the drawer.");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.path"))], ..Default::default() };
     let (add, i) = f.list(ui, "settings", "file or drawer", 129.0, &[("", 1.0)], &line, &["Add"]);
     if add.is_some() { f.p.add("settings", &[("path", "{drawer}/".into())]) }

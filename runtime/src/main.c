@@ -75,8 +75,17 @@ static const char *protection(uint32_t bits, char out[9])
     return out;
 }
 
-enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, NO_STARTUP, UPDATE, RESULT, ARGS };
-#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K,NOSTARTUP/S,UPDATE/S,RESULT/K"
+static int in_drawer(const char *drawer, const char *line)
+{
+    char part[PATHLEN];
+    const size_t n = strlen(drawer);
+    if (n >= sizeof part || strlen(line) <= n || line[n] != '/') return 0;
+    memcpy(part, line, n); part[n] = 0;
+    return same_name(part, drawer);
+}
+
+enum { TO, UNINSTALL, COMPONENTS, LIST, CHECK, INSTALLED, DRYRUN, OLDER, FORGET, QUIET, SET, LANGUAGE, WINDOW, REPAIR, VERIFY, LICENCES, SETTINGS, RESTART, LATER, DRAWERS, BACKUP, DOWNLOAD, EXTRACT, FILES, RUNNING, SHARED_FILES, AGREE, REMOVE_THESE, NO_STARTUP, UPDATE, RESULT, LEAVE_DRAWER, ARGS };
+#define TEMPLATE "TO,UNINSTALL/K,COMPONENTS/K,LIST/S,CHECK/S,INSTALLED/S,DRYRUN/S,OLDER/S,FORGET/S,QUIET/S,SET/K,LANGUAGE/K,WINDOW/S,REPAIR/S,VERIFY/K,LICENCES=LICENSES/S,SETTINGS/K,RESTART/S,LATER/S,DRAWERS/K,BACKUPS/K,DOWNLOAD/S,EXTRACT/K,FILES/K,RUNNING/S,SHARED/K,AGREE/S,REMOVE/K,NOSTARTUP/S,UPDATE/S,RESULT/K,KEEPDRAWER/S"
 
 static void shell_say(const char *t) { puts(tr(t)); }
 static void shell_progress(const char *what, uint64_t done, uint64_t total)
@@ -132,6 +141,7 @@ static const char *work(Package *p, LONG *a)
     if (a[SETTINGS] && !a[UNINSTALL]) return "SETTINGS says what UNINSTALL does with your settings: KEEP, REMOVE, or a new drawer to copy them to.";
     const int shared_too = a[SHARED_FILES] && same_name((const char *)a[SHARED_FILES], "REMOVE");
     if (a[SHARED_FILES] && (!a[UNINSTALL] || (!shared_too && !same_name((const char *)a[SHARED_FILES], "KEEP")))) return "SHARED says what UNINSTALL does with the program's files in C:, LIBS: and other places that all programs use: KEEP or REMOVE.";
+    if (a[LEAVE_DRAWER] && !a[UNINSTALL]) return "KEEPDRAWER is only for UNINSTALL: the program's drawer stays, and you delete it yourself.";
     if (a[REMOVE_THESE] && !a[UNINSTALL]) return "REMOVE says what UNINSTALL takes away too: ALL, or the numbers that it shows with DRYRUN.";
     if (a[FILES] && !a[EXTRACT]) return "FILES says which files EXTRACT unpacks. LIST shows them all.";
     if (a[EXTRACT] && (a[TO] || a[UNINSTALL])) return "EXTRACT only unpacks the files. It can't be used together with TO or UNINSTALL.";
@@ -173,7 +183,7 @@ static const char *work(Package *p, LONG *a)
     if (!err && a[UNINSTALL]) {
         const char *s = a[SETTINGS] ? (const char *)a[SETTINGS] : "KEEP";
         if (a[REMOVE_THESE]) err = job_picks((const char *)a[UNINSTALL], (const char *)a[REMOVE_THESE], &picks);
-        if (!err) err = job_uninstall(&job, (const char *)a[UNINSTALL], same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS, s, shared_too ? REMOVE_SHARED : NULL, picks);
+        if (!err) err = job_uninstall(&job, (const char *)a[UNINSTALL], (same_name(s, "KEEP") ? KEEP_SETTINGS : same_name(s, "REMOVE") ? REMOVE_SETTINGS : COPY_SETTINGS) | (a[LEAVE_DRAWER] ? KEEP_DRAWER : 0), s, shared_too ? REMOVE_SHARED : NULL, picks);
         if (!err && !quiet && !a[SHARED_FILES] && unmarked(&job.old)) say("SHARED REMOVE removes such files too, if no other program needs them.");
         if (!err) tell("Uninstalling %s %s", job.old.name, job.old.version);
     }
@@ -238,6 +248,28 @@ static const char *work(Package *p, LONG *a)
         else if (needed) err = "Nothing was changed. Add AGREE if you agree to all this. The program needs the lines.";
         else if (lines) err = "Nothing was changed. Add AGREE if you agree to all this, or NOSTARTUP to install without the lines.";
         else if (specials && !a[AGREE]) err = "Nothing was changed. Add AGREE if you agree to install files in these drawers.";
+    }
+    if (!err && a[UNINSTALL] && job.whole) {
+        tell("This drawer is deleted with everything in it: %s", job.drawer);
+        if (job.nextra) {
+            tell("The installer didn't make these files, or they have been changed (files: %lu):", (unsigned long)job.nextra);
+            say(job.extra.s);
+            if (job.nextra > 20) say("...");
+        }
+        const int own = job.ninside && !a[SETTINGS];
+        if (own) {
+            tell("Your settings and your work in this drawer (files: %lu):", (unsigned long)job.ninside);
+            Text l = {0};
+            for (const char *s = job.where.s; s && *s; s += strcspn(s, "\n") + 1) if (in_drawer(job.drawer, s)) text_add(&l, "%.*s\n", (int)strcspn(s, "\n"), s);
+            if (l.s) say(l.s);
+            text_free(&l);
+        }
+        if (job.ninside && a[SETTINGS] && same_name((const char *)a[SETTINGS], "KEEP")) err = "The program's drawer is deleted, so what is in it can't be kept there. SETTINGS with the name of a new drawer copies your settings and your work to it first. KEEPDRAWER leaves the whole drawer.";
+        else if ((job.nextra || own) && !a[AGREE]) {
+            result_need(NEED_AGREE);
+            if (!a[DRYRUN]) err = own ? "Nothing was changed. Copy what you want to keep to another place first, then add AGREE to delete all this. SETTINGS with the name of a new drawer copies your settings and your work to it. Or add KEEPDRAWER to leave the drawer and delete it yourself."
+                                      : "Nothing was changed. Copy what you want to keep to another place first, then add AGREE to delete all this. Or add KEEPDRAWER to leave the drawer and delete it yourself.";
+        }
     }
     Text busy = {0};
     if (!err && !a[RUNNING] && job_running(&job, &busy)) {

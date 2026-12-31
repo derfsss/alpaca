@@ -17,6 +17,11 @@ New:
 
 Changed:
 
+- Uninstalling deletes the program's drawer with everything in it, if Alpaca made that drawer. The window tells the user before, and in the Shell it
+  needs `AGREE` if there is more in it than what was installed. **Scripts that uninstall may need `AGREE` now.** See the README, "Uninstalling deletes the
+  program's drawer".
+- The user can also leave the drawer and delete it later: **Leave the drawer** in the window, `KEEPDRAWER` in the Shell.
+- `[[settings]]` in the program's drawer can be copied to another place, but not be kept in the drawer.
 - All files for special drawers are on one page, which can be scrolled, instead of one question for each drawer.
 - Drawers in `LIBS:`, such as `LIBS:Mesa`, have a milder text, because AmigaOS doesn't need them to start.
 - On an A1222, a warm restart is a cold one, because a Radeon card didn't start again there after a warm one.

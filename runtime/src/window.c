@@ -1329,8 +1329,12 @@ static int ask_settings(char *question, size_t size, int *settings, char to[PATH
         k += snprintf(question + k, size - k, "\n%.*s", (int)strcspn(s, "\n"), s);
     }
     for (;;) {
-        int how = ask(question, "Keep them|Copy them, then remove...|Remove them too|Cancel");
+        const int all_inside = job.whole && job.ninside == job.nsettings;
+        int how = ask(question, all_inside ? "Copy them, then uninstall...|Delete them too|Leave the drawer|Cancel" :
+                                job.whole ? "Keep those outside it|Copy them, then remove...|Remove them too|Leave the drawer|Cancel" : "Keep them|Copy them, then remove...|Remove them too|Cancel");
         if (!how) return 0;
+        how += all_inside;
+        if (how == 4) { *settings = KEEP_SETTINGS | KEEP_DRAWER; return 1; }
         if (how == 2 && !choose_copy(to, PATHLEN)) continue;
         snprintf(sure, sizeof sure, tr("Remove your settings and your work too (files: %lu)? You can't get them back."), (unsigned long)job.nsettings);
         if (how == 3 && !ask(sure, "Remove them|Back")) continue;
@@ -1596,10 +1600,23 @@ int window_uninstall(const char *id)
         err = job_uninstall(&job, of, KEEP_SETTINGS, NULL, NULL, NULL);
         if (!err) {
             snprintf(t, sizeof t, tr(job.removed == 1 ? "Uninstall %s %s?\n%lu file will be removed from\n%.1000s" : "Uninstall %s %s?\n%lu files will be removed from\n%.1000s"), job.old.name, job.old.version, (unsigned long)job.removed, job.drawer);
+            if (job.whole) {
+                size_t k = snprintf(t, sizeof t, tr("Uninstall %s %s?\nIts drawer will be deleted with everything in it:\n%.1000s"), job.old.name, job.old.version, job.drawer);
+                if (job.nextra) {
+                    int lines = 0;
+                    k += snprintf(t + k, sizeof t - k, tr("\n\nThe installer didn't make these files, or they have been changed (files: %lu):"), (unsigned long)job.nextra);
+                    for (const char *s = job.extra.s; *s && k < sizeof t; s += strcspn(s, "\n") + 1) {
+                        if (++lines > 8) { k += snprintf(t + k, sizeof t - k, "\n..."); break; }
+                        k += snprintf(t + k, sizeof t - k, "\n%.*s", (int)strcspn(s, "\n"), s);
+                    }
+                }
+                if (k < sizeof t) snprintf(t + k, sizeof t - k, "%s", tr("\n\nIf you want to keep any of it, copy it to another place before you go on. Or leave the drawer: then only what is outside it is removed, and you delete the drawer yourself."));
+            }
             static char to[PATHLEN];
             int settings = KEEP_SETTINGS;
             uint8_t *remove = calloc(job.old.nshared + job.old.nfound + 1, 1), *picks = calloc(job.old.nchoices + 1, 1);
-            int go = job.nsettings ? ask_settings(t, sizeof t, &settings, to) : ask(t, "Uninstall|Cancel");
+            int go = job.nsettings ? ask_settings(t, sizeof t, &settings, to) : ask(t, job.whole ? "Delete the drawer|Leave the drawer|Cancel" : "Uninstall|Cancel");
+            if (go == 2) settings = KEEP_SETTINGS | KEEP_DRAWER;
             if (go && remove && picks) go = job.old.nchoices ? ask_ticks(of, remove, picks, &err) : ask_shared(of, remove, &err);
             if (go && !err) {
                 job_free(&job);

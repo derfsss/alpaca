@@ -448,7 +448,7 @@ pub struct Convert {
 }
 fn equals() -> String { "=".into() }
 
-/// A file or drawer that is the user's own: settings, saved games. Uninstalling asks whether to keep, copy or remove it.
+/// A file or drawer that is the user's own: settings, saved games. Uninstalling offers to copy it first. Outside the program's drawer it can also be kept.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Own {

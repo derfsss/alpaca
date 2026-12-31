@@ -193,7 +193,7 @@ try:
     check('installing and updating leave the old one and its startup lines', files(BASE) == before and b';BEGIN Old Earlier' in s and b'Echo >NIL: earlier' in s, s)
     go(f'SYS:Alpaca/Alpaca UNINSTALL {ID}')
     s = get('SYS:S/User-Startup')
-    check('so does uninstalling. Only the written text and the library stay', files(BASE) == before and b';BEGIN Old Earlier' in s and b'Echo >NIL: earlier' not in s and files(f'{BASE} third') == [f'{BASE} third/mine'] and files('LIBS:alpacaearlier') == ['LIBS:alpacaearlier/x.library'] and not files('SYS:Alpaca'), [files(BASE), before, files(f'{BASE} third'), files('LIBS:alpacaearlier'), files('SYS:Alpaca'), s[-200:]])
+    check('so does uninstalling, with its whole drawer. Only the library stays', files(BASE) == before and b';BEGIN Old Earlier' in s and b'Echo >NIL: earlier' not in s and files(f'{BASE} third') == [] and files('LIBS:alpacaearlier') == ['LIBS:alpacaearlier/x.library'] and not files('SYS:Alpaca'), [files(BASE), before, files(f'{BASE} third'), files('LIBS:alpacaearlier'), files('SYS:Alpaca'), s[-200:]])
 
     # uninstalling after a takeover
     script(f'Echo "old icon" TO "{BASE}/user.info"'); go(f'{AT}/older2 AGREE TO "{BASE}" QUIET')

@@ -506,6 +506,26 @@ If a package puts nothing outside the program's drawer, it has no uninstaller an
   that the user can copy them first.
 - If an older version had something outside and the user kept it, the last page lists it.
 
+### Uninstalling deletes the program's drawer
+
+The drawer goes with everything in it, also what the program made later or the user put there. Before anything starts, the user is told:
+
+- The window names the drawer and the files that the installer didn't make or that have been changed, and says to copy them to another place first.
+  Files that the installer wrote (`[[write]]`) count only if they have been changed. For what is in `[[settings]]`, Alpaca offers to make this copy itself.
+- In the Shell, uninstalling stops if there are such files or settings, also with `QUIET`, and changes nothing. With `AGREE` it goes on.
+  `SETTINGS <new drawer>` copies the settings first. `DRYRUN` shows everything.
+- The user can also choose **Leave the drawer** (`KEEPDRAWER` in the Shell). Then only what is outside the drawer is removed, such as entries, startup lines and
+  files in `LIBS:`. Everything in the drawer stays, and the user deletes it.
+- Of a link in the drawer only the link is deleted, not what it leads to.
+
+Only the program's own files go, and the rest of the drawer stays:
+
+- if the drawer was there before the program was installed, because then other things can be in it. Alpaca says so
+- if another program that was installed with Alpaca is in it
+- if the package is an add-on (`[part_of]`), because the drawer belongs to another program.
+
+Alpaca 1.157 and older leave everything that they didn't install.
+
 ### What uninstalling does with each thing
 
 Uninstalling removes the program and its entries, assigns and startup lines. It asks about files in places that all programs use, and
@@ -643,7 +663,9 @@ to get the window. With arguments it works in the Shell:
     Install_MyGame DRYRUN RESULT RAM:r     also write the result into a file, for a program that reads it (see below)
     SYS:Alpaca/Alpaca INSTALLED                show what Alpaca installed
     SYS:Alpaca/Alpaca VERIFY org.example.mygame     are its files complete and unchanged?
-    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   stops if its drawer has more in it than what was installed
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame AGREE             deletes its drawer with everything in it. Settings in ENVARC: stay
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame KEEPDRAWER        leaves its drawer as it is. The user deletes it
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SHARED REMOVE     also its files in C:, LIBS: and so on, which stay otherwise
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame REMOVE ALL        also what its settings mark with uninstall = "remove" or "ask"
@@ -667,10 +689,11 @@ to get the window. With arguments it works in the Shell:
   start of any Alpaca installer does that.
 - When an installation has failed, `RAM:<drawer>-problem.txt` tells the author what happened. The user's answers are not in it.
 - A file that was there before and isn't part of an earlier version is never replaced: the installer stops.
-- A file you changed is kept, both when updating and when uninstalling. Only repairing replaces it, and in the window you are
+- A file you changed is kept when updating. Only repairing replaces it, and in the window you are
   asked first. Settings files that Alpaca wrote stay even then.
-- Uninstalling asks what to do with the user's settings: keep them, copy them to a new drawer first, or remove them too. In the
-  Shell they stay unless you add `SETTINGS`. They are the files Alpaca wrote (`[[write]]`, `[[variable]]`) and everything in the
+- Uninstalling deletes the program's drawer with everything in it. See [below](#uninstalling-deletes-the-programs-drawer).
+- Uninstalling asks what to do with the user's settings: copy them to a new drawer first, or remove them too. Those outside the program's
+  drawer can also be kept, and in the Shell they stay unless you add `SETTINGS`. They are the files Alpaca wrote (`[[write]]`, `[[variable]]`) and everything in the
   files and drawers that `[[settings]]` names, such as saved games. A copy has the same drawers inside, so putting settings back
   means copying them into the program's drawer. What was in `ENVARC:` is in its drawer `ENVARC`. A variable that was there
   before the installation always stays, since it may belong to another program, unless `[[settings]]` names it.

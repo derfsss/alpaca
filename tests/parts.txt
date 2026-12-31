@@ -36,9 +36,11 @@ Test:u/treesum -t "still not rc $RC, expected 20"
 Test:p/two UNINSTALL org.alpaca.parts.two QUIET
 Test:u/treesum -t "the other pack goes rc $RC, expected 0"
 SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.game SETTINGS REMOVE QUIET
+Test:u/treesum -t "not without a yes, because the user put a file there rc $RC, expected 20"
+SYS:Alpaca/Alpaca UNINSTALL org.alpaca.parts.game SETTINGS REMOVE AGREE QUIET
 Test:u/treesum -t "now the program goes rc $RC, expected 0"
 Type Test:out/roms/mine.zip
-Test:u/treesum -t "and what the user put there stays rc $RC, expected 0"
+Test:u/treesum -t "and what the user put there too rc $RC, expected 10"
 Test:u/treesum -v Test:out SYS:Alpaca
 Delete >NIL: Test:out SYS:Alpaca ALL FORCE QUIET
 MakeDir Test:out

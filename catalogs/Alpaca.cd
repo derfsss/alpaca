@@ -5,6 +5,9 @@
 MSG_002BBA97 (2865815//)
 Uninstall %s %s?\n%lu files will be removed from\n%.1000s
 ;
+MSG_003A74CE (3830990//)
+Keep those outside it|Copy them, then remove...|Remove them too|Leave the drawer|Cancel
+;
 MSG_004701B5 (4653493//)
 Could not read the plan of an interrupted installation
 ;
@@ -16,6 +19,9 @@ This command did not work (%d): %s
 ;
 MSG_015C3116 (22819094//)
 A report for the author is in %s
+;
+MSG_01E3E70E (31713038//)
+\n\nIf you want to keep any of it, copy it to another place before you go on. Or leave the drawer: then only what is outside it is removed, and you delete the drawer yourself.
 ;
 MSG_026C01C7 (40632775//)
 Other programs may use it too.
@@ -118,6 +124,9 @@ Stop the installation?\nEverything will be put back as it was.
 ;
 MSG_0CB629EE (213264878//)
 Not for this Amiga, so it is left out: %s
+;
+MSG_0CF3F064 (217313380//)
+This drawer is deleted with everything in it: %s
 ;
 MSG_0CF7920F (217551375//)
 Ready to change %s %s
@@ -233,6 +242,9 @@ MSG_19CC02D4 (432800468//)
 MSG_1A0527AC (436545452//)
 It adds this to the programs that start with Workbench (SYS:Prefs/WBStartup):
 ;
+MSG_1AD0571A (449861402//)
+This drawer was there before the program, so only the program's own files are removed from it: %s
+;
 MSG_1B257796 (455440278//)
 An unfinished installation can't be undone, because this disk is missing.\nInsert it, or add FORGET to give up undoing it. Missing
 ;
@@ -278,6 +290,9 @@ Installed with Alpaca
 MSG_1ECF9948 (516921672//)
 Nothing was changed. Add AGREE if you agree to all this. The program needs the lines.
 ;
+MSG_1F29C2E0 (522830560//)
+This drawer stays with everything in it, so that you can delete it yourself: %s
+;
 MSG_209B38D9 (547043545//)
 Its drawer isn't where it was. It seems to be here now, and stays: %s
 ;
@@ -295,6 +310,9 @@ This installer is damaged or incomplete. Please download it again.
 ;
 MSG_21CAFF00 (566951680//)
 Uninstall %s %s?\n%lu file will be removed from\n%.1000s
+;
+MSG_21E67DDC (568753628//)
+Your settings and your work in this drawer (files: %lu):
 ;
 MSG_2283E7AC (579069868//)
 Everything together needs a new or empty drawer, and this has something in it
@@ -548,6 +566,9 @@ Please fill in "%.100s".
 MSG_3CF5D858 (1022744664//)
 Entry in the URL settings for %s: %s
 ;
+MSG_3D17FB67 (1024981863//)
+Nothing was changed. Copy what you want to keep to another place first, then add AGREE to delete all this. SETTINGS with the name of a new drawer copies your settings and your work to it. Or add KEEPDRAWER to leave the drawer and delete it yourself.
+;
 MSG_3D194F7D (1025068925//)
 The Amiga has to be restarted to finish the installation. Save your work in other programs first.
 ;
@@ -559,6 +580,9 @@ Its drawer isn't there any more: %s
 ;
 MSG_3E349A5D (1043634781//)
 This file can't be read as a text
+;
+MSG_3E488AF9 (1044941561//)
+The installer didn't make these files, or they have been changed (files: %lu):
 ;
 MSG_3E859E77 (1048944247//)
 %s %s is complete, and as it was installed.
@@ -580,6 +604,9 @@ MSG_40294E23 (1076448803//)
 ;
 MSG_40EE7F1F (1089371935//)
 "%s" in SYS:Prefs/URL
+;
+MSG_41579B67 (1096260455//)
+The program's drawer is deleted, so what is in it can't be kept there. SETTINGS with the name of a new drawer copies your settings and your work to it first. KEEPDRAWER leaves the whole drawer.
 ;
 MSG_423BE444 (1111221316//)
 _Cancel
@@ -625,6 +652,9 @@ _Restart now
 ;
 MSG_45908AE8 (1167100648//)
 FILES is not a valid pattern.
+;
+MSG_45D35CDB (1171479771//)
+Nothing was changed. Copy what you want to keep to another place first, then add AGREE to delete all this. Or add KEEPDRAWER to leave the drawer and delete it yourself.
 ;
 MSG_45D67D4A (1171684682//)
 %s %s is replaced by version %s.
@@ -758,6 +788,9 @@ Each part needs a drawer of its own, and this one is used twice
 MSG_5091564A (1351702090//)
 Nothing has been changed yet. If something goes wrong or you stop the installation, everything is put back as it was.
 ;
+MSG_50B61257 (1354109527//)
+Delete the drawer|Leave the drawer|Cancel
+;
 MSG_51AAA083 (1370136707//)
 Everything was put back as it was.
 ;
@@ -787,6 +820,9 @@ It runs these commands at the end:
 ;
 MSG_53F03A72 (1408252530//)
 %.100s is not in this drawer: %s\nInstall it first, or choose the drawer that it is in.
+;
+MSG_54A9A0FB (1420402939//)
+KEEPDRAWER is only for UNINSTALL: the program's drawer stays, and you delete it yourself.
 ;
 MSG_54BE1AA0 (1421744800//)
 _Later
@@ -824,6 +860,9 @@ Repair|Keep them
 MSG_5A9F2ED3 (1520381651//)
 A copy of each file that is replaced stays beside it, with .bak and the date in its name.
 ;
+MSG_5AFF28DB (1526671579//)
+This can't be deleted, so it stays: %s
+;
 MSG_5B3A25B2 (1530537394//)
 AmigaOS and all programs use the files in this drawer. A wrong one can keep them from working.
 ;
@@ -841,6 +880,9 @@ This copy of Alpaca only knows INSTALLED, UNINSTALL, VERIFY and LICENCES.
 ;
 MSG_5C6C0389 (1550582665//)
 Components
+;
+MSG_5CA5B2BE (1554363070//)
+Other programs are in this drawer too, so only the program's own files are removed from it: %s (%s)
 ;
 MSG_5D1327E9 (1561536489//)
 Nothing was changed. End these programs first, or add RUNNING to go on anyway: %.300s
@@ -1064,6 +1106,9 @@ The name of this file has a character that can't be used
 MSG_7886D6E4 (2022102756//)
 This Amiga may still use the old version of: %.600s. After a restart it uses the new one. Save your work in other programs first.
 ;
+MSG_78BCF1A9 (2025648553//)
+\n\nThe installer didn't make these files, or they have been changed (files: %lu):
+;
 MSG_78D8C78B (2027472779//)
 Before the line "%s":
 ;
@@ -1094,6 +1139,9 @@ Starts with Workbench: %s
 MSG_7C708D7F (2087751039//)
 and %lu more
 ;
+MSG_7CA63065 (2091266149//)
+Uninstall %s %s?\nIts drawer will be deleted with everything in it:\n%.1000s
+;
 MSG_7CE9A04E (2095685710//)
 Where should the copy go?
 ;
@@ -1105,6 +1153,9 @@ Uninstall|Cancel
 ;
 MSG_7E428A58 (2118290008//)
 The copy can't be in the drawer that is uninstalled
+;
+MSG_7E51BCFF (2119286015//)
+Copy them, then uninstall...|Delete them too|Leave the drawer|Cancel
 ;
 MSG_7E865750 (2122733392//)
 Missing files

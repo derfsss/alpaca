@@ -59,6 +59,8 @@ Test:u/treesum -t "it is back rc $RC, expected 0"
 SYS:Alpaca/Alpaca LICENSES >T:lic
 Test:u/treesum -t "licences of the shared copy rc $RC, expected 0"
 Test:u/v1 UNINSTALL org.alpaca.undo QUIET
+Test:u/treesum -t "uninstall names the settings that the user changed rc $RC, expected 20"
+Test:u/v1 UNINSTALL org.alpaca.undo AGREE QUIET
 Test:u/treesum -t "uninstall rc $RC, expected 0"
 Test:r/full LICENCES >T:lic
 Test:u/treesum -t "licences rc $RC, expected 0"

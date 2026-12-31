@@ -34,7 +34,8 @@ the old file.
 | `n` | Make a file | Delete it |
 | `o` | Rename a file, and perhaps write a new one in its place | Delete the new one, rename the old one back, restore its bits |
 | `e` | Give a file a new text: it is written beside the file first, so that the file is missing only for a moment | As for `o` |
-| `r` | At the end, delete a drawer Alpaca made, if it is empty | Nothing |
+| `r` | At the end, delete a drawer if it is empty | Nothing |
+| `l` | At the end, delete a link, and not what it leads to | Nothing |
 
 A record, `SYS:Alpaca/records/<package id>`, has the name, version and drawer, the chosen components, the answers to the
 developer's questions, the drawers that Alpaca made, the SHA-256 of every file, the shared files, the assigns, and whether

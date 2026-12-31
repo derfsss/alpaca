@@ -8,7 +8,8 @@ typedef enum {
     MAKE_FILE = 'n',        /* path doesn't exist yet and will be a file */
     EDIT_FILE = 'e',        /* path exists, and will be renamed to backup when its new text is ready beside it */
     MOVE_AWAY = 'o',        /* path exists, and is renamed to backup. A new file may take its place */
-    DROP_DRAWER = 'r'       /* at the very end, delete this drawer if it is empty */
+    DROP_DRAWER = 'r',      /* at the very end, delete this drawer if it is empty */
+    DROP_LINK = 'l'         /* at the very end, delete this link, and not what it leads to */
 } Kind;
 typedef struct { Kind kind; uint32_t protection; char *path, *backup; int late; } Change;    /* late: not before the new files are in place */
 typedef struct { Change *list; uint32_t n, room, names; int bad; char file[64]; } Journal;

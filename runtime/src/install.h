@@ -37,6 +37,9 @@ typedef struct {
     int takes;                   /* the drawer has an installation that was made without Alpaca, and becomes ours */
     char earlier[16];            /* the version of its program, or "" */
     char keep_in[PATHLEN];       /* the new drawer for the files that are replaced, if the user wants one */
+    int whole, left;             /* when uninstalling: the program's drawer goes with everything in it, or stays with everything in it */
+    uint32_t ninside, nextra;    /* then: how many of nsettings are in it, and how many files that aren't as the installer made them */
+    Text extra;                  /* the names of the first of those, a line for each */
     uint32_t ncopies, nsettings; /* when uninstalling: how many files are the user's own, */
     uint64_t settings_size;
     const uint8_t *picks;        /* when uninstalling: 1 for each choice in the record that the user wants removed, or NULL */
@@ -68,7 +71,7 @@ enum { OLDER_TOO = 1, REPAIR_IT = 2, NO_LINES = 4, ONLY_UPDATE = 8 };           
 int find_home(const Package *p, char *drawer);
 const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selected, int how);
 /* What happens to the user's own files: settings that Alpaca wrote, and what the package calls [[settings]]. */
-enum { KEEP_SETTINGS, REMOVE_SETTINGS, COPY_SETTINGS };          /* the last copies them to a new drawer, then removes them */
+enum { KEEP_SETTINGS, REMOVE_SETTINGS, COPY_SETTINGS, KEEP_DRAWER = 8 };         /* COPY_SETTINGS copies them to a new drawer, then removes them. KEEP_DRAWER can be added: the user deletes the program's drawer, so nothing in it is touched */
 /* Files in C:, LIBS: and so on. The user decides about each, because other programs may need them. */
 typedef struct { const char *path; int before, changed; Text others; } Shared;    /* there before the installation; changed since; who else has it */
 int by_hand_list(const Record *r, Text *t);                       /* what is outside the drawer, a line for each. Returns how many */

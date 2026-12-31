@@ -34,7 +34,7 @@ void result_plan(const Job *o, const Record *was)
     same = o->p && o->old.version && !version_compare(o->old.version, o->p->version);
     for (uint32_t i = 0; same && i < o->j.n; i++) {              /* the same that DRYRUN shows, but only what is sure to happen */
         const char *path = o->j.list[i].path;
-        if (o->j.list[i].kind != DROP_DRAWER && (strncmp(path, HOME, sizeof HOME - 1) || !strchr("/", path[sizeof HOME - 1]))) same = 0;
+        if (o->j.list[i].kind != DROP_DRAWER && o->j.list[i].kind != DROP_LINK && (strncmp(path, HOME, sizeof HOME - 1) || !strchr("/", path[sizeof HOME - 1]))) same = 0;
     }
 }
 

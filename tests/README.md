@@ -26,6 +26,7 @@
 | `entries.py` | Entries in the context menu and in AmiDock, with the machine's real settings | It does everything itself; see its start. `runtime/tests/entries.c` tests the texts on the PC |
 | `links.py` | Programs for web addresses, started by AmigaOS itself, and taking over a drawer that was installed without Alpaca | It does everything itself; see its start |
 | `studio.py` | Installers made only with the forms of Alpaca Studio: every form has its effect, also in an update and an addon | `studio.py <T>/studio <alpaca.exe> <machine>`; it does everything itself, see its start |
+| `whole.py` | Uninstalling with the whole drawer: what the user is told, `AGREE`, `KEEPDRAWER`, links, failures, what is never deleted, awkward files, and an installation by an older Alpaca | It does everything itself; see its start |
 | `earlier.py` | Unpacking (`EXTRACT`), updating an installation that was made without Alpaca, a moved drawer, and programs that are running | It does everything itself; see its start |
 | `both.py` | alpaca for AmigaOS makes the same installers as alpaca for Windows, byte for byte, and behaves in the Shell | `both.py <T>/both <alpaca.exe> <alpaca for AmigaOS> <machine>`, both of the same version (`amiga/README.md`) |
 | `studio_amiga.py` | Alpaca Studio on an Amiga, with mouse and keys: opening, templates, building the same bytes as on Windows, ending, and how fast it shows a click | `studio_amiga.py <T>/window <alpaca.exe> <AlpacaStudio for AmigaOS> <machine>`; see its start |

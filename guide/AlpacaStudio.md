@@ -330,7 +330,7 @@ The new installer finds the old version by its identifier and updates it. Files 
 - **Installing:** a double-click starts the installer. Your users read your pages, choose a drawer, and press **Install**. Nothing is changed before that.
 - **Updating:** they start the new installer. It finds the installed program and suggests an update.
 - **Repairing:** they start the same installer again. If installed files were changed or damaged, it offers to put them back.
-- **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer. It is there if your package puts something outside its drawer and has an icon for the drawer. They can also start `SYS:Alpaca/Alpaca`. It lists everything that was installed with Alpaca. If you named your program's settings and saved games in **Updating**, the user is asked whether to keep them.
+- **Uninstalling:** they double-click the **Uninstall** icon in the program's drawer. It is there if your package puts something outside its drawer and has an icon for the drawer. They can also start `SYS:Alpaca/Alpaca`. It lists everything that was installed with Alpaca. Uninstalling deletes the program's drawer with everything in it, also files that the user put there. The window says so before, names those files, and tells the user to copy what they want to keep. They can also leave the drawer and delete it themselves later. If you named your program's settings and saved games in **Updating**, it offers to copy them to another place.
 - **Changes made by a script:** lines that your script added to other files are taken out, unless somebody has changed them since. Lines that it changed or removed stay as they are, and the user is told.
 - **Programs that are only in their own drawer:** if your package puts nothing outside the program's drawer, it has no uninstaller and no Uninstall icon. The installer has a page that tells the user to delete the drawer. If you named settings and saved games in **Updating**, this page lists them, so that the user can copy them first. A package with a script or with commands always has an uninstaller.
 - **What else is removed:** for each thing outside the program's drawer, such as a library, a variable or an entry in AmiDock, you can choose in its form what uninstalling does with it: remove it, ask the user, or keep it. Write a reason, because the user reads it beside the question. In **Updating** you can also list files and drawers that your program or an older version made. The user sees all of this in one list and ticks what should go.
@@ -419,7 +419,7 @@ Your installers can be used from the Shell, too. An installer that puts files in
 
 ## Removing Alpaca Studio
 
-Double-click the **Uninstall** icon in its drawer. It asks whether to keep your settings and your templates. On Windows, delete the folder. The packages and installers that you made elsewhere are never touched.
+Double-click the **Uninstall** icon in its drawer. It deletes the drawer with everything in it. If you made templates of your own, let it copy them to another place first. On Windows, delete the folder. The packages and installers that you made elsewhere are never touched.
 
 ## Licence
 

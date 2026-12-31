@@ -277,6 +277,18 @@ has a memory of its own, which QEMU doesn't copy. [JOURNAL.md](JOURNAL.md) has t
 - A file the user has changed is kept.
 - If the Amiga has to be restarted, the last page offers it. See below.
 
+### The program's drawer goes with everything in it (decided 31 December 2026)
+
+The user decided it: by default, uninstalling deletes the drawer and everything in it, whoever put it there, and the user is told before it starts to
+copy what they need. Also decided: files of `[[settings]]` in the drawer can be copied first, but not be kept there; a drawer that Alpaca didn't make
+loses only the program's files; the Shell stops without `AGREE`. The user can also choose to leave the drawer untouched and to delete it without Alpaca.
+
+- `check_whole()` in `install.c` decides it from the record alone, so it works for what older versions installed too. The drawer has to be in the record's
+  `made` lines. It is never done for an add-on, for a drawer with another program of Alpaca in it, or if the path leads somewhere else through a link.
+- `sweep()` puts each file into the plan, so a failure or a power cut brings all of it back. Links are deleted at the very end (`l` in the plan), and
+  nothing looks at what they lead to.
+- A name that can't be in the plan (with a control character, or too long) stays, and so does its drawer. The user is told.
+
 ### What uninstalling does (decided 30 December 2026)
 
 Built: the three kinds of package, remove/ask/keep, the things that Alpaca didn't install, `ENVARC:AppDir`, and Start with

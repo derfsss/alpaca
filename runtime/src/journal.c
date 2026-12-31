@@ -165,7 +165,7 @@ static void drop_drawer(const char *path)
 /* Everything here can be repeated, because a crash may also happen while undoing or finishing. */
 static const char *undo_one(const Change *c)
 {
-    if (c->kind != DROP_DRAWER) log_change(c->backup ? "put back" : "take away", c->path, NULL);
+    if (c->kind != DROP_DRAWER && c->kind != DROP_LINK) log_change(c->backup ? "put back" : "take away", c->path, NULL);
     switch (c->kind) {
     case MAKE_FILE:
         if (!delete_it(c->path)) return fail("Could not remove", c->path);
@@ -183,6 +183,7 @@ static const char *undo_one(const Change *c)
         if (look(c->path, NULL)) IDOS->SetProtection(c->path, c->protection);
         break;
     case DROP_DRAWER:
+    case DROP_LINK:
         break;
     }
     return step("undo: one change") ? TESTED : NULL;
@@ -198,6 +199,7 @@ static const char *finish(Journal *j)
     }
     for (uint32_t i = 0; i < j->n; i++)
         if (j->list[i].kind == DROP_DRAWER) drop_drawer(j->list[i].path);
+        else if (j->list[i].kind == DROP_LINK) IDOS->Delete(j->list[i].path);
     if (err) return err;                                         /* the next start tries again */
     if (!flush_volumes(j)) return fail("Could not save the changes", "");
     if (step("finish: before the plan is removed")) return TESTED;

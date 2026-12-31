@@ -1110,7 +1110,7 @@ void job_show(const Job *o)
         const Change *c = &o->j.list[i];
         if (!strncmp(c->path, HOME, sizeof HOME - 1) && strchr("/", c->path[sizeof HOME - 1])) continue;
         tell("%s %s", c->kind == MAKE_DRAWER ? "make drawer    " : c->kind == MAKE_FILE ? "new            " :
-             c->kind == EDIT_FILE ? "edit           " : c->kind == MOVE_AWAY ? "replace/remove " : "drop if empty  ", c->path);
+             c->kind == EDIT_FILE ? "edit           " : c->kind == MOVE_AWAY ? "replace/remove " : c->kind == DROP_LINK ? "remove link    " : "drop if empty  ", c->path);
     }
 }
 
@@ -1125,7 +1125,7 @@ void job_free(Job *o)
     free(o->transfers);
     for (uint32_t i = 0; i < o->nlive; i++) { free(o->live[i].name); free(o->live[i].program); free(o->live[i].submenu); free(o->live[i].before); free(o->live[i].path); }
     free(o->live);
-    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->variables); text_free(&o->appdirs); text_free(&o->in_use);
+    journal_free(&o->j); record_free(&o->old); text_free(&o->record); free(o->todo); free(o->mend_bits); free(o->runtime); free(o->copies); text_free(&o->where); text_free(&o->extra); text_free(&o->variables); text_free(&o->appdirs); text_free(&o->in_use);
     for (int i = 0; i < START_FILES; i++) text_free(&o->lines[i]);
     memset(o, 0, sizeof *o);
 }
@@ -1611,6 +1611,7 @@ static const char *plan_settings_file(Job *o, int how, const char *path, const c
 {
     char to[PATHLEN], flat[PATHLEN];
     o->nsettings++;
+    if (o->whole && how != REMOVE_LEFTOVER && !strchr(name, ':')) { o->ninside++; if (how == KEEP_SETTINGS) how = REMOVE_SETTINGS; }
     if (how == KEEP_SETTINGS) return NULL;
     if (how == REMOVE_LEFTOVER) for (uint32_t i = 0; i < o->j.n; i++) if (o->j.list[i].kind == MOVE_AWAY && same_name(o->j.list[i].path, path)) return NULL;
     struct ExamineData *x = IDOS->ExamineObjectTags(EX_StringNameInput, path, TAG_DONE);
@@ -1648,8 +1649,8 @@ static const char *plan_settings(Job *o, int how, const char *path, const char *
     Text names = {0};                                            /* first all of them, so the drawer isn't kept open */
     while ((x = IDOS->ExamineDir(d))) {
         for (const char *c = x->Name; *c; c++) if ((unsigned char)*c < 32 && !err) err = fail("The name of this file has a character that can't be used", path);
-        if (EXD_IS_LINK(x)) tell("This is a link, so it stays: %s/%s", path, x->Name);
-        else text_add(&names, "%s\n", x->Name);
+        if (!EXD_IS_LINK(x)) text_add(&names, "%s\n", x->Name);
+        else if (!o->whole || strchr(name, ':')) tell("This is a link, so it stays: %s/%s", path, x->Name);      /* or see sweep() */
     }
     if (!err && IDOS->IoErr() != ERROR_NO_MORE_ENTRIES) err = fail("Could not read", path);
     IDOS->ReleaseDirContext(d);
@@ -1988,6 +1989,97 @@ static const char *plan_leftover(Job *o, const char *key)
     return err ? err : o->variables.bad ? NO_MEMORY : NULL;
 }
 
+/* Another program that was installed into the drawer that is uninstalled. Those with a home in it are in has_parts. */
+static struct { const char *id, *path; Text names; } guests;
+static void add_inside(const char *id, const Record *r)
+{
+    int is = 0;
+    if (!r || !strcmp(id, guests.id)) return;
+    is = covers(guests.path, r->drawer);
+    for (uint32_t i = 0; i < r->nowns && !is; i++) is = covers(guests.path, strchr(r->owns[i], ' ') + 1);
+    if (is) text_add(&guests.names, "%s%s", guests.names.len ? ", " : "", r->name);
+}
+
+/* Does the program's drawer go with everything in it? Only one that Alpaca made: another can have more in it than the program. */
+static const char *check_whole(Job *o, const char *id)
+{
+    const Record *r = &o->old;
+    char real[PATHLEN];
+    int made = 0, in_it = 0;
+    if (r->home || look(r->drawer, NULL) != IS_DRAWER) { IDOS->SetIoErr(0); return NULL; }
+    for (uint32_t i = 0; i < r->ndrawers && !made; i++) made = same_name(r->drawers[i], r->drawer);
+    for (uint32_t i = 0; i < r->nfiles && !in_it; i++) in_it = !strchr(r->files[i].name, ':');
+    if (!full_path(r->drawer, real, sizeof real) || !same_name(real, r->drawer)) made = 0;
+    IDOS->SetIoErr(0);
+    if (!made) {
+        if (in_it) tell("This drawer was there before the program, so only the program's own files are removed from it: %s", r->drawer);
+        return NULL;
+    }
+    guests.id = id; guests.path = r->drawer; guests.names = (Text){0};
+    record_each(add_inside);
+    const int others = guests.names.len != 0, bad = guests.names.bad;
+    if (others && !bad) tell("Other programs are in this drawer too, so only the program's own files are removed from it: %s (%s)", r->drawer, guests.names.s);
+    text_free(&guests.names);
+    o->whole = !others;
+    return bad ? NO_MEMORY : NULL;
+}
+
+static void add_extra(Job *o, const char *path)
+{
+    if (++o->nextra <= 20) text_add(&o->extra, "%s\n", path);
+}
+/* Everything that is still in the drawer. first: how many changes were planned before, which can have some of it already.
+   What a link leads to is somewhere else, so only the link goes. */
+static const char *sweep(Job *o, const char *path, uint32_t first, int depth)
+{
+    const char *err = NULL;
+    Text names = {0};
+    if (stopped()) return STOPPED;
+    APTR d = depth > 60 ? 0 : IDOS->ObtainDirContextTags(EX_StringNameInput, path, TAG_DONE);
+    if (!d) { tell("This can't be deleted, so it stays: %s", path); IDOS->SetIoErr(0); return NULL; }
+    struct ExamineData *x;
+    while ((x = IDOS->ExamineDir(d))) {
+        int bad = 0;
+        for (const char *c = x->Name; *c && !bad; c++) bad = (unsigned char)*c < 32;     /* it would break the plan's lines */
+        if (bad) tell("This can't be deleted, so it stays: %s", path);
+        else text_add(&names, "%c%s\n", EXD_IS_LINK(x) ? 'l' : EXD_IS_DIRECTORY(x) ? 'd' : 'f', x->Name);
+    }
+    if (IDOS->IoErr() != ERROR_NO_MORE_ENTRIES) err = fail("Could not read", path);
+    IDOS->ReleaseDirContext(d);
+    if (names.bad) err = NO_MEMORY;
+    char *p = malloc(PATHLEN);
+    if (!p) err = NO_MEMORY;
+    for (char *s = names.s, *next; !err && s && *s; s = next) {
+        next = s + strcspn(s, "\n");
+        *next++ = 0;
+        if (strlcpy(p, path, PATHLEN) >= PATHLEN || !IDOS->AddPart(p, s + 1, PATHLEN)) { tell("This can't be deleted, so it stays: %s", path); continue; }
+        int planned = 0;
+        if (*s == 'd') { err = sweep(o, p, first, depth + 1); continue; }
+        if (*s == 'l') { journal_add(&o->j, DROP_LINK, p); continue; }
+        for (uint32_t i = 0; i < first && !planned; i++) planned = o->j.list[i].kind == MOVE_AWAY && same_name(o->j.list[i].path, p);
+        if (planned) continue;
+        journal_add(&o->j, MOVE_AWAY, p);
+        o->removed++;
+        add_extra(o, p);
+    }
+    free(p);
+    text_free(&names);
+    IDOS->SetIoErr(0);
+    if (!err) journal_add(&o->j, DROP_DRAWER, path);
+    return err ? err : o->j.bad || o->extra.bad ? NO_MEMORY : NULL;
+}
+static const char *plan_whole(Job *o)
+{
+    char icon[PATHLEN];
+    const uint32_t first = o->j.n;
+    int planned = 0;
+    const char *err = sweep(o, o->old.drawer, first, 0);
+    if (err || snprintf(icon, sizeof icon, "%s.info", o->old.drawer) >= (int)sizeof icon || look(icon, NULL) != IS_FILE) { IDOS->SetIoErr(0); return err; }
+    for (uint32_t i = 0; i < first && !planned; i++) planned = o->j.list[i].kind == MOVE_AWAY && same_name(o->j.list[i].path, icon);
+    if (!planned) { journal_add(&o->j, MOVE_AWAY, icon); o->removed++; }
+    return o->j.bad ? NO_MEMORY : NULL;
+}
+
 const char *job_uninstall(Job *o, const char *id, int settings, const char *copy_to, const uint8_t *remove, const uint8_t *picks)
 {
     static char path[PATHLEN];
@@ -1995,6 +2087,8 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     const char *err;
     memset(o, 0, sizeof *o);
     o->picks = picks;
+    o->left = (settings & KEEP_DRAWER) != 0;
+    settings &= ~KEEP_DRAWER;
     int had = record_read(id, &o->old);
     const Record *r = &o->old;
     record_path(id, o->record_file, sizeof o->record_file);
@@ -2018,11 +2112,15 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     text_free(&home_of.names);
     if (bad || o->has_parts) return bad ? NO_MEMORY : path;
     IDOS->SetIoErr(0);
+    if (o->left && look(r->drawer, NULL) == IS_DRAWER) tell("This drawer stays with everything in it, so that you can delete it yourself: %s", r->drawer);
+    IDOS->SetIoErr(0);
+    if (!o->left && (err = check_whole(o, id))) return err;
     if (settings == COPY_SETTINGS && (err = check_copy(o, copy_to))) return err;
     for (uint32_t i = 0; i < r->nfiles; i++) {
         const char *name = r->files[i].name;
         int own = 0;
         if (stopped()) return STOPPED;
+        if (o->left && !strchr(name, ':')) continue;
         if (!place(path, r->drawer, name)) return LONG_NAME;
         if (look(path, NULL) != IS_FILE) continue;
         for (uint32_t k = 0; k < r->nsettings && !own; k++) own = covers(r->settings[k], name);
@@ -2032,20 +2130,25 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
             continue;
         }
         if (own) continue;                                       /* below, with what the program put beside it */
+        if (r->files[i].written && o->whole && !strchr(name, ':') && settings != COPY_SETTINGS && hash_file(path, sha) && !memcmp(sha, r->files[i].sha, 32)) {
+            journal_add(&o->j, MOVE_AWAY, path); o->removed++;   /* nobody has changed what the installer wrote */
+            continue;
+        }
         if (r->files[i].written) {
             if ((err = plan_settings_file(o, settings, path, name))) return err;
             text_add(&o->where, "%s\n", path);
         }
         else if (hash_file(path, sha) && (is_icon(path) || !memcmp(sha, r->files[i].sha, 32))) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; }
+        else if (o->whole && !strchr(name, ':')) { journal_add(&o->j, MOVE_AWAY, path); o->removed++; add_extra(o, path); }
         else kept(path);
     }
     for (uint32_t i = 0; i < r->nsettings; i++) {
         uint32_t before = o->nsettings;
         int twice = 0;
         for (uint32_t k = 0; k < r->nsettings && !twice; k++) twice = k != i && covers(r->settings[k], r->settings[i]) && (k < i || !covers(r->settings[i], r->settings[k]));
-        if (twice) continue;
+        if (twice || (o->left && !strchr(r->settings[i], ':'))) continue;
         if (!place(path, r->drawer, r->settings[i])) return LONG_NAME;
-        if (look(path, NULL) && leads_away(r->drawer, r->settings[i], path)) { tell("This is a link, so it stays: %s/%s", r->drawer, r->settings[i]); continue; }
+        if (look(path, NULL) && leads_away(r->drawer, r->settings[i], path)) { if (!o->whole || strchr(r->settings[i], ':')) tell("This is a link, so it stays: %s/%s", r->drawer, r->settings[i]); continue; }
         char *root = strdup(path);
         int drawer = look(path, NULL) == IS_DRAWER;
         if (!root) return NO_MEMORY;
@@ -2060,7 +2163,9 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     }
     for (char *s = o->where.s, *e; s && settings == KEEP_SETTINGS && *s; s = e + 1) {
         e = s + strcspn(s, "\n");
-        *e = 0; tell("Your settings are kept: %s", s); *e = '\n';
+        *e = 0;
+        if (!o->whole || !covers(r->drawer, s)) tell("Your settings are kept: %s", s);
+        *e = '\n';
     }
     if (o->ncopies) {
         tell("Copy of your settings: %s", o->copy_to);
@@ -2144,7 +2249,8 @@ const char *job_uninstall(Job *o, const char *id, int settings, const char *copy
     forget_in = o;
     record_each(forget_one);
     if (record_count() == 1 && look(SHARED, NULL)) journal_add(&o->j, MOVE_AWAY, SHARED);
+    if (o->whole && (err = plan_whole(o))) return err;
     plan_appdirs(o);
-    for (uint32_t i = r->ndrawers; i-- > 0;) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);
+    for (uint32_t i = r->ndrawers; i-- > 0;) if (!o->left || !covers(r->drawer, r->drawers[i])) journal_add(&o->j, DROP_DRAWER, r->drawers[i]);
     return o->j.bad || o->where.bad ? NO_MEMORY : NULL;
 }
