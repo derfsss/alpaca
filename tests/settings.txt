@@ -3,7 +3,14 @@ FailAt 30
 If NOT EXISTS Test:u/keep
 Copy S:User-Startup Test:u/keep CLONE QUIET
 EndIf
-Delete >NIL: Test:t SYS:Alpaca LIBS:alpacatest ENVARC:alpacatest ENV:alpacatest ALL FORCE QUIET
+Delete >NIL: Test:t ALL FORCE QUIET
+Delete >NIL: SYS:Alpaca ALL FORCE QUIET
+Delete >NIL: LIBS:alpacatest ALL FORCE QUIET
+Delete >NIL: ENVARC:alpacatest ALL FORCE QUIET
+Delete >NIL: ENV:alpacatest ALL FORCE QUIET
+; The drawer is there before, so only the program's own files go. whole.py tests a drawer that Alpaca made.
+MakeDir Test:t
+MakeDir Test:t/App
 Test:u/v1 AGREE TO Test:t/App QUIET
 Test:u/v1 AGREE TO Test:t/App SETTINGS REMOVE QUIET
 Test:u/treesum -t "SETTINGS without UNINSTALL rc $RC, expected 20"
