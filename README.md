@@ -606,6 +606,7 @@ to get the window. With arguments it works in the Shell:
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame                   settings stay
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS REMOVE
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SHARED REMOVE     also its files in C:, LIBS: and so on, which stay otherwise
+    SYS:Alpaca/Alpaca UNINSTALL org.example.mygame REMOVE ALL        also what its settings mark with uninstall = "remove" or "ask"
     SYS:Alpaca/Alpaca UNINSTALL org.example.mygame SETTINGS Work:Saved/MyGame      copy them there, then remove them
 
 - **Unpack...** in the window, or `EXTRACT`, gets the files out without installing anything. That also works on an Amiga that the
