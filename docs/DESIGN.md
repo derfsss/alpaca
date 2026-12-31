@@ -451,7 +451,7 @@ Each installation leaves a record: its files with their checksums, assigns, star
   `LIST` and `EXTRACT` still have everything. Two builds of a library can have the same version, so the builder writes down which kind of
   instructions a file for a system place has, and the runtime looks into the one that is there (`file_code()`). In three builds of clib4 for the
   A1222 there are more than 5000 SPE instructions that AltiVec doesn't have too, and none in two others. An older usual library is replaced as always, and
-  a newer one stays: usual programs, such as the installers themselves, ran on an A1222 too. Tested with an Amiga that pretends to be an A1222.
+  a newer one stays: usual programs, such as the installers themselves, ran on an A1222 too. Tested with an Amiga that pretends to be an A1222. What AmigaOS says was read on a real X5000 and A1222, and on a Sam460 and an AmigaOne in QEMU.
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 
