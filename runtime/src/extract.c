@@ -1,6 +1,7 @@
 #include "extract.h"
 #include "install.h"
 #include "language.h"
+#include "machine.h"
 #include <proto/dos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,14 +12,19 @@ static const char NOTES[] = "Manual installation.txt", SCRIPT[] = "Script.lua";
 /* The program's drawer has its own name, so that it can be used as it is, unless that is one of ours. */
 static const char *top(const Package *p) { return same_name(p->drawer, "System") || same_name(p->drawer, "Components") ? "Program" : p->drawer; }
 
-int extract_has(const File *f) { return f->component != 0xffff || (strcmp(f->packed, "Uninstall") && strcmp(f->packed, "Uninstall.info")); }
+int extract_has(const File *f) { return f->part != 0xffff || (strcmp(f->packed, "Uninstall") && strcmp(f->packed, "Uninstall.info")); }
 int extract_name(const Package *p, const File *f, char *out, size_t size)
 {
     const char *n = f->packed, *colon = strchr(n, ':'), *end = *n == '{' ? strstr(n, "}/") : NULL;
-    int len;
+    int len, more = 0;
+    if (f->only_on) {                                            /* the versions of a file have the same name */
+        more = snprintf(out, size, "Only for %s/", machine_words(f->only_on));
+        if (more < 0 || (size_t)more >= size) return 0;
+        out += more; size -= (size_t)more;
+    }
     if (!strcmp(n, "{drawer}.info")) len = snprintf(out, size, "%s.info", top(p));
     else if (colon) len = snprintf(out, size, "System/%.*s/%s", (int)(colon - n), n, colon + 1);
-    else if (end && f->component < p->ncomponents && *p->components[f->component].own) len = snprintf(out, size, "Components/%.*s/%s", (int)(end - n - 1), n + 1, end + 2);
+    else if (end && f->part < p->ncomponents && *p->components[f->part].own) len = snprintf(out, size, "Components/%.*s/%s", (int)(end - n - 1), n + 1, end + 2);
     else len = snprintf(out, size, "%s/%s", top(p), n);
     return len > 0 && (size_t)len < size;
 }
@@ -56,7 +62,7 @@ static void actions(Text *t, const Package *p, int kind, const char *title)
     int open = 0;
     for (uint32_t i = 0; i < p->nactions; i++) {
         const Action *a = &p->actions[i];
-        if (a->kind != kind || a->script) continue;
+        if (a->was != kind || a->script) continue;
         section(t, &open, title);
         switch (kind) {
         case DO_ASSIGN: text_add(t, "  %s: %s\n", a->a, a->b); break;
@@ -71,6 +77,7 @@ static void actions(Text *t, const Package *p, int kind, const char *title)
         case DO_FILE: text_add(t, "  %s%s\n", strchr(a->a, ':') ? "" : "{drawer}/", a->a); lines(t, a->b); break;
         default: text_add(t, "  %s\n", a->b);
         }
+        if (a->only_on) { char s[300]; snprintf(s, sizeof s, tr("Only for: %.150s"), machine_words(a->only_on)); lines(t, s); }
     }
 }
 static void notes(Text *t, const Package *p)
@@ -93,12 +100,15 @@ static void notes(Text *t, const Package *p)
         if (colon && !twice) { text_add(t, "  System/%.*s  ->  %.*s:\n", (int)(colon - n), n, (int)(colon - n), n); open = 1; }
     }
     if (open) text_add(t, "\n%s\n", tr("Don't replace a newer library or program in a system drawer by an older one."));
+    open = 0;
+    for (uint32_t i = 0; i < p->nfiles; i++) open |= p->files[i].only_on != NULL;
+    if (open) text_add(t, "\n%s\n", tr("A drawer whose name begins with \"Only for\" has files for some Amigas. If yours is one of them, copy these over the others."));
     for (uint32_t c = 0; c < p->ncomponents; c++) {
         open = 0;
         if (p->components[c].required) continue;
         snprintf(s, sizeof s, tr("Only for \"%.200s\", which is optional:"), p->components[c].name);
         for (uint32_t i = 0; i < p->nfiles; i++) {
-            if (p->files[i].component != c || !extract_name(p, &p->files[i], name, sizeof name)) continue;
+            if (p->files[i].part != c || !extract_name(p, &p->files[i], name, sizeof name)) continue;
             if (!open) text_add(t, "\n%s\n", s);
             open = 1;
             text_add(t, "  %s\n", name);

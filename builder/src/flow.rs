@@ -136,8 +136,15 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
                 let Some((at, why)) = crate::places::special(to) else { continue };
                 match asked.iter_mut().find(|a| a.0 == at) { Some(a) => a.2.push(file), None => asked.push((at, why, vec![file])) }
             }
-            for (at, why, l) in &asked {
-                cases.push(Case { ask: ask(fill(&tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), &[name, at, &l.join("\n"), &tr(why)]), "I agree|Cancel"), ..case(&format!("Files for {at}"), "After \"Install\". AmigaOS or all programs use this drawer, so the user has to agree. Alpaca asks this by itself, once for each such drawer that gets files. \"Cancel\" goes back, and nothing has been changed.", Next) });
+            if !asked.is_empty() {
+                let mut page = vec![Line::Title(plain(tr("Special drawers"))), Line::Text(plain(fill(&tr("%.200s installs files in drawers that AmigaOS or other programs use. Please look at them before you agree."), &[name])))];
+                for (at, why, l) in &asked {
+                    page.push(Line::Heading(plain(at.clone())));
+                    page.extend(l.iter().map(|f| Line::Item(plain(f.to_string()))));
+                    page.push(Line::Text(plain(tr(why))));
+                }
+                page.push(Line::Text(plain(tr("Nothing has been changed yet. If you don't agree, nothing is installed."))));
+                cases.push(Case { body: Some(Body::Text(page)), next: Some(button("I _agree")), ..case("Files for special drawers", "After \"Install\". AmigaOS or other programs use these drawers, so the user has to agree. Alpaca shows this page by itself, and it can be scrolled. \"Back\" goes back, and nothing has been changed.", Next) });
             }
             for file in [crate::settings::StartFile::Network, crate::settings::StartFile::Sequence] {
                 let l: Vec<_> = s.startup.iter().filter(|l| l.file == file).collect();
@@ -234,6 +241,7 @@ pub fn levels(s: &Settings, script: Option<&str>, steps: &[Step], tr: &dyn Fn(&s
             cases.push(Case { ask: ask(tr("An earlier installation was interrupted, so it was undone first."), "OK"), ..case("An earlier one was interrupted", "The Amiga crashed or was switched off during an earlier installation. It is undone, and then this one begins.", Next) });
             cases.push(Case { ask: ask(format!("{}: SYS:Alpaca", tr("Another installation is running, or this drawer can't be used")), "Unpack the files|Close"), ..case("Another one is running", "Only one installation at a time. The files can still be unpacked.", End) });
             if let Some(t) = stops(function(&script, "start")) { cases.push(Case { ask: ask(tr(&t), "Unpack the files|Close"), from: Some("scripts.file".into()), ..case("The script stops it", "The script looks at the Amiga first: start(). The files can still be unpacked.", End) }) }
+            if !s.package.only_on.is_empty() { cases.push(Case { ask: ask(fill(&tr("%.200s can't be installed on this Amiga. It is only for: %.200s"), &[&s.package.name, &crate::settings::amigas(&s.package.only_on)]), "Unpack the files|Close"), from: Some("package.only_on".into()), ..case("It isn't for this Amiga", "The package is only for some Amigas. On the others the files can still be unpacked.", End) }) }
             cases.push(Case { ask: ask(tr("This installer is damaged or incomplete. Please download it again."), "OK"), ..case("The installer is damaged", "For example because its download wasn't complete. Nothing can be installed or unpacked.", End) });
         }
         out.push(Level { page: step.page, moves: i + 2 < last && step.page.is_some(), title: step.title.clone(), question: if cases.len() > 1 { question.into() } else { String::new() }, cases });

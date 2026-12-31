@@ -5,6 +5,7 @@
 #include "special.h"
 
 static const char STARTS[] = "AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga from starting.";
+static const char OTHERS[] = "Other programs can use the files in this drawer. A wrong one can keep them from working.";
 static const char SHARES[] = "AmigaOS and all programs use the files in this drawer. A wrong one can keep them from working.";
 /* With everything in them. builder/src/places.rs has the same list, and a test compares them. */
 static const struct { const char *at, *why; } special[] = {
@@ -18,10 +19,10 @@ static const struct { const char *at, *why; } special[] = {
     {"SYS:SObjs", SHARES}, {"SOBJS:", SHARES},
     {"SYS:System", SHARES},
 };
-enum { PLACES = sizeof special / sizeof *special, MOST_LINES = 10 };
+enum { PLACES = sizeof special / sizeof *special };
 
 typedef struct { char *raw, *shown; const char *why; Text files; uint32_t n; } Drawer;
-typedef struct { Drawer *l; uint32_t n; char *at[PLACES], sys[PATHLEN]; int bad; } Found;
+typedef struct { Drawer *l; uint32_t n, most; char *at[PLACES], sys[PATHLEN]; int bad; } Found;
 
 /* Is path this drawer, or in it? */
 static int within(const char *path, const char *drawer)
@@ -40,7 +41,12 @@ static Drawer *drawer_of(Found *f, const Job *o, const char *path)
     for (uint32_t i = f->n; i-- > 0;) if (same_name(f->l[i].raw, raw)) return &f->l[i];
     if (!full_path(raw, full, sizeof full)) strlcpy(full, raw, sizeof full);
     const char *why = same_name(full, f->sys) ? SHARES : NULL;   /* the top of the volume itself, not all that is on it */
-    for (int i = 0; i < PLACES && !why; i++) if (within(full, f->at[i])) why = special[i].why;
+    for (int i = 0; i < PLACES && !why; i++) if (within(full, f->at[i])) {
+        why = special[i].why;
+        /* AmigaOS starts without what is deeper in LIBS:, such as LIBS:Mesa. */
+        const char *name = strchr(special[i].at, ':') + 1;
+        if ((!strcasecmp(name, "Libs") || !strcasecmp(special[i].at, "LIBS:")) && full[strcspn(full, ":")] && strlen(full) > strlen(f->at[i]) + 1) why = OTHERS;
+    }
     if (within(full, f->sys)) snprintf(shown, sizeof shown, "SYS:%s", full + strlen(f->sys)); else strlcpy(shown, full, sizeof shown);
     Drawer *l = realloc(f->l, (f->n + 1) * sizeof *l);
     if (!l) { f->bad = 1; return NULL; }
@@ -56,16 +62,16 @@ static void add(Found *f, const Job *o, const char *path, const char *note)
 {
     if (f->bad) return;
     Drawer *d = drawer_of(f, o, path);
-    if (!d || !d->why || ++d->n > MOST_LINES) return;
+    if (!d || !d->why || (++d->n > f->most && f->most)) return;
     size_t own = strlen(d->raw);
     const char *name = within(path, d->raw) ? path + own + (path[own] == '/') : IDOS->FilePart(path);
     text_add(&d->files, "%s%.200s%s", d->files.len ? "\n" : "", name, note ? translate(note) : "");
 }
 
-int special_ask(const Job *o, int (*agree)(const char *, const char *, const char *))
+int special_ask(const Job *o, uint32_t most, int (*agree)(const char *, const char *, const char *))
 {
     static char path[PATHLEN];
-    Found f = {0};
+    Found f = {.most = most};
     int ok = 1;
     if (!o->p) return 1;
     if (!full_path("SYS:", f.sys, sizeof f.sys)) strcpy(f.sys, "SYS:");
@@ -84,7 +90,7 @@ int special_ask(const Job *o, int (*agree)(const char *, const char *, const cha
     for (uint32_t i = 0; i < f.n && ok && !f.bad; i++) {
         Drawer *d = &f.l[i];
         if (!d->why) continue;
-        if (d->n > MOST_LINES) { text_add(&d->files, "\n"); text_add(&d->files, translate("and %lu more"), (unsigned long)(d->n - MOST_LINES)); }
+        if (most && d->n > most) { text_add(&d->files, "\n"); text_add(&d->files, translate("and %lu more"), (unsigned long)(d->n - most)); }
         if (d->files.bad) f.bad = 1; else ok = agree(d->shown, d->why, d->files.s);
     }
     for (uint32_t i = 0; i < f.n; i++) { free(f.l[i].raw); free(f.l[i].shown); text_free(&f.l[i].files); }

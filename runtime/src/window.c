@@ -5,6 +5,7 @@
 #include "download.h"
 #include "earlier.h"
 #include "extract.h"
+#include "fit.h"
 #include "language.h"
 #include "notices.h"
 #include "script.h"
@@ -1065,12 +1066,40 @@ static int nothing_runs(void)
     }
 }
 
-/* Each drawer of AmigaOS that gets files has a question of its own. */
-static int agrees(const char *drawer, const char *why, const char *files)
+/* The drawers of AmigaOS that get files are all on one page, which can be scrolled. So the window keeps its size, and nothing is left out. */
+static Text drawers_text;
+static int drawers_found;
+static int found_drawer(const char *drawer, const char *why, const char *files)
 {
-    static char t[PATHLEN + 4400];
-    snprintf(t, sizeof t, tr("%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?"), pkg->name, drawer, files, tr(why));
-    return ask(t, "I agree|Cancel") == 1;
+    char line[600];
+    if (!drawers_found++) {
+        char s[400];
+        view_add(&drawers_text, 'h', tr("Special drawers"));
+        snprintf(s, sizeof s, tr("%.200s installs files in drawers that AmigaOS or other programs use. Please look at them before you agree."), pkg->name);
+        view_add(&drawers_text, 'p', s);
+    }
+    view_add(&drawers_text, 'H', drawer);
+    while (*files) {
+        const size_t n = strcspn(files, "\n");
+        snprintf(line, sizeof line, "%.*s", (int)n, files);
+        view_add(&drawers_text, 'l', line);
+        files += n + (files[n] != 0);
+    }
+    view_add(&drawers_text, 'p', tr(why));
+    return 1;
+}
+/* NEXT, BACK or CANCEL. */
+static int agrees_to_drawers(void)
+{
+    text_free(&drawers_text);
+    drawers_found = 0;
+    if (special_ask(&job, 0, found_drawer) < 0 || drawers_text.bad) { window_message(NO_MEMORY); return BACK; }
+    if (!drawers_found) return NEXT;
+    view_add(&drawers_text, 'p', tr("Nothing has been changed yet. If you don't agree, nothing is installed."));
+    if (drawers_text.bad) { window_message(NO_MEMORY); return BACK; }
+    show_text(drawers_text.s);
+    buttons("I _agree", 1, 1, 1);
+    return answer();
 }
 /* The lines for files that start the Amiga, each file with a question of its own. */
 static int agrees_to_lines(void)
@@ -1085,13 +1114,6 @@ static int agrees_to_lines(void)
     }
     return 1;
 }
-static int agrees_to_all(void)
-{
-    const int r = special_ask(&job, agrees);
-    if (r < 0) window_message(NO_MEMORY);
-    return r > 0;
-}
-
 /* The last page. If the installation can't work without a restart, there is no Later. The user still chooses the moment. */
 static void finish(void)
 {
@@ -1154,7 +1176,11 @@ static int walk(int update)
             if (s->kind == S_PARTS) read_parts();
             if (s->kind == S_DRAWER) read_drawers();
             if (s->kind == S_FORM && !read_form(&pkg->pages[s->text], 1)) break;
-            if (s->kind == S_READY && (!agrees_to_all() || !agrees_to_lines() || !nothing_runs())) break;
+            if (s->kind == S_READY) {
+                const int what = agrees_to_drawers();
+                if (what == CANCEL) { free(text); return RETURN_WARN; }
+                if (what != NEXT || !agrees_to_lines() || !nothing_runs()) break;
+            }
             now++;
             break;
         case BACK: if (s->kind == S_PARTS) read_parts(); if (s->kind == S_DRAWER) read_drawers(); if (s->kind == S_FORM) read_form(&pkg->pages[s->text], 0); if (now) now--; break;
@@ -1215,11 +1241,12 @@ int window_install(Package *p, const char *to)
         if (!err && notes.s) window_message("An earlier installation was interrupted, so it was undone first.");
         notes_clear();
         if (!err) {
+            err = package_fit(p);
             default_selection(p, had ? &old : NULL, selected);
             form_start(p, had ? &old : NULL);
             choices_start(p, had ? &old : NULL);
             if (had && drawer && !nfound) SET_IN(drawer, STRINGA_TextVal, old.drawer);
-            err = script_open(p, selected, had ? &old : NULL);
+            if (!err) err = script_open(p, selected, had ? &old : NULL);
             if (!err && !make_steps(had && !nfound)) err = NO_MEMORY;
         }
         if (aborted) rc = RETURN_WARN; else if (whole && err) { if (ask(err, "Unpack the files|Close")) unpack_files(); }

@@ -192,8 +192,8 @@ A library or a shared object that only your program uses can stay in your progra
 
 Files can go anywhere on `SYS:`. Some drawers there are special, because AmigaOS needs them to start or all programs use them:
 `C`, `Classes`, `Devs`, `Kickstart`, `L`, `Libs`, `S`, `SObjs` and `System`, with everything in them, and the top of `SYS:` itself. Before
-the installer writes to one of these, it says which files go there and what can go wrong, and the user has to agree. It asks once for each
-drawer, also about files that a script copies or changes, and about `S:User-Startup`. If the user doesn't agree, nothing is changed. You don't
+the installer writes to one of these, it says which files go there and what can go wrong, and the user has to agree. All these
+drawers are on one page, which can be scrolled, also with files that a script copies or changes, and about `S:User-Startup`. If the user doesn't agree, nothing is changed. You don't
 have to do anything for this, and a package can't turn it off. In the Shell, the user has to add `AGREE`. Lines for `S:Startup-Sequence` and
 `S:Network-Startup` have a [question of their own](#lines-in-startup-files), which shows the lines.
 
@@ -454,6 +454,44 @@ where it is installed, without any question. It keeps the user's settings, compo
 - Nothing asks for a restart. If your update needs one, tell the users.
 
 `Install_MyGame UPDATE` does the same in the Shell.
+
+### Files for some Amigas
+
+One installer can have several versions of a file, and each Amiga gets the one that it can use:
+
+```toml
+[[component]]
+id = "main"
+name = "MyProgram"
+required = true
+files = [
+    { from = "build/MyProgram" },                                                  # for all others
+    { from = "build-altivec/MyProgram", only_on = "altivec" },
+    { from = "libs/x.library", to = "LIBS:" },
+    { from = "libs-a1222/x.library", to = "LIBS:", only_on = "spe" },
+]
+```
+
+`only_on` is one of these words, or a list of them, and then one is enough:
+
+| Word | Which Amigas |
+|---|---|
+| `altivec` | Those whose processor has AltiVec |
+| `spe` | Those whose processor has SPE instead of the usual instructions for numbers with a fraction: the A1222 |
+| `a1222`, `x5000`, `x1000`, `sam460`, `sam440`, `pegasos2`, `amigaone` | These machines |
+
+- Say what the file needs, not which machine you have: `altivec` also fits Amigas that you didn't think of.
+- The first version in the settings that fits is taken, and the one without `only_on` only if no other fits. If there is none for an Amiga, the
+  file is left out there, and the installer says so. `alpaca check` tells you.
+- All versions of a file have to be in the same component.
+- A `[[component]]` with `only_on` can only be chosen on these Amigas. The others show it, with the reason. A `[[requires]]` with it is only
+  needed there. With `only_on` in `[package]`, the installer refuses to install on other Amigas.
+- `LIST` shows everything. `EXTRACT` and Unpack put such files in drawers of their own, such as `Only for A1222`.
+- In a script, `alpaca.is("altivec")` asks the same.
+
+**Libraries for the A1222** often have the same version number as those for other Amigas. So Alpaca looks into the files. On an A1222 it doesn't
+put a usual library over one with SPE instructions, and it replaces a usual one by yours with SPE if both have the same version. `alpaca check`
+also tells you if a file has SPE instructions and no `only_on`, because other Amigas crash with it.
 
 ### Programs that are only in their own drawer
 

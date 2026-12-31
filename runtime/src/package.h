@@ -6,10 +6,10 @@
 
 typedef struct { uint64_t offset; uint32_t packed, size; uint8_t method; uint8_t sha[32]; } Block;
 /* A name with a colon is a shared file outside the drawer. */
-typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart, replace; uint8_t sha[32]; const char *packed; int placed; } File;     /* placed: it goes into the drawer of its component, and then name is the full path */
+typedef struct { const char *name, *comment, *version; uint64_t size; uint32_t protection, date, component; int restart, replace; uint8_t sha[32]; const char *packed; int placed; uint32_t part; const char *only_on; int code; } File;     /* part: its component in the package. component is ncomponents, which is never chosen, if the file isn't for this Amiga. only_on: words of machine.h, or NULL. code: as file_code() */     /* placed: it goes into the drawer of its component, and then name is the full path */
 enum { REPLACE_OLDER, REPLACE_ALWAYS, REPLACE_NEVER };           /* what happens to somebody else's file with this name */
 enum { RESTART_AUTO, RESTART_NONE, RESTART_WARM, RESTART_COLD };              /* the stronger, the higher */
-typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; const char *own; char where[1024]; } Component;     /* own: what the package suggests for its own drawer, or "". where: what the user chose */   /* the script sets the last two */
+typedef struct { const char *id, *name, *about; int required, selected, locked; char note[200]; const char *own; char where[1024]; const char *only_on; int unfit; } Component;     /* own: what the package suggests for its own drawer, or "". where: what the user chose */   /* the script sets the last two */
 enum { RESOURCE_TEXT, RESOURCE_PICTURE, RESOURCE_FETCHER, RESOURCE_NOTICES };    /* the last two: the downloader and the licences of what is in it */
 typedef struct { int picture, kind; uint32_t w, h, size; uint64_t at; } Resource;       /* a page text or a picture */
 enum { PAGE_TEXT = 1, PAGE_LICENCE, PAGE_FINISH, PAGE_FORM, PAGE_NOTICE, PAGE_PROGRESS };    /* a notice is only shown with the licences, the text for the progress page there too */
@@ -27,11 +27,11 @@ typedef struct {
     struct { uint32_t from, to; } *pages;
     uint32_t n, npages;
 } Language;
-enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_FETCH, DO_OPTIONAL, DO_URL, DO_EARLIER, DO_OLD_FILE, DO_OLD_STARTUP, DO_MANUAL, DO_AUTOSTART, DO_CHOICE, DO_LINE, DO_LAST = DO_LINE, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP, DO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own. DO_EARLIER and after: an installation made without Alpaca. DO_MANUAL: a text that is only there after unpacking. DO_CHOICE: what uninstalling does with one thing, see record.h. DO_LINE: a line for another file that starts the Amiga, see docs/FORMAT.md */
+enum { DO_ASSIGN = 1, DO_STARTUP, DO_VARIABLE, DO_RUN, DO_LIBRARY, DO_MEMORY, DO_FILE, DO_SETTINGS, DO_RESTART, DO_DRAWER, DO_LATER, DO_MENU, DO_DOCK, DO_NAMES, DO_FETCH, DO_OPTIONAL, DO_URL, DO_EARLIER, DO_OLD_FILE, DO_OLD_STARTUP, DO_MANUAL, DO_AUTOSTART, DO_CHOICE, DO_LINE, DO_ONLY_ON, DO_CODE, DO_LAST = DO_CODE, DO_CONVERT, DO_EDIT, DO_REMOVE, DO_COPY, DO_REPLACE, DO_NO_BACKUP, DO_BACKUP };   /* from DO_CONVERT on: only from a script */   /* DO_SETTINGS: a file or drawer that is the user's own. DO_EARLIER and after: an installation made without Alpaca. DO_MANUAL: a text that is only there after unpacking. DO_CHOICE: what uninstalling does with one thing, see record.h. DO_LINE: a line for another file that starts the Amiga, see docs/FORMAT.md */
 #define VERSION_ROOM 128
 #define NO_VERSION "alpaca: the version of the package"
 extern const char package_version[VERSION_ROOM];                 /* see _version.c */
-typedef struct { int kind, script; uint32_t component; const char *a, *b; int needed; } Action;   /* component 0xffff: always. needed: for DO_LATER, what a script says: 1 yes, -1 no. For DO_EDIT: 1 if uninstalling leaves the change */
+typedef struct { int kind, script; uint32_t component; const char *a, *b; int needed, was; const char *only_on; } Action;     /* kind is 0 if it isn't for this Amiga, and was what the package has */   /* component 0xffff: always. needed: for DO_LATER, what a script says: 1 yes, -1 no. For DO_EDIT: 1 if uninstalling leaves the change */
 typedef struct {
     BPTR fh;
     uint8_t *index;                 /* the strings below point into this */
@@ -52,6 +52,8 @@ typedef struct {
     Language *languages;
     uint32_t ncomponents, nresources, npages, nactions, nlanguages, banner, script;    /* the last two are 1 more than their resource, or 0 */
     uint64_t files_at;              /* the resources come before the files */
+    const char *only_on;            /* the Amigas that the whole package is for, or NULL */
+    int fitted;
     int keep;                       /* what the user wants with replaced files, */
     char keep_in[1024];             /* and for IN_DRAWER where */
 } Package;

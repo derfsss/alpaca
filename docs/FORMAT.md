@@ -73,6 +73,9 @@ bytes that the runtime has for it. The copy in `SYS:Alpaca` gets its original te
     | 24 line for another startup file | `n` for S:Network-Startup or `s` for S:Startup-Sequence; `!` if the program needs it, else `-`; for `s` also `b` before or `a` after, and the beginning of the line there | The line |
     | 23 what uninstalling does with one thing | The reason for the user, in UTF-8, or empty | A letter: `a` ask, `k` keep, `r` remove, `x` ask about something that the installer doesn't make. Then the thing, as it is in the record: a complete name, `line `, `nets ` or `seqs ` and a line of S:User-Startup, S:Network-Startup or S:Startup-Sequence, or `menu `, `dock `, `auto `, `link ` with program, tab and name |
 
+    | 25 only for some Amigas | What: `f` and the number of a file, `c` and that of a component, `a` and that of an action, all from 0, or `p0` for the package | Words with spaces between them, one of which has to fit: see `only_on` in the README. Of several files with the same name, the first of these that fits is taken, else the one without |
+    | 26 kind of instructions | `f` and the number of a file for a system place | `s` SPE, `f` the usual ones for numbers with a fraction |
+
     In the second string of 1, 2, 3, 4, 7, 12, 13, 17, 23 and 24, `{drawer}` and `{id of a field}` are filled in on the Amiga.
 11. Number of files (4 bytes). For each: name and comment (strings), its version if it is a shared file (string), number of its component (2), size (8), protection bits as AmigaOS has them (4),
    date in seconds since 1 January 1978 (4), the restart it needs (1): 0 the runtime finds out, 1 none, 2 warm, 3 cold; what happens to a file of somebody else (1): 0 replace an older version, 1 replace it always, 2 never; SHA-256 of the contents (32).

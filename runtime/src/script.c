@@ -57,7 +57,7 @@ static int l_select(lua_State *L)
 {
     uint32_t i = component(L);
     if (when == PLANNING) return luaL_error(L, "select() is too late in plan()");
-    selected[i] = lua_toboolean(L, 2) || pkg->components[i].required;
+    selected[i] = !pkg->components[i].unfit && (lua_toboolean(L, 2) || pkg->components[i].required);
     return 0;
 }
 /* This Amiga decides, not the user. */

@@ -120,12 +120,21 @@ fn with_version(runtime: &[u8], s: &Settings, date: u32) -> Result<Vec<u8>, Stri
     Ok(out)
 }
 
-pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
+pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], files: Vec<Entry>) -> Result<(Vec<u8>, Summary), String> {
     // Similar files next to each other compress better: programs first, then by the end of the name.
-    files.sort_by_cached_key(|f| {
+    let mut order: Vec<(usize, Entry)> = files.into_iter().enumerate().collect();
+    order.sort_by_cached_key(|(_, f)| {
         let dot = f.name.iter().rposition(|b| *b == b'.').map_or(f.name.len(), |i| i);
         (!f.data.starts_with(b"\x7fELF"), f.data.len() % 4 != 0, f.name[dot..].to_ascii_lowercase(), f.name.clone())
     });
+    // What says something about a file has its number, and the versions for some Amigas come in the order of the settings.
+    let mut special: Vec<(usize, usize)> = order.iter().enumerate().filter(|(_, (_, f))| !f.only_on.is_empty()).map(|(i, (was, _))| (*was, i)).collect();
+    special.sort();
+    let files: Vec<Entry> = order.into_iter().map(|(_, f)| f).collect();
+    let mut about: Vec<Action> = special.into_iter().map(|(_, i)| crate::actions::only_on('f', i, &files[i].only_on)).collect();
+    for (i, f) in files.iter().enumerate().filter(|(_, f)| f.name.contains(&b':')) {
+        if let Some(c) = crate::actions::code(&f.data) { about.push(Action { kind: crate::actions::Kind::Code, component: 0xffff, a: format!("f{i}").into(), b: c.to_string().into() }) }
+    }
     // PowerPC code is packed much better if it starts at a multiple of 4, so a resource that nothing uses fills the rest.
     let texts: usize = look.resources.iter().map(|r| r.data.len()).sum();
     let mut more = Vec::new();
@@ -206,8 +215,8 @@ pub fn write(runtime: &[u8], s: &Settings, look: &Look, actions: &[Action], mut 
         ix.n(4, l.pages.len() as u64);
         for (a, b) in &l.pages { ix.n(4, *a as u64); ix.n(4, *b as u64) }
     }
-    ix.n(4, actions.len() as u64);
-    for a in actions {
+    ix.n(4, (actions.len() + about.len()) as u64);
+    for a in actions.iter().chain(&about) {
         ix.n(1, a.kind as u64);
         ix.n(2, a.component as u64);
         ix.str(&a.a);

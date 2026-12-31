@@ -5,4 +5,6 @@ typedef struct { unsigned type, family, model, vector; const char *name; } Machi
 const Machine *machine(void);
 /* One of the words of only_on: what the processor can do, or the name of a machine. -1: there is no such word. */
 int machine_is(const char *word);
+/* "A1222, AltiVec" from "a1222 altivec". */
+const char *machine_words(const char *words);
 #endif

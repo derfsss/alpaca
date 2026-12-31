@@ -32,7 +32,8 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
     for f in files {
         let n = name(f);
         let Some((place, _)) = n.split_once(':') else { continue };
-        let line = (n.clone(), of(f.component));
+        let mut line = (n.clone(), of(f.component));
+        if !f.only_on.is_empty() { line.1 += &format!("   (only for {})", crate::settings::amigas(&f.only_on)) }
         match system.iter_mut().find(|x| x.0 == place) { Some(x) => x.1.push(line), None => system.push((place.to_string(), vec![line])) }
     }
     let inside = files.iter().any(|f| !f.name.contains(&b':') && !f.name.starts_with(b"{"));
@@ -50,6 +51,7 @@ pub fn text(s: &Settings, files: &[Entry]) -> String {
         let mut l = what.clone();
         if let Some(v) = &r.version { l += &format!(" {v} or newer") }
         if r.optional { l += " (it also works without)" }
+        if !r.only_on.is_empty() { l += &format!(" (only for {})", crate::settings::amigas(&r.only_on)) }
         if let Some(d) = &r.download { l += &format!("\n{}", d.from) }
         need.push(l);
     }

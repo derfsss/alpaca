@@ -7,7 +7,7 @@ fn the_weather_example_looks_as_on_the_amiga() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/weather");
     let s = alpaca::settings::read(&root.join("alpaca.toml")).unwrap();
     let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string());
-    let p = preview(&s, &root, &read, &vec![(5, 13500)], "de");
+    let p = preview(&s, &root, &read, &vec![(5, 13500)], "de", &[]);
     assert_eq!(p.title, "Weather Window 1.1");
     assert_eq!(p.steps.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Willkommen", "Ihr Wetter", "Schublade", "Bereit", "Installation", "Fertig"]);
     assert_eq!(p.buttons, ["Zurück", "Abbrechen", "Entpacken...", "Lizenzen...", "Auswählen..."]);
@@ -21,7 +21,7 @@ fn the_weather_example_looks_as_on_the_amiga() {
     let Body::Text(l) = &p.steps[3].body else { panic!() };
     assert!(format!("{l:?}").contains("Dateien: 5 neu, 0 ersetzt, 0 entfernt. Zu schreiben: 13 KB."));
     assert_eq!(p.steps[3].next, "Installieren");
-    let p = preview(&s, &root, &read, &vec![], "");
+    let p = preview(&s, &root, &read, &vec![], "", &[]);
     assert_eq!((p.steps[2].title.as_str(), p.steps[0].next.as_str()), ("Drawer", "Next"));
 }
 
@@ -32,7 +32,7 @@ fn the_cases_are_those_of_the_package() {
     let read = |_: &Path| Ok(script.borrow().clone());
     let cases = |t: &str| {
         let s = alpaca::settings::parse(&format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n{t}\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = FILE }}]\n").replace("FILE", t.split_once('#').map_or("\"p\"", |x| x.1))).unwrap();
-        preview(&s, Path::new("."), &read, &vec![], "").levels.into_iter().flat_map(|l| l.cases.into_iter().map(move |c| format!("{}/{}", l.title, c.name))).collect::<Vec<_>>()
+        preview(&s, Path::new("."), &read, &vec![], "", &[]).levels.into_iter().flat_map(|l| l.cases.into_iter().map(move |c| format!("{}/{}", l.title, c.name))).collect::<Vec<_>>()
     };
     let has = |l: &[String], t: &str| l.iter().any(|x| x == t);
     let l = cases("");
@@ -74,7 +74,7 @@ fn pages_change_places_and_cases_know_their_setting() {
     let form = "[[page]]\ntype = \"form\"\ntitle = \"F\"\n[[page.field]]\nid = \"q\"\nlabel = \"Q\"\ntype = \"check\"\n[[page.field]]\nid = \"r\"\nlabel = \"R\"\ntype = \"text\"\nrequired = true\n";
     let t = format!("[package]\nid = \"org.a\"\nname = \"A\"\nversion = \"1.1\"\ndrawer = \"A\"\n[[component]]\nid = \"a\"\nname = \"A\"\nfiles = [{{ from = \"p\" }}]\n{}{}{form}{}[[requires]]\nlibrary = \"x.library\"\nlater = true\n", page("text", "one"), page("progress", "legal"), page("finish", "end"));
     let read = |p: &Path| Ok(format!("# {}\n", p.file_name().unwrap().to_string_lossy()));
-    let levels = |t: &str| preview(&alpaca::settings::parse(t).unwrap(), Path::new("."), &read, &vec![], "").levels;
+    let levels = |t: &str| preview(&alpaca::settings::parse(t).unwrap(), Path::new("."), &read, &vec![], "", &[]).levels;
     let l = levels(&t);
     assert_eq!(l.iter().map(|l| (l.page, l.moves)).collect::<Vec<_>>(), [(Some(0), true), (Some(2), true), (None, false), (None, false), (None, false), (None, false), (Some(1), false), (Some(3), false)]);
     assert_eq!((moved(&l, 0, 1), moved(&l, 1, 0), moved(&l, 0, 0), moved(&l, 0, 2), moved(&l, 5, 0), moved(&l, 0, 99)), (Some((0, 2)), Some((2, 0)), None, None, None, None));

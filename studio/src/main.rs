@@ -584,9 +584,11 @@ impl Studio {
         let now = now.min(level.as_ref().map_or(0, |l| l.cases.len() - 1));
         ui.horizontal(|ui| {
             let codes: Vec<String> = p.settings.iter().flat_map(|s| s.languages.iter().map(|l| l.code.clone())).collect();
+            let amigas = p.settings.as_ref().is_some_and(|s| s.knows_amigas());
             let w = if codes.is_empty() { 0.0 } else { 140.0 };
+            let w2 = if amigas { 148.0 } else { 0.0 };
             let middle = ui.available_rect_before_wrap().center().x;
-            let (r, a) = ui.allocate_exact_size(vec2(ui.available_width() - w - 8.0, react::HIGH), egui::Sense::hover());
+            let (r, a) = ui.allocate_exact_size(vec2(ui.available_width() - w - w2 - 8.0, react::HIGH), egui::Sense::hover());
             if let Some(l) = &level {
                 let t = if l.cases.len() > 1 { format!("{}: {}", l.title, l.cases[now].name) } else { l.title.clone() };
                 a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("This page is {t}")));
@@ -596,6 +598,10 @@ impl Studio {
                 ui.painter().with_clip_rect(r).galley(egui::pos2(left, r.center().y - g.size().y / 2.0), g, react::TEXT);
             }
             a.on_hover_text("Close to how it looks on an Amiga with the standard fonts");
+            if amigas {
+                let all = alpaca::settings::EXAMPLES;
+                if let Some(i) = react::chooser(ui, "Amiga of the preview", all[p.amiga].0, &all.iter().map(|a| a.0).collect::<Vec<_>>(), 140.0) { p.amiga = i; p.draw() }
+            }
             if !codes.is_empty() {
                 let name = |c: &str| if c.is_empty() { "English".to_string() } else { alpaca::language::title(c) };
                 let all: Vec<String> = std::iter::once(String::new()).chain(codes).collect();

@@ -942,9 +942,9 @@ fn the_usual_place_is_suggested() {
     h.get_by_label_contains("SYS:Libs is a special drawer");
     wait(&mut h, "the preview", |s| s.project.as_ref().unwrap().preview.levels.iter().flat_map(|l| &l.cases).any(|c| c.name.starts_with("Files for ")));
     let cases: Vec<_> = h.state().project.as_ref().unwrap().preview.levels.iter().flat_map(|l| &l.cases).filter(|c| c.name.starts_with("Files for ")).collect();
-    assert!(cases.len() == 1 && cases[0].name == "Files for SYS:Libs");
-    let ask = cases[0].ask.as_ref().unwrap();
-    assert!(ask.text.contains("my.library") && ask.text.contains("to start") && ask.buttons == ["I agree", "Cancel"], "{}", ask.text);
+    assert!(cases.len() == 1 && cases[0].name == "Files for special drawers");
+    let page = format!("{:?}", cases[0].body);
+    assert!(page.contains("my.library") && page.contains("SYS:Libs") && page.contains("to start") && cases[0].next.as_deref() == Some("I agree"), "{page}");
     h.state_mut().picked(Want::Files(0), vec![d.join("catalogs/german/my.catalog")]);
     h.run_steps(4);
     click(&mut h, "Use LOCALE:Catalogs/german");
@@ -1801,4 +1801,29 @@ fn the_icon_is_there_in_each_size() {
         assert!(s.resolution() == [n, n] && (sum(&s) - sum(&i)).abs() < 1.5 && s.pixels().iter().all(|c| c.r() <= c.a() && c.g() <= c.a() && c.b() <= c.a()));
     }
     assert_eq!(crate::about::smaller(&i, 256).pixels(), i.pixels());
+}
+/// Files for some Amigas are ticked, and the preview shows what each Amiga gets.
+#[test]
+fn files_for_some_amigas() {
+    let d = folder("amigas");
+    std::fs::create_dir_all(d.join("special")).unwrap();
+    std::fs::write(d.join("special/tool"), [0; 5000]).unwrap(); std::fs::write(d.join("tool"), [0; 100]).unwrap();
+    std::fs::write(d.join("alpaca.toml"), "[package]\nid = \"a.b\"\nname = \"A\"\nversion = \"1.0\"\ndrawer = \"A\"\n[[component]]\nid = \"m\"\nname = \"M\"\nrequired = true\nfiles = [{ from = \"special/tool\" }]\n[[component]]\nid = \"x\"\nname = \"X\"\nonly_on = [\"altivec\", \"x5000\"]\nfiles = [{ from = \"tool\", to = \"{drawer}/x\" }]\n").unwrap();
+    let mut h = window(Some(d.join("alpaca.toml")));
+    h.state_mut().section = Section::Files;
+    h.run_steps(4);
+    pick_last(&mut h, "Amiga of the preview", "X5000");
+    let parts = |h: &Harness<Studio>| h.state().project.as_ref().unwrap().preview.steps.iter().find_map(|s| match &s.body { alpaca::preview::Body::Parts(_, l) => Some(l.iter().map(|p| (p.chosen, p.about.clone())).collect::<Vec<_>>()), _ => None }).unwrap();
+    assert!(parts(&h)[1].0, "{:?}", parts(&h));
+    pick_last(&mut h, "Amiga of the preview", "A1222");
+    assert!(!parts(&h)[1].0 && parts(&h)[1].1 == "Only for: AltiVec, X5000", "{:?}", parts(&h));
+    // The forms of a component and of a file have the same list, and that of the file is the last.
+    let last = |h: &mut H, name: &str| { h.get_all_by_role_and_label(egui::accesskit::Role::CheckBox, name).last().unwrap().click(); h.run_steps(4) };
+    last(&mut h, "A1222"); last(&mut h, "X1000");
+    picture(&mut h, "amigas");
+    assert!(toml(&h).contains("only_on = [\"a1222\", \"x1000\"]"), "{}", toml(&h));
+    last(&mut h, "X1000"); assert!(toml(&h).contains("only_on = \"a1222\"")); last(&mut h, "A1222"); assert_eq!(toml(&h).matches("only_on").count(), 1);
+    let mut set = |v: Option<&str>| { h.state_mut().project.as_mut().unwrap().set("component.0.files.0.only_on", v.map(|v| v.into())); h.run_steps(3); toml(&h) };
+    assert!(set(Some("a1222")).contains("only_on = \"a1222\""));
+    assert!(set(Some("a500")).contains("a500") && h.state().project.as_ref().unwrap().error.as_ref().is_some_and(|e| e.contains("isn't known")));
 }

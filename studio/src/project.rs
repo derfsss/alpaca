@@ -32,6 +32,8 @@ pub struct Project {
     pub old: bool,
     /// The language of the preview, or "" for English.
     pub code: String,
+    /// The Amiga of the preview, a number in settings::EXAMPLES.
+    pub amiga: usize,
     history: Vec<Step>,
     undone: Vec<Step>,
     action: Action,
@@ -43,7 +45,7 @@ impl Project {
         let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.show()))?;
         if !file.is_file() { return Err(format!("{}: there is no such file", file.show())) }
         let toml = TextFile::open(&file)?;
-        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), history: Vec::new(), old: true, undone: Vec::new(), action: Action::Off, last_change: std::time::Instant::now() };
+        let mut p = Project { root: alpaca::folder_of(&file).into(), toml, doc: None, settings: None, error: None, texts: BTreeMap::new(), found: HashMap::new(), preview: Preview::default(), code: String::new(), amiga: 0, history: Vec::new(), old: true, undone: Vec::new(), action: Action::Off, last_change: std::time::Instant::now() };
         p.refresh();
         Ok(p)
     }
@@ -86,8 +88,19 @@ impl Project {
     }
     pub fn draw(&mut self) {
         let Some(s) = &self.settings else { return };
-        let sizes = s.components.iter().map(|c| c.files.iter().filter_map(|f| self.found.get(&f.from)?.as_ref().ok()).fold((0, 0), |(n, b), l| (n + l.len(), b + l.iter().map(|x| x.1).sum::<u64>()))).collect();
-        self.preview = preview(s, &self.root, &|p| self.read(p), &sizes, &self.code);
+        if !s.knows_amigas() { self.amiga = 0 }
+        let amiga = alpaca::settings::EXAMPLES[self.amiga].1;
+        // Of the versions of a file only the one that this Amiga gets.
+        let sizes = s.components.iter().map(|c| {
+            let mut names = HashMap::new();
+            for special in [true, false] {
+                for f in c.files.iter().filter(|f| f.only_on.is_empty() != special && alpaca::settings::fits(&f.only_on, amiga)) {
+                    for (name, size) in self.found.get(&f.from).and_then(|l| l.as_ref().ok()).into_iter().flatten() { names.entry(format!("{}/{name}", f.to).to_lowercase()).or_insert(*size); }
+                }
+            }
+            (names.len(), names.values().sum())
+        }).collect();
+        self.preview = preview(s, &self.root, &|p| self.read(p), &sizes, &self.code, amiga);
     }
     /// The patterns whose files are not known yet.
     pub fn unknown(&self) -> Vec<String> {

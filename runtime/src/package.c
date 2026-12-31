@@ -191,7 +191,7 @@ const char *package_open(Package *p, const char *path)
     if (!(p->actions = calloc(p->nactions + 1, sizeof *p->actions))) return MEMORY;
     for (uint32_t i = 0; i < p->nactions; i++) {
         Action *a = &p->actions[i];
-        a->needed = 0; a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = a->kind == DO_CHOICE ? text(&in) : str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
+        a->needed = 0; a->only_on = NULL; a->was = a->kind = (int)num(&in, 1); a->component = (uint32_t)num(&in, 2); a->a = a->kind == DO_CHOICE ? text(&in) : str(&in); a->b = a->kind == DO_LATER ? text(&in) : str(&in);
         if (in.bad || a->kind < 1 || a->kind > DO_LAST || ((a->kind == DO_FILE || a->kind == DO_DRAWER || a->kind == DO_NAMES) && !safe_name(a->a)) || (a->kind == DO_CHOICE && (!*a->b || !strchr("arkx", *a->b) || !a->b[1] || strpbrk(a->a, "\t\n"))) || (a->kind == DO_LINE && ((*a->a != 'n' && *a->a != 's') || (a->a[1] != '!' && a->a[1] != '-') || (*a->a == 's' && ((a->a[2] != 'b' && a->a[2] != 'a') || !a->a[3])) || strpbrk(a->b, "\n"))) || (a->kind == DO_SETTINGS && !safe_settings(a->a)) || ((a->kind == DO_EARLIER || a->kind == DO_OLD_FILE) && (!safe_name(a->a) || strchr(a->a, ':'))) || (a->kind == DO_RESTART && strcmp(a->b, "warm") && strcmp(a->b, "cold")) || (a->component != 0xffff && a->component >= p->ncomponents)) return DAMAGED;
     }
     p->nfiles = (uint32_t)num(&in, 4);
@@ -199,12 +199,25 @@ const char *package_open(Package *p, const char *path)
     if (!(p->files = calloc(p->nfiles + 1, sizeof *p->files))) return MEMORY;
     for (uint32_t i = 0; i < p->nfiles; i++) {
         File *f = &p->files[i];
-        f->name = f->packed = str(&in); f->comment = str(&in); f->version = str(&in); f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
+        f->name = f->packed = str(&in); f->comment = str(&in); f->version = str(&in); f->part = f->component = (uint32_t)num(&in, 2); f->size = num(&in, 8);
         f->protection = (uint32_t)num(&in, 4); f->date = (uint32_t)num(&in, 4); f->restart = (int)num(&in, 1); f->replace = (int)num(&in, 1); sha(&in, f->sha);
         if (in.bad || !safe_name(f->name) || f->restart > RESTART_COLD || f->replace > REPLACE_NEVER || (f->component != 0xffff && f->component >= p->ncomponents) || f->size > total) return DAMAGED;
         total -= f->size;
     }
     if (total || in.p != in.end) return DAMAGED;
+    for (uint32_t i = 0; i < p->nactions; i++) {                 /* what these are about has a number */
+        const Action *a = &p->actions[i];
+        if (a->kind != DO_ONLY_ON && a->kind != DO_CODE) continue;
+        char *rest = NULL;
+        const uint32_t n = *a->a ? strtoul(a->a + 1, &rest, 10) : 0;
+        const uint32_t most = *a->a == 'f' ? p->nfiles : a->kind == DO_CODE ? 0 : *a->a == 'c' ? p->ncomponents : *a->a == 'a' ? p->nactions : *a->a == 'p';
+        if (n >= most || !rest || *rest || !*a->b) return DAMAGED;
+        if (a->kind == DO_CODE) p->files[n].code = *a->b;
+        else if (*a->a == 'f') p->files[n].only_on = a->b;
+        else if (*a->a == 'c') p->components[n].only_on = a->b;
+        else if (*a->a == 'a') p->actions[n].only_on = a->b;
+        else p->only_on = a->b;
+    }
     return NULL;
 }
 
@@ -310,7 +323,7 @@ int package_add(Package *p, int kind, const char *a, const char *b)
     Action *l = realloc(p->actions, (p->nactions + 1) * sizeof *l);
     if (!l) return 0;
     p->actions = l;
-    Action n = {kind, 1, 0xffff, strdup(a), strdup(b), 0};
+    Action n = {.kind = kind, .was = kind, .script = 1, .component = 0xffff, .a = strdup(a), .b = strdup(b)};
     if (!n.a || !n.b) { free((void *)n.a); free((void *)n.b); return 0; }
     l[p->nactions++] = n;
     return 1;

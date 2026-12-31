@@ -42,6 +42,21 @@ const Machine *machine(void)
     return &m;
 }
 
+const char *machine_words(const char *words)
+{
+    static const char *const shown[][2] = {{"altivec", "AltiVec"}, {"spe", "SPE"}, {"a1222", "A1222"}, {"x5000", "X5000"}, {"x1000", "X1000"}, {"sam460", "Sam460"}, {"sam440", "Sam440"}, {"pegasos2", "Pegasos II"}, {"amigaone", "AmigaOne"}};
+    static char t[200];
+    size_t k = 0;
+    for (*t = 0; *words && k < sizeof t; ) {
+        const size_t n = strcspn(words, " ");
+        const char *s = NULL;
+        for (unsigned i = 0; i < sizeof shown / sizeof *shown && !s; i++) if (strlen(shown[i][0]) == n && !strncmp(words, shown[i][0], n)) s = shown[i][1];
+        k += (size_t)snprintf(t + k, sizeof t - k, "%s%.*s", k ? ", " : "", s ? (int)strlen(s) : (int)n, s ? s : words);
+        words += n + (words[n] != 0);
+    }
+    return t;
+}
+
 int machine_is(const char *word)
 {
     const Machine *m = machine();

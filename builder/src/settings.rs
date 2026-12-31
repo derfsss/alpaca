@@ -4,6 +4,35 @@ use crate::files::{check_part, shown};
 use serde::Deserialize;
 use std::path::Path;
 
+/// The words of only_on: what the processor can do, and machines. runtime/src/machine.c has the same, and a test compares them.
+pub const AMIGAS: [(&str, &str); 9] = [("altivec", "AltiVec"), ("spe", "SPE"), ("a1222", "A1222"), ("x5000", "X5000"), ("x1000", "X1000"), ("sam460", "Sam460"), ("sam440", "Sam440"), ("pegasos2", "Pegasos II"), ("amigaone", "AmigaOne")];
+/// "A1222, AltiVec" from the words.
+pub fn amigas(words: &[String]) -> String { words.iter().map(|w| AMIGAS.iter().find(|a| a.0 == *w).map_or(w.as_str(), |a| a.1)).collect::<Vec<_>>().join(", ") }
+/// Amigas to look at in the preview, with what they have. The first stands for all that have none of the words.
+pub const EXAMPLES: [(&str, &[&str]); 10] = [("Other Amigas", &[]), ("A1222", &["a1222", "spe"]), ("X5000", &["x5000"]), ("X1000", &["x1000", "altivec"]), ("Sam460", &["sam460"]), ("Sam440", &["sam440"]),
+    ("Pegasos II, G4", &["pegasos2", "altivec"]), ("Pegasos II, G3", &["pegasos2"]), ("AmigaOne, G4", &["amigaone", "altivec"]), ("AmigaOne, G3", &["amigaone"])];
+/// Is something with this only_on for an Amiga that has these?
+pub fn fits(only_on: &[String], amiga: &[&str]) -> bool { only_on.is_empty() || only_on.iter().any(|w| amiga.contains(&w.as_str())) }
+impl Settings {
+    pub fn knows_amigas(&self) -> bool {
+        !self.package.only_on.is_empty() || self.requires.iter().any(|r| !r.only_on.is_empty()) || self.components.iter().any(|c| !c.only_on.is_empty() || c.files.iter().any(|f| !f.only_on.is_empty()))
+    }
+}
+/// One word, or a list.
+fn only_on<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged, expecting = "only_on needs a word such as \"a1222\", or a list of them")]
+    enum Words { One(String), More(Vec<String>) }
+    let l = match Words::deserialize(d)? { Words::One(w) => vec![w], Words::More(l) => l };
+    let known = || AMIGAS.iter().map(|a| a.0).collect::<Vec<_>>().join(", ");
+    if l.is_empty() { return Err(serde::de::Error::custom("only_on is empty: leave it out if it is for all Amigas")) }
+    for (i, w) in l.iter().enumerate() {
+        if !AMIGAS.iter().any(|a| a.0 == *w) { return Err(serde::de::Error::custom(format!("only_on: \"{w}\" isn't known. Use {}", known()))) }
+        if l[..i].contains(w) { return Err(serde::de::Error::custom(format!("only_on has \"{w}\" twice"))) }
+    }
+    Ok(l)
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -61,6 +90,9 @@ pub struct Settings {
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
+    /// The installer refuses to install on other Amigas.
+    #[serde(default, deserialize_with = "only_on")]
+    pub only_on: Vec<String>,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -453,6 +485,9 @@ pub struct Component {
     pub selected: bool,
     /// It has a drawer of its own, called {component} in "to". This is the first suggestion, and the user can choose another.
     pub drawer: Option<String>,
+    /// Only these Amigas can use it. The others show it, but it can't be chosen.
+    #[serde(default, deserialize_with = "only_on")]
+    pub only_on: Vec<String>,
     pub files: Vec<Files>,
 }
 
@@ -501,6 +536,9 @@ pub struct Requires {
     pub note: Option<String>,
     /// Alpaca can get it from the internet, if the user wants that. Only with later.
     pub download: Option<Download>,
+    /// Only these Amigas need it.
+    #[serde(default, deserialize_with = "only_on")]
+    pub only_on: Vec<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -584,6 +622,9 @@ pub struct Files {
     pub replace: Option<Replace>,
     #[serde(default)]
     pub comment: String,
+    /// Only for these Amigas. Another entry can give the same name without it, for all others, or with other words.
+    #[serde(default, deserialize_with = "only_on")]
+    pub only_on: Vec<String>,
     /// What uninstalling does with it, if it is outside the program's drawer. The user sees reason.
     pub uninstall: Option<Choice>,
     pub reason: Option<String>,

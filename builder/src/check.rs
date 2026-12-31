@@ -1,5 +1,6 @@
 //! alpaca check: which files does the package still need, and what else looks wrong?
 use crate::files::Entry;
+use crate::os::Show;
 use crate::settings::{PageKind, Settings};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -160,6 +161,18 @@ pub fn check(s: &Settings, files: &[Entry], trace: Option<&Trace>) -> Result<Vec
         for n in names(&f.data) { if Some(&n) != e.soname.as_ref() { look(n, false) } }
         if e.debug { notes.push(Finding::Note(format!("{who} contains debug information. ppc-amigaos-strip makes it smaller"))) }
         if e.soname.is_none() && crate::actions::version(&f.data, &f.name).is_empty() { notes.push(Finding::Note(format!("{who} has no $VER text, so AmigaOS's Version command can't tell its version"))) }
+    }
+    for f in files {
+        let who = f.name.iter().map(|b| *b as char).collect::<String>();
+        let around = s.components.get(f.component).map_or(&s.package.only_on, |c| if c.only_on.is_empty() { &s.package.only_on } else { &c.only_on });
+        let words = if f.only_on.is_empty() { around } else { &f.only_on };
+        if crate::actions::code(&f.data) == Some('s') && (words.is_empty() || words.iter().any(|w| w != "a1222" && w != "spe")) {
+            notes.push(Finding::Note(format!("{who} ({}) has instructions that only the processor of an A1222 has. Give it only_on = \"spe\", or other Amigas crash with it", f.from.show())));
+        }
+        if !f.only_on.is_empty() && files.iter().find(|x| x.name.eq_ignore_ascii_case(&f.name)).is_some_and(|x| std::ptr::eq(x, f)) && !files.iter().any(|x| x.only_on.is_empty() && x.name.eq_ignore_ascii_case(&f.name)) {
+            let all: Vec<String> = files.iter().filter(|x| x.name.eq_ignore_ascii_case(&f.name)).flat_map(|x| x.only_on.clone()).collect();
+            notes.push(Finding::Note(format!("{who} is only for {}, and other Amigas are installed without it. If they need it too, add a version without only_on", crate::settings::amigas(&all))));
+        }
     }
     for a in &s.autostarts {
         let of = |n: &str| a.program.eq_ignore_ascii_case(n);

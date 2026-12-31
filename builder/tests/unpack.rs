@@ -161,3 +161,54 @@ fn the_users_installers_can_be_read() {
     }
     println!("{n} installers");
 }
+
+/// Versions of a file for some Amigas have a drawer of their own, and the number of each still leads to the right file.
+#[test]
+fn versions_for_some_amigas() {
+    let d = folder("unpack-only-on");
+    for f in ["all", "a", "v"] { std::fs::create_dir_all(d.join(f)).unwrap(); std::fs::write(d.join(f).join("x"), f).unwrap(); }
+    let toml = |files: &str, more: &str| format!("[package]\nid = \"a.b\"\nname = \"T\"\nversion = \"1.0\"\ndrawer = \"T\"\n[[component]]\nid = \"m\"\nname = \"M\"\nrequired = true\nfiles = [{files}]\n{more}");
+    let make = |t: &str| { std::fs::write(d.join("alpaca.toml"), t).unwrap(); alpaca::build(&d.join("alpaca.toml"), alpaca::RUNTIME) };
+    let files = "{ from = \"all/x\" }, { from = \"v/x\", only_on = \"altivec\" }, { from = \"a/x\", only_on = [\"a1222\", \"spe\"] }";
+    let (_, data, _) = make(&toml(files, "[[requires]]\nlibrary = \"q.library\"\nonly_on = \"x5000\"\n")).unwrap();
+    std::fs::write(d.join("Install"), &data).unwrap();
+    let mut p = Package::open(&d.join("Install")).unwrap();
+    assert_eq!(all(&mut p, &d.join("out")).unwrap(), 3);
+    for (at, what) in [("T/x", "all"), ("Only for AltiVec/T/x", "v"), ("Only for A1222, SPE/T/x", "a")] { assert_eq!(std::fs::read_to_string(d.join("out").join(at)).unwrap(), what) }
+    let notes = std::fs::read_to_string(d.join("out/Manual installation.txt")).unwrap();
+    assert!(notes.contains("q.library") && notes.contains("Only for: X5000") && notes.contains("begins with \"Only for\""), "{notes}");
+    // Which number a file has is checked, too.
+    std::fs::write(d.join("bad"), with(&data, b"\0\x02f1\0", b"\0\x02f9\0")).unwrap();
+    assert!(Package::open(&d.join("bad")).is_err());
+    for (files, why) in [("{ from = \"all/x\" }, { from = \"a/x\" }", "same name"), ("{ from = \"v/x\", only_on = \"spe\" }, { from = \"a/x\", only_on = [\"a1222\", \"spe\"] }", "only_on = \"spe\""), ("{ from = \"v/x\", only_on = \"g4\" }", "isn't known"), ("{ from = \"v/x\", only_on = [] }", "is empty")] {
+        let e = make(&toml(files, "")).unwrap_err(); assert!(e.contains(why), "{e}");
+    }
+    let e = make(&toml(files, "[[requires]]\nlibrary = \"q.library\"\n[[requires]]\nlibrary = \"q.library\"\nonly_on = \"x5000\"\n")).unwrap_err(); assert!(e.contains("twice for the same Amiga"), "{e}");
+}
+
+/// The runtime knows the same Amigas, with the same names.
+#[test]
+fn the_runtime_knows_these_amigas() {
+    let c = include_str!("../../runtime/src/machine.c");
+    for (word, name) in alpaca::settings::AMIGAS { assert!(c.contains(&format!("{{\"{word}\", \"{name}\"}}")), "{word}"); assert!(c.contains(&format!("{{\"{word}\", {{")) || c.contains(&format!("!strcmp(word, \"{word}\")")), "{word}") }
+    assert_eq!(c.split("shown[][2] = {").nth(1).unwrap().split("};").next().unwrap().matches("{\"").count(), alpaca::settings::AMIGAS.len());
+    for (_, has) in alpaca::settings::EXAMPLES { for w in has { assert!(alpaca::settings::AMIGAS.iter().any(|a| a.0 == *w)) } }
+}
+
+/// Programs and libraries with the A1222's own instructions are found, and the developer hears about them.
+#[test]
+fn code_for_the_a1222() {
+    use alpaca::actions::code;
+    let elf = |word: u32, flags: u32| {
+        let mut d = b"\x7fELF\x01\x02\x01\0\0\0\0\0\0\0\0\0".to_vec();
+        for (n, bytes) in [(2u32, 2), (20, 2), (1, 4), (0, 4), (52, 4), (0, 4), (0, 4), (52, 2), (32, 2), (1, 2), (0, 2), (0, 2), (0, 2), (1, 4), (84, 4), (0, 4), (0, 4), (80, 4), (80, 4), (flags, 4), (4, 4)] { d.extend(&n.to_be_bytes()[4 - bytes..]) }
+        for _ in 0..20 { d.extend(word.to_be_bytes()) }
+        d
+    };
+    assert_eq!(code(&elf(0x1000_0301, 5)), Some('s'));
+    assert_eq!(code(&elf(0xc001_0000, 5)), Some('f'));
+    assert_eq!(code(&elf(0x1000_0301, 4)), None);          // not code
+    assert_eq!(code(&elf(0x1000_000a, 5)), None);          // AltiVec
+    assert_eq!(code(&elf(0x1000_0301, 5)[..60]), None);
+    assert_eq!(code(b"text"), None);
+}

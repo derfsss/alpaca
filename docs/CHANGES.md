@@ -10,10 +10,15 @@ New:
 
 - `RESULT <file>` for installers in the Shell: they write what happened, what the user would have to agree to, and whether a restart is
   needed, for a program that starts them. See the README, "The result for another program".
+- `only_on` for files, components, `[[requires]]` and the package: one installer can have versions of a file for an A1222, for AltiVec and for
+  all others. See the README, "Files for some Amigas". Studio has a list to tick, and its preview can show another Amiga.
+- On an A1222, a usual library never replaces one that is made for its processor, also if both have the same version.
 - `alpaca.is(word)` in scripts: is this Amiga an `"a1222"`, or does its processor have `"altivec"`? See `docs/SCRIPTS.md`.
 
 Changed:
 
+- All files for special drawers are on one page, which can be scrolled, instead of one question for each drawer.
+- Drawers in `LIBS:`, such as `LIBS:Mesa`, have a milder text, because AmigaOS doesn't need them to start.
 - On an A1222, a warm restart is a cold one, because a Radeon card didn't start again there after a warm one.
 
 ## 1.157

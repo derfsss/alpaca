@@ -1,4 +1,4 @@
-"""Files for special drawers, such as C: and LIBS:. The installer asks about each of these drawers before it changes anything.
+"""Files for special drawers, such as C: and LIBS:. The installer shows them before it changes anything.
 Usage: special.py <folder> <alpaca.exe> <runtime> <DevHub machine> [shell | window]
 
 The machine has to be booked and running, and SYS:Alpaca empty. Pictures go to the folder."""
@@ -66,10 +66,9 @@ def window():
     def key(k, wait=1.5): devhub('key', machine, k); time.sleep(wait)
     clean(); devhub('run', '--no-wait', machine, f'{AT}/special TO {AT}/x WINDOW'); devhub('wait-window', machine, 'Special', '--limit', '30'); time.sleep(2)
     look(); key('return'); look(); key('return'); look()        # the drawer, then "Ready"
-    # In a requester, left Amiga and V is the first button, and left Amiga and B the last.
-    key('lamiga+v'); look(); key('lamiga+b'); look(); check('"Cancel" at the second question: nothing is changed', not there(), there())
-    key('return'); look()
-    for i in ASKED: key('lamiga+v'); look()
+    # Now all the drawers are on one page. B is Back, and A is I agree.
+    key('b'); look(); check('"Back": nothing is changed', not there(), there())
+    key('return'); look(); key('a'); look()
     time.sleep(6); look(); check('agreed to all: everything is installed', there() == everything, there()); key('return')
 if part != 'window': shell()
 if part != 'shell': window()

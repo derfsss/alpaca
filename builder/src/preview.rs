@@ -92,8 +92,8 @@ fn lines(b: &[u8], pictures: &[PathBuf]) -> Vec<Line> {
 }
 fn text(s: String) -> Vec<Span> { vec![Span { text: s, ..Default::default() }] }
 
-/// read: gives the contents of a file, which may be one that isn't saved yet. code: a language of the package, or "" for English.
-pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String, String>, sizes: &Sizes, code: &str) -> Preview {
+/// read: gives the contents of a file, which may be one that isn't saved yet. code: a language of the package, or "" for English. amiga: what it has, from settings::EXAMPLES.
+pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String, String>, sizes: &Sizes, code: &str, amiga: &[&str]) -> Preview {
     let mut p = Preview { title: format!("{} {}", s.package.name, s.package.version), banner: s.look.banner.as_ref().map(|b| root.at(b)), ..Default::default() };
     let mut words = BTreeMap::new();
     if let Some(l) = s.languages.iter().find(|l| l.code == code) {
@@ -123,8 +123,9 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     let inside = |p: &String| format!("{p}{}{}", if p.ends_with(':') { "" } else { "/" }, s.package.drawer);
     let place = s.package.place.as_ref().map(inside);
     let drawer = place.clone().or(s.package.suggest.as_ref().map(inside)).unwrap_or_else(|| format!("Work:{}", s.package.drawer));
+    let fits = |i: usize| crate::settings::fits(&s.components[i].only_on, amiga);
     let fixed = |i: usize| s.components[i].required || s.components.len() == 1;
-    let chosen: Vec<usize> = (0..s.components.len()).filter(|i| fixed(*i) || s.components[*i].selected).collect();
+    let chosen: Vec<usize> = (0..s.components.len()).filter(|i| fits(*i) && (fixed(*i) || s.components[*i].selected)).collect();
     let part = |i: usize| sizes.get(i).copied().unwrap_or_default();
     let bytes: u64 = chosen.iter().map(|i| part(*i).1).sum();
     let count: usize = chosen.iter().map(|i| part(*i).0).sum();
@@ -147,7 +148,7 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
         };
         steps.push(Step { title: title(i), page: Some(i), body, next: button(next) });
     }
-    let later: Vec<_> = s.requires.iter().filter(|r| r.later).collect();
+    let later: Vec<_> = s.requires.iter().filter(|r| r.later && crate::settings::fits(&r.only_on, amiga)).collect();
     let needed = later.iter().any(|r| !r.optional);
     let what = |r: &crate::settings::Requires| r.library.clone().or(r.file.clone()).unwrap_or_default();
     if !later.is_empty() {
@@ -163,8 +164,8 @@ pub fn preview(s: &Settings, root: &Path, read: &dyn Fn(&Path) -> Result<String,
     }
     if (0..s.components.len()).any(|i| !fixed(i)) {
         let list = s.components.iter().enumerate().map(|(i, c)| Part {
-            name: tr(&c.name), size: size(part(i).1, &tr), chosen: chosen.contains(&i), fixed: fixed(i),
-            about: if !c.description.is_empty() { tr(&c.description) } else if c.required { tr("Always installed") } else { String::new() },
+            name: tr(&c.name), size: size(part(i).1, &tr), chosen: chosen.contains(&i), fixed: fixed(i) || !fits(i),
+            about: if !fits(i) { fill(&tr("Only for: %.150s"), &[&crate::settings::amigas(&c.only_on)]) } else if !c.description.is_empty() { tr(&c.description) } else if c.required { tr("Always installed") } else { String::new() },
         }).collect();
         steps.push(Step { title: tr("Components"), page: None, body: Body::Parts(["Component", "Size", "Description"].map(tr), list), next: button("_Next") });
     }

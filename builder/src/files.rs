@@ -21,6 +21,8 @@ pub struct Entry {
     pub replace: Replace,
     /// What uninstalling does with it, and why.
     pub choice: Option<(Choice, String)>,
+    /// The Amigas it is for, or empty.
+    pub only_on: Vec<String>,
     pub data: Vec<u8>,
 }
 
@@ -78,7 +80,8 @@ fn fold(name: &[u8]) -> Vec<u8> {
 
 pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
     let date = s.package.date.as_ref().map(amiga_date).transpose()?;
-    let mut all: BTreeMap<Vec<u8>, Entry> = BTreeMap::new();
+    // The versions of a file for different Amigas have the same name, and stay in the order of the settings.
+    let mut all: BTreeMap<Vec<u8>, Vec<Entry>> = BTreeMap::new();
     for (component, c) in s.components.iter().enumerate() {
         for f in &c.files {
             let whom = |e: String| format!("component \"{}\": {e}", c.id);
@@ -134,10 +137,15 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
                 };
                 let protection = given.unwrap_or_else(|| default_protection(&name, &data));
                 let key = fold(&name);
-                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), choice: f.uninstall.map(|c| (c, f.reason.clone().unwrap_or_default())), data };
-                if let Some(old) = all.insert(key, e) {
-                    return Err(whom(format!("{} and {} would get the same name on AmigaOS", old.from.show(), from.show())));
+                let e = Entry { component, from: from.clone(), name, comment: comment.clone(), protection, date, restart: if f.restart == Restart::Auto && s.package.restart == Restart::None { Restart::None } else { f.restart }, replace: f.replace.unwrap_or(Replace::Older), choice: f.uninstall.map(|c| (c, f.reason.clone().unwrap_or_default())), only_on: f.only_on.clone(), data };
+                let same = all.entry(key).or_default();
+                for old in same.iter() {
+                    let both = format!("{} and {}", old.from.show(), from.show());
+                    if old.only_on.is_empty() && e.only_on.is_empty() { return Err(whom(format!("{both} would get the same name on AmigaOS"))) }
+                    if let Some(w) = e.only_on.iter().find(|w| old.only_on.contains(w)) { return Err(whom(format!("{both} would get the same name on AmigaOS, and both have only_on = \"{w}\""))) }
+                    if old.component != component { return Err(whom(format!("{both} are versions of one file, so they have to be in the same component"))) }
                 }
+                same.push(e);
                 found += 1;
             }
             if found == 0 {
@@ -149,11 +157,11 @@ pub fn collect(s: &Settings, root: &Path) -> Result<Vec<Entry>, String> {
     for (key, e) in &all {
         for (i, _) in key.iter().enumerate().filter(|(_, b)| **b == b'/') {
             if let Some(f) = all.get(&key[..i]) {
-                return Err(format!("{} would have the same name as the drawer of {}", f.from.show(), e.from.show()));
+                return Err(format!("{} would have the same name as the drawer of {}", f[0].from.show(), e[0].from.show()));
             }
         }
     }
-    Ok(all.into_values().collect())
+    Ok(all.into_values().flatten().collect())
 }
 
 /// The picture of an icon that Alpaca brings.
@@ -170,7 +178,7 @@ pub fn add_icons(s: &Settings, root: &Path, files: &mut Vec<Entry>) -> Result<()
         if files.iter().any(|f| fold(&f.name) == fold(&name)) {
             return Err(format!("{} is made by an [[icon]] or by Alpaca, so it can't be one of the files", String::from_utf8_lossy(&name)));
         }
-        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, replace: Replace::Older, choice: None, data });
+        files.push(Entry { component, from: PathBuf::new(), name, comment: Vec::new(), protection, date, restart: Restart::Auto, replace: Replace::Older, choice: None, only_on: Vec::new(), data });
         Ok(())
     };
     for i in &s.icons {

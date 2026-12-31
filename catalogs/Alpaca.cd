@@ -86,6 +86,9 @@ This component can't be used on this Amiga. LIST shows them all.
 MSG_08CFBDBF (147832255//)
 It has to be installed in the drawer of %.100s: %s
 ;
+MSG_08E84C35 (149441589//)
+%s stays, because it is made for the processor of this Amiga, and the one in this package isn't.
+;
 MSG_09656481 (157639809//)
 %.300s has been uninstalled.
 ;
@@ -112,6 +115,9 @@ Please write the complete name of the drawer, for example Work:MyDrawer.
 ;
 MSG_0C15CA5D (202754653//)
 Stop the installation?\nEverything will be put back as it was.
+;
+MSG_0CB629EE (213264878//)
+Not for this Amiga, so it is left out: %s
 ;
 MSG_0CF7920F (217551375//)
 Ready to change %s %s
@@ -166,9 +172,6 @@ This program is not installed any more.
 ;
 MSG_14CCE954 (348973396//)
 Don't keep them
-;
-MSG_14FEAD60 (352234848//)
-%.100s installs files in a special drawer: %.1000s\n\n%.2500s\n\n%s\n\nDo you agree?
 ;
 MSG_15108239 (353403449//)
  (replaces the one that is there)
@@ -334,6 +337,9 @@ This has been kept:
 ;
 MSG_27491BF7 (659102711//)
 This address could not be opened:\n%s
+;
+MSG_27715562 (661738850//)
+Special drawers
 ;
 MSG_27B2CEC3 (666029763//)
 Finished
@@ -557,6 +563,9 @@ This file can't be read as a text
 MSG_3E859E77 (1048944247//)
 %s %s is complete, and as it was installed.
 ;
+MSG_3EAC4183 (1051476355//)
+Nothing has been changed yet. If you don't agree, nothing is installed.
+;
 MSG_3ECF98F6 (1053792502//)
 Always installed
 ;
@@ -584,6 +593,9 @@ The installer does nothing else, so copying the files is enough.
 MSG_43515BD1 (1129405393//)
 Your settings and saved files are in this drawer too. If you want to keep them, first copy these to another place:
 ;
+MSG_437D6645 (1132291653//)
+%.200s can't be installed on this Amiga. It is only for: %.200s
+;
 MSG_43A98955 (1135184213//)
 This drawer can't be used
 ;
@@ -599,8 +611,14 @@ Nothing was changed. Add AGREE if you agree to all this, or NOSTARTUP to install
 MSG_450B17E0 (1158354912//)
 Another installation is running, or this drawer can't be used
 ;
+MSG_4523C3C8 (1159971784//)
+%s is replaced by the one for the processor of this Amiga, with the same version.
+;
 MSG_452C63B6 (1160537014//)
 the drawer of %.200s
+;
+MSG_454C1936 (1162615094//)
+%.200s installs files in drawers that AmigaOS or other programs use. Please look at them before you agree.
 ;
 MSG_458C448D (1166820493//)
 _Restart now
@@ -701,6 +719,12 @@ Ready to install %s %s
 MSG_4DA9F17C (1302983036//)
 Lines for a file that starts the Amiga: %s
 ;
+MSG_4E018A92 (1308723858//)
+Only for: %.150s
+;
+MSG_4E29F309 (1311372041//)
+A drawer whose name begins with "Only for" has files for some Amigas. If yours is one of them, copy these over the others.
+;
 MSG_4E54B80B (1314174987//)
 Keep them in a drawer
 ;
@@ -721,6 +745,9 @@ It is already installed somewhere else. Delete that first
 ;
 MSG_50010F72 (1342246770//)
 This Amiga doesn't have these files:
+;
+MSG_503F8C8D (1346342029//)
+Other programs can use the files in this drawer. A wrong one can keep them from working.
 ;
 MSG_506885D4 (1349027284//)
 To uninstall %.200s later, delete its drawer:

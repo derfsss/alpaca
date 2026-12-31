@@ -7,7 +7,9 @@
 #include "extract.h"
 #include "journal.h"
 #include "form.h"
+#include "fit.h"
 #include "language.h"
+#include "machine.h"
 #include "notices.h"
 #include "script.h"
 #include "special.h"
@@ -118,6 +120,8 @@ static int unmarked(const Record *r)
     return 0;
 }
 
+static const char *only_for(const char *words) { static char t[300]; snprintf(t, sizeof t, tr("Only for: %.150s"), machine_words(words)); return t; }
+
 static const char *work(Package *p, LONG *a)
 {
     char bits[9];
@@ -138,9 +142,13 @@ static const char *work(Package *p, LONG *a)
             for (uint32_t i = 0; i < p->ncomponents; i++) {
                 const Component *c = &p->components[i];
                 printf("\n%s (%s%s)\n", c->name, c->id, c->required ? "" : tr(c->selected ? ", optional" : ", optional, not chosen at first"));
+                if (c->only_on) puts(only_for(c->only_on));
                 for (uint32_t k = 0; k < p->nfiles; k++)
-                    if (p->files[k].component == i)
-                        printf("%s %10llu %s\n", protection(p->files[k].protection, bits), (unsigned long long)p->files[k].size, p->files[k].name);
+                    if (p->files[k].component == i) {
+                        printf("%s %10llu %s", protection(p->files[k].protection, bits), (unsigned long long)p->files[k].size, p->files[k].name);
+                        if (p->files[k].only_on) printf("  (%s)", only_for(p->files[k].only_on));
+                        putchar('\n');
+                    }
             }
             return NULL;
         }
@@ -171,10 +179,11 @@ static const char *work(Package *p, LONG *a)
     }
     else if (!err) {
         int had = record_read(p->id, &old);
+        err = package_fit(p);
         default_selection(p, had == 1 ? &old : NULL, selected);
         form_start(p, had == 1 ? &old : NULL);
         choices_start(p, had == 1 ? &old : NULL);
-        if (a[DRAWERS]) err = choices_drawers(p, (const char *)a[DRAWERS]);
+        if (!err && a[DRAWERS]) err = choices_drawers(p, (const char *)a[DRAWERS]);
         if (!err && a[BACKUP]) err = p->flags & ASK_BACKUPS ? choices_backups(p, (const char *)a[BACKUP]) : "This installer has no choice for BACKUPS.";
         if (!err) err = script_open(p, selected, had == 1 ? &old : NULL);
         if (!err && a[COMPONENTS]) err = choose(p, (const char *)a[COMPONENTS], selected);
@@ -214,7 +223,7 @@ static const char *work(Package *p, LONG *a)
     if (!err) result_plan(&job, &old);
     /* There is no question in the Shell, because a script may have started it. */
     if (!err && !a[UNINSTALL] && (!a[AGREE] || a[NO_STARTUP])) {
-        const int r = a[AGREE] ? 1 : special_ask(&job, special_found);
+        const int r = a[AGREE] ? 1 : special_ask(&job, 10, special_found);
         if (r < 0) err = NO_MEMORY;
         int lines = 0, needed = 0;
         for (int i = 0; i < START_FILES; i++) {

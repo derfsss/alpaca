@@ -31,6 +31,10 @@ pub enum Kind {
     Choice = 23,
     /// A line for S:Network-Startup or S:Startup-Sequence.
     Line = 24,
+    /// The Amigas that a file, component, action or the whole package is for.
+    OnlyOn = 25,
+    /// The kind of instructions in a file for a system place.
+    Code = 26,
 }
 
 #[derive(Debug)]
@@ -40,6 +44,31 @@ pub struct Action {
     pub component: u16,
     pub a: Vec<u8>,
     pub b: Vec<u8>,
+}
+
+/// f: a file, c: a component, a: an action, p: the package.
+pub fn only_on(what: char, n: usize, words: &[String]) -> Action { Action { kind: Kind::OnlyOn, component: 0xffff, a: format!("{what}{n}").into(), b: words.join(" ").into() } }
+
+/// 's' for a program or library with the SPE instructions of the A1222, 'f' for one with the usual ones for numbers with a fraction.
+/// Three builds of clib4 for the A1222 have more than 9000 of these, and four others none. fit.c does the same.
+pub fn code(d: &[u8]) -> Option<char> {
+    let n = |i: usize, bytes: usize| Some(d.get(i..i + bytes)?.iter().fold(0usize, |n, b| n << 8 | *b as usize));
+    if !d.starts_with(b"\x7fELF\x01\x02") || n(42, 2)? != 32 { return None }
+    let (mut spe, mut usual) = (0, 0);
+    for i in 0..n(44, 2)?.min(64) {
+        let at = n(28, 4)? + i * 32;
+        if n(at, 4)? != 1 || n(at + 24, 4)? & 1 == 0 { continue }   // loaded, and can be executed
+        let from = n(at + 4, 4)?;
+        for w in d.get(from..from + (n(at + 16, 4)? & !3))?.chunks_exact(4) {
+            let w = u32::from_be_bytes(w.try_into().unwrap());
+            match (w >> 26, w & 0x7ff) {
+                (4, x) => spe += (x == 0x301 || x == 0x321 || x & !0x29 == 0x2c0) as u32,
+                (48..=55 | 59 | 63, _) => usual += 1,
+                _ => (),
+            }
+        }
+    }
+    if spe >= 8 { Some('s') } else { (usual > 0).then_some('f') }
 }
 
 /// Places outside the drawer where files may go. Other programs can use what is there.
@@ -135,8 +164,16 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         None => Ok(0xffff),
         Some(id) => s.components.iter().position(|c| c.id == *id).map(|i| i as u16).ok_or(format!("there is no component \"{id}\"")),
     };
-    let mut out = Vec::new();
-    for r in &s.requires {
+    let mut out: Vec<Action> = Vec::new();
+    let mut only: Vec<(usize, usize, &Vec<String>)> = Vec::new();   // from, to, and the Amigas
+    for (i, r) in s.requires.iter().enumerate() {
+        // The runtime compares by name, so two with the same one need different Amigas.
+        let same = |x: &Requires| x.library == r.library && x.file == r.file && x.memory.is_some() == r.memory.is_some();
+        if let Some(x) = s.requires[..i].iter().find(|x| same(x) && !(x.only_on.is_empty() && r.only_on.is_empty()) && (x.only_on.is_empty() || r.only_on.is_empty() || x.only_on.iter().any(|w| r.only_on.contains(w)))) {
+            return Err(format!("[[requires]] has \"{}\" twice for the same Amiga. With only_on, each needs its own", x.library.as_ref().or(x.file.as_ref()).map_or("memory", |n| n)))
+        }
+        let from = out.len();
+        only.push((from, usize::MAX, &r.only_on));
         if r.later {
             let what = match (&r.library, &r.file, r.memory) {
                 (Some(l), None, None) => name("library", l)?,
@@ -170,6 +207,10 @@ pub fn collect(s: &Settings) -> Result<Vec<Action>, String> {
         };
         out.push(Action { kind, component: 0xffff, a, b });
     }
+    for i in 0..only.len() { only[i].1 = only.get(i + 1).map_or(out.len(), |n| n.0) }
+    for (from, to, words) in only { if !words.is_empty() { for n in from..to { out.push(only_on('a', n, words)) } } }
+    if !s.package.only_on.is_empty() { out.push(only_on('p', 0, &s.package.only_on)) }
+    for (i, c) in s.components.iter().enumerate() { if !c.only_on.is_empty() { out.push(only_on('c', i, &c.only_on)) } }
     for x in &s.assigns {
         let n = name("assign", x.name.trim_end_matches(':'))?;
         if n.contains(&b'/') { return Err(format!("assign \"{}\" can't contain /", x.name)) }

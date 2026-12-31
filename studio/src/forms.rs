@@ -104,6 +104,24 @@ impl Form<'_> {
             }
         });
     }
+    /// The Amigas that something is for. None is ticked if it is for all.
+    pub fn amigas(&mut self, ui: &mut Ui, path: &str, help: &str) {
+        field_of(path);
+        row(ui, "Only for", help, |ui, _| {
+            let mut now: Vec<String> = self.p.doc.as_ref().map(|d| d.text(path).map_or_else(|| d.list(path), |t| vec![t])).unwrap_or_default();
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(10.0, 4.0);
+                for (word, name) in alpaca::settings::AMIGAS.iter() {
+                    let mut on = now.iter().any(|w| w == word);
+                    let about = match *word { "altivec" => "Every Amiga whose processor has AltiVec", "spe" => "The instructions that only the processor of an A1222 has", _ => "This machine" };
+                    if react::check(ui, &mut on, name, "").on_hover_text(about).changed() {
+                        if on { now.push(word.to_string()) } else { now.retain(|w| w != word) }
+                        self.p.set(path, match &now[..] { [] => None, [one] => Some(one.as_str().into()), l => Some(Val::List(l.to_vec())) });
+                    }
+                }
+            });
+        });
+    }
     /// A text of several lines.
     pub fn block(&mut self, ui: &mut Ui, path: &str, name: &str, help: &str, hint: &str) {
         field_of(path);
@@ -312,6 +330,7 @@ fn program(ui: &mut Ui, f: &mut Form) {
     if !pack || !get(f.p, "package.place").is_empty() { f.text(ui, "package.place", "Fixed place", "Only for files that always go to the same place. The user isn't asked", "empty: the user chooses the drawer", false) }
     if get(f.p, "package.place").is_empty() && !pack || !get(f.p, "package.suggest").is_empty() { f.text(ui, "package.suggest", "Suggested place", "For a program that people expect somewhere else, such as SYS:. The user can choose another", "Work:", false) }
     f.choice(ui, "package.backups", "Replaced files", "Files of other programs that are replaced, changed or removed", &[("false", "Keep no copies"), ("true", "Keep a copy beside the new file"), ("ask", "Ask the user")]);
+    f.amigas(ui, "package.only_on", "On other Amigas the installer says that it can't be installed. Usually nothing is ticked");
     f.choice(ui, "package.restart", "Restart", "", &[("auto", "Only if it is needed"), ("none", "Never"), ("warm", "Always, warm"), ("cold", "Always, cold")]);
     let inside = f.p.settings.as_ref().is_some_and(|s| s.only_drawer());
     if inside && matches!(get(f.p, "package.uninstall").as_str(), "" | "true" | "user") { row(ui, "Uninstalling", "Everything is in the program's drawer, so there is no uninstaller", |ui, _| { weak(ui, "The user deletes the drawer. The installer has a page that says so."); }) }
@@ -335,6 +354,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
     f.text(ui, &format!("{of}.drawer"), "Own drawer", "If this component goes to another place than the program, for example Work:SDK. The user can change it. Its files then go to {component}", "none", false);
     f.check(ui, &format!("{of}.required"), "Always installed", "The user can't leave it out", false);
     if yes(f.p, &format!("{of}.required")) != Some(true) { f.check(ui, &format!("{of}.selected"), "Chosen at first", "", true) }
+    f.amigas(ui, &format!("{of}.only_on"), "On other Amigas it is shown, but it can't be chosen. For versions of the same file, use Only for in the entries under Files instead");
 
     react::title(ui, &format!("Files of {}", get(f.p, &format!("{of}.name"))));
     let line = |p: &Project, at: &str| {
@@ -370,6 +390,7 @@ fn files(ui: &mut Ui, f: &mut Form) {
     f.choice(ui, &format!("{at}.protect"), "Protection bits", "Programs get rwed, scripts srwed and other files rw-d, unless you say something else", &[("", "Alpaca decides"), ("rwed", "rwed: a program"), ("rwd", "rw-d: no program"), ("srwed", "srwed: a script"), ("prwed", "prwed: a pure command")]);
     f.choice(ui, &format!("{at}.replace"), "If it is there", "A file with this name that somebody else installed", &[("", "As usual"), ("always", "Replace it always"), ("older", "Replace an older one"), ("never", "Never replace it")]);
     f.choice(ui, &format!("{at}.restart"), "Restart", "If one of these files is written", &[("auto", "Only if it is needed"), ("none", "Not because of these files"), ("warm", "Warm restart"), ("cold", "Cold restart: for files in SYS:Kickstart")]);
+    f.amigas(ui, &format!("{at}.only_on"), "For versions of a file that only some Amigas can use. The others get the entry with the same name that has nothing ticked here");
     f.text(ui, &format!("{at}.comment"), "Comment", "The comment of the files, as AmigaOS shows it", "none", false);
     crate::system::uninstalling(ui, f, &at, "to");
     match f.p.found.get(&get(f.p, &format!("{at}.from"))) {
@@ -616,6 +637,7 @@ fn needs(ui: &mut Ui, f: &mut Form) {
 download(ui, f, &of);
             }
         }
+        f.amigas(ui, &format!("{of}.only_on"), "Other Amigas don't need it");
     }
     react::title(ui, "Not needed");
     let line = |p: &Project, at: &str| Row { cells: vec![get(p, &format!("{at}.name")), get(p, &format!("{at}.reason"))], ..Default::default() };

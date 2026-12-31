@@ -53,12 +53,13 @@ pub const SPECIAL: [&str; 16] = ["SYS:S", "S:", "SYS:Kickstart", "SYS:Devs", "DE
 pub fn special(to: &str) -> Option<(String, &'static str)> {
     const STARTS: &str = "AmigaOS needs the files in this drawer to start. A wrong one can keep your Amiga from starting.";
     const SHARES: &str = "AmigaOS and all programs use the files in this drawer. A wrong one can keep them from working.";
+    const OTHERS: &str = "Other programs can use the files in this drawer. A wrong one can keep them from working.";
     let to = to.trim_end_matches('/');
     if to.eq_ignore_ascii_case("SYS:") { return Some((to.into(), SHARES)) }
     let at = SPECIAL.iter().find(|s| to.get(..s.len()).is_some_and(|t| t.eq_ignore_ascii_case(s)) && (s.ends_with(':') || matches!(to.as_bytes().get(s.len()), None | Some(b'/'))))?;
     let rest = to[at.len()..].trim_start_matches('/');
     let home = if at.ends_with(':') { SPECIAL.iter().find(|s| s.strip_prefix("SYS:") .is_some_and(|s| s.eq_ignore_ascii_case(at.trim_end_matches(':')))).unwrap() } else { at };
-    Some((if rest.is_empty() { home.to_string() } else { format!("{home}/{rest}") }, if home.contains("lasses") || home.contains("SObjs") || home.contains("System") { SHARES } else { STARTS }))
+    Some((if rest.is_empty() { home.to_string() } else { format!("{home}/{rest}") }, if *home == "SYS:Libs" && !rest.is_empty() { OTHERS } else if home.contains("lasses") || home.contains("SObjs") || home.contains("System") { SHARES } else { STARTS }))
 }
 
 /// Why uninstalling may not even offer to remove this file or drawer. None if it may.
@@ -119,6 +120,8 @@ mod tests {
         let at = |t| special(t).map(|s| s.0);
         assert_eq!(at("libs:Warp3D/").as_deref(), Some("SYS:Libs/Warp3D"));
         assert_eq!(at("SYS:").as_deref(), Some("SYS:"));
+        let others = special("LIBS:Mesa").unwrap().1;
+        assert!(others.starts_with("Other programs") && c.contains(others) && special("DEVS:Monitors").unwrap().1.contains("to start"));
         for t in ["{drawer}", "{drawer}/Libs", "SYS:Storage", "SYS:Utilities", "SYS:Prefs", "FONTS:", "LOCALE:Catalogs", "MUI:Libs/mui", "ENVARC:", ""] { assert_eq!(at(t), None, "{t}") }
     }
     #[test]

@@ -442,9 +442,16 @@ Each installation leaves a record: its files with their checksums, assigns, star
   `SYS:`. The builder has the same one for the preview. What counts is where a file really goes, so `LIBS:`, `SYS:Libs` and a program's drawer
   in one of them are treated alike, and so are files that a script copies or edits, and the lines in `S:User-Startup`. Lines for `S:Startup-Sequence` and `S:Network-Startup`
   have their own question, which shows them. It asks after everything is
-  worked out and before anything is changed, once for each drawer, and only about files that will be written. Without the user's agreement
+  worked out and before anything is changed, on one page of the window with all these drawers (decided by the user, 31 December 2026), and only about files that will be written. Without the user's agreement
   nothing is installed at all, because a program without its library is of no use. In the Shell `AGREE` says it for all of them, and without
   it the installer names them and stops: a script can't answer a question. The package has no setting for any of this.
+- **Files for some Amigas** (`only_on`, decided by the user, 31 December 2026: all versions in one installer). `machine.c` asks AmigaOS for the
+  machine, the family of the processor and AltiVec. It has no answer for SPE, so that is the family of the A1222's processor. `fit.c` decides
+  once, before anything is chosen: what doesn't fit gets the number of a component that nobody can choose, so nothing else has to know about it.
+  `LIST` and `EXTRACT` still have everything. Two builds of a library can have the same version, so the builder writes down which kind of
+  instructions a file for a system place has, and the runtime looks into the one that is there (`file_code()`). In three builds of clib4 for the
+  A1222 there are more than 9000 SPE loads, stores and calculations, and none in four others. An older usual library is replaced as always, and
+  a newer one stays: usual programs, such as the installers themselves, ran on an A1222 too. Tested with an Amiga that pretends to be an A1222.
 - **Converting settings** is `convert()` in a script. The record then has a sum of zeros for the file, so no later version takes
   it for unchanged and replaces it. The old file stays beside it until a different version is installed.
 

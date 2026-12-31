@@ -214,7 +214,17 @@ If Alpaca Studio recognises a file that has a usual place on AmigaOS, it suggest
 
 You can install files anywhere on the system volume `SYS:`. Some drawers are special, because AmigaOS or all other programs use the files in them. These are `C`, `Classes`, `Devs`, `Kickstart`, `L`, `Libs`, `S`, `SObjs` and `System`, and the top level of `SYS:` itself.
 
-If your package puts files there, the installer shows them to the user and asks for permission. This happens automatically, once for each of these drawers. If the user doesn't agree, nothing is installed. So put a file there only if your program really needs it.
+If your package puts files there, the installer shows them to the user and asks for permission. This happens automatically, on one page with all of these drawers. If the user doesn't agree, nothing is installed. So put a file there only if your program really needs it.
+
+### Files for some Amigas
+
+Not every Amiga has the same processor. If you have a faster version of your program for AltiVec, or a library for the A1222, put all versions into one installer:
+
+1. Add the usual version, for all Amigas.
+2. Add the special version to the same place, with the same name.
+3. Select the special version, and tick the Amigas that it is for under **Only for**.
+
+Each Amiga then gets the version that fits. If you tick nothing, a file is for all Amigas. Above the preview you can choose which Amiga it shows.
 
 ### Optional parts
 

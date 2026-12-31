@@ -23,11 +23,13 @@ pub struct Packed {
     pub comment: String,
     /// The Uninstall icon, which only works after an installation.
     pub ours: bool,
+    /// The Amigas it is for, as "A1222, AltiVec", or empty.
+    pub only_for: String,
     sha: [u8; 32],
     at: u64,
 }
 struct Block { at: u64, packed: usize, size: usize, method: u8, sha: [u8; 32] }
-struct Done { kind: u8, a: String, b: String, raw: Vec<u8> }
+struct Done { kind: u8, a: String, b: String, raw: Vec<u8>, only_for: String }
 pub struct Package {
     file: File,
     pub id: String,
@@ -165,7 +167,7 @@ impl Package {
             let kind = i.n(1)? as u8;
             i.n(2)?;
             let (a, raw) = (i.latin()?, i.raw()?);
-            actions.push(Done { kind, a, b: String::from_utf8(raw.clone()).unwrap_or_else(|_| latin(&raw)), raw });
+            actions.push(Done { kind, a, b: String::from_utf8(raw.clone()).unwrap_or_else(|_| latin(&raw)), raw, only_for: String::new() });
         }
         let mut files = Vec::new();
         for _ in 0..i.count(4, 61)? {
@@ -174,11 +176,16 @@ impl Package {
             i.n(2)?;
             if component != 0xffff && component >= components.len() { return Err(OTHER.into()) }
             let ours = component == 0xffff && (name == "Uninstall" || name == "Uninstall.info");
-            files.push(Packed { to: String::new(), component: (component != 0xffff).then_some(component), size, protection, date, comment, ours, sha: i.sha()?, at, name });
+            files.push(Packed { to: String::new(), component: (component != 0xffff).then_some(component), size, protection, date, comment, ours, only_for: String::new(), sha: i.sha()?, at, name });
             at = at.checked_add(size).ok_or(OTHER)?;
         }
         if !i.0.is_empty() || at != blocks.iter().map(|b| b.size as u64).sum::<u64>() { return Err(OTHER.into()) }
         let mut p = Package { file, id, name, version, drawer, place, suggested, home, components, files, blocks, actions, script, held: None };
+        let only: Vec<(String, String)> = p.actions.iter().filter(|a| a.kind == Kind::OnlyOn as u8).map(|a| (a.a.clone(), crate::settings::amigas(&a.b.split(' ').map(String::from).collect::<Vec<_>>()))).collect();
+        for (of, words) in only {
+            let n = of.get(1..).and_then(|n| n.parse::<usize>().ok()).ok_or(OTHER)?;
+            match of.as_bytes()[0] { b'f' => p.files.get_mut(n).ok_or(OTHER)?.only_for = words, b'a' => p.actions.get_mut(n).ok_or(OTHER)?.only_for = words, _ => () }
+        }
         p.name_all()?;
         Ok(p)
     }
@@ -194,6 +201,7 @@ impl Package {
                 else if let Some((place, rest)) = f.name.split_once(':') { format!("System/{place}/{rest}") }
                 else if let Some((id, rest)) = f.name.strip_prefix('{').and_then(|r| r.split_once("}/")).filter(|_| f.component.is_some_and(|c| !self.components[c].drawer.is_empty())) { format!("Components/{id}/{rest}") }
                 else { format!("{top}/{}", f.name) };
+            let to = if f.only_for.is_empty() { to } else { format!("Only for {}/{to}", f.only_for) };
             // Every part becomes a name that Windows, Linux and macOS can have, and that stays in the folder.
             let to = to.split('/').map(safe).collect::<Result<Vec<_>, _>>()?.join("/");
             let mut one = to.clone();
@@ -312,13 +320,14 @@ impl Package {
         for (p, _) in self.files.iter().filter_map(|f| f.name.split_once(':')) { if !places.contains(&p) { places.push(p) } }
         for p in &places { t += &format!("  System/{p}  ->  {p}:\n") }
         if !places.is_empty() { t += "\nDon't replace a newer library or program in a system drawer by an older one.\n" }
+        if self.files.iter().any(|f| !f.only_for.is_empty()) { t += "\nA drawer whose name begins with \"Only for\" has files for some Amigas. If yours is one of them, copy these over the others.\n" }
         for (i, c) in self.components.iter().enumerate().filter(|(_, c)| !c.required) {
             let list: String = self.files.iter().filter(|f| f.component == Some(i)).map(|f| format!("  {}\n", f.to)).collect();
             if !list.is_empty() { t += &format!("\nOnly for \"{}\", which is optional:\n{list}", c.name) }
         }
         let before = t.len();
         let mut section = |kind: Kind, title: &str, line: &dyn Fn(&Done) -> String| -> bool {
-            let l: String = self.actions.iter().filter(|a| a.kind == kind as u8).map(|a| format!("  {}\n", line(a))).collect();
+            let l: String = self.actions.iter().filter(|a| a.kind == kind as u8).map(|a| format!("  {}\n{}", line(a), if a.only_for.is_empty() { String::new() } else { format!("    Only for: {}\n", a.only_for) })).collect();
             if !l.is_empty() { t += &format!("\n{title}\n{l}") }
             !l.is_empty()
         };

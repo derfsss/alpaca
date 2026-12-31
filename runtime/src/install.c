@@ -6,7 +6,9 @@
 #include "choices.h"
 #include "names.h"
 #include "form.h"
+#include "fit.h"
 #include "language.h"
+#include "machine.h"
 #include "script.h"
 #include "sha256.h"
 #include <proto/dos.h>
@@ -625,6 +627,15 @@ static int plan_shared_file(Job *o, const File *f, const char *path, const uint8
 {
     char theirs[16];
     int rule = is_forced(o->p, f->name) ? REPLACE_ALWAYS : f->replace;
+    /* A library for the A1222 and one for all others can have the same version. */
+    if (f->code && !is_forced(o->p, f->name) && machine_is("spe") > 0) {
+        const int code = file_code(path);
+        if (f->code == 'f' && code == 's') { before_only = 1; tell("%s stays, because it is made for the processor of this Amiga, and the one in this package isn't.", path); before_only = 0; return 0; }
+        if (f->code == 's' && code == 'f' && rule != REPLACE_NEVER && *f->version && file_version(path, theirs) && !version_compare(theirs, f->version)) {
+            tell("%s is replaced by the one for the processor of this Amiga, with the same version.", path);
+            return 1;
+        }
+    }
     if (rule == REPLACE_ALWAYS) return 1;
     if (rule == REPLACE_NEVER) { before_only = 1; tell("This file is already there and is not replaced: %s", path); before_only = 0; return 0; }
     for (uint32_t i = 0; i < o->old.nshared; i++) {              /* the one we installed, unchanged */
@@ -1124,7 +1135,7 @@ void default_selection(const Package *p, const Record *old, uint8_t *selected)
     for (uint32_t i = 0; i < p->ncomponents; i++) {
         const Component *c = &p->components[i];
         int before = old ? record_part(old, c->id) : -1;
-        selected[i] = c->required || (before < 0 ? c->selected : before);
+        selected[i] = !c->unfit && (c->required || (before < 0 ? c->selected : before));
     }
 }
 
@@ -1434,7 +1445,15 @@ const char *job_install(Job *o, Package *p, const char *to, const uint8_t *selec
 
     for (uint32_t i = 0; i < p->nfiles; i++) {
         const File *f = &p->files[i];
-        if (!is_chosen(selected, f->component)) continue;
+        if (!is_chosen(selected, f->component)) {
+            if (f->component != f->part && is_chosen(selected, f->part)) {      /* is there no version of it at all? */
+                uint32_t k = 0, first = p->nfiles;
+                for (; k < p->nfiles && !(same_name(p->files[k].packed, f->packed) && p->files[k].component == p->files[k].part); k++)
+                    if (first == p->nfiles && same_name(p->files[k].packed, f->packed)) first = k;
+                if (k == p->nfiles && first == i) tell("Not for this Amiga, so it is left out: %s", f->name);
+            }
+            continue;
+        }
         if (stopped()) return STOPPED;
         if (is_converted(p, f->name)) continue;                  /* the script has the new contents */
         if (!strcmp(f->name, OWN_ICON) && o->drawer[strlen(o->drawer) - 1] == ':') continue;
