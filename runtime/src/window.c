@@ -1,4 +1,5 @@
 #include "window.h"
+#include "ask.h"
 #include "install.h"
 #include "form.h"
 #include "choices.h"
@@ -180,6 +181,8 @@ static int ask(const char *text, const char *buttons)
         if (*c == ' ') space = c;
         if (++n > 64 && space) { *space = '\n'; n = (int)(c - space); space = NULL; }
     }
+    const int button = ask_in_window(win, lines, tr(buttons));
+    if (button >= 0) return button;
     struct EasyStruct es = {.es_StructSize = sizeof es, .es_Title = (STRPTR)"Alpaca", .es_TextFormat = (STRPTR)"%s", .es_GadgetFormat = (STRPTR)tr(buttons)};
     return IIntuition->EasyRequest(win, &es, NULL, lines);
 }
