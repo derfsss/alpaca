@@ -4,12 +4,14 @@ Newest first. The [README](../README.md) describes every setting, and [SCRIPTS.m
 themselves are `builder/src/settings.rs`: the builder refuses what isn't there. [FORMAT.md](FORMAT.md) is about the inside of an
 installer, and nobody needs it to make a package.
 
-## Next version
+## 1.174
 
 Corrected:
 
 - On a small screen, the question before uninstalling could be wider than the screen, with part of "Cancel" outside it. Alpaca's questions
   have a window of their own now: if the buttons don't fit into one row, they go into more, and a text that is too long can be scrolled.
+- After the last program was uninstalled in the Shell, or with the list that `SYS:Alpaca/Alpaca` shows, the empty drawer `SYS:Alpaca` stayed.
+  It is removed now, about a second after Alpaca has ended, if nothing at all is in it.
 
 ## 1.172
 

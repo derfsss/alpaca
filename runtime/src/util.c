@@ -290,8 +290,10 @@ static void clean_downloads(const char *drawer)
 static BPTR home;
 int lock_home(void)
 {
-    make_drawer(HOME);
-    home = IDOS->Open(HOME "/busy", MODE_NEWFILE);               /* nobody else can open it now */
+    for (int i = 0; i < 2 && !home; i++) {                       /* the last Alpaca may just be deleting the empty drawer */
+        make_drawer(HOME);
+        home = IDOS->Open(HOME "/busy", MODE_NEWFILE);           /* nobody else can open it now */
+    }
     if (home) { clean_downloads(DOWNLOADS); clean_downloads(DOWNLOADS_ON_DISK); }
     return home != 0;
 }

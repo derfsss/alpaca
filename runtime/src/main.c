@@ -65,6 +65,15 @@ static int start_uninstall(struct WBArg *of)
     return ok;
 }
 
+/* After uninstalling the last program, SYS:Alpaca is empty, but we run from it, and that keeps it in use. So a command deletes it
+   when we have ended. Delete without ALL leaves a drawer with anything in it alone. */
+static void delete_home_later(void)
+{
+    if (!look(HOME, NULL) || look(SHARED, NULL)) return;
+    BPTR in = IDOS->Open("NIL:", MODE_OLDFILE), out = IDOS->Open("NIL:", MODE_NEWFILE);
+    IDOS->SystemTags("Wait 1\nDelete >NIL: " HOME, SYS_Input, in, SYS_Output, out, SYS_Asynch, TRUE, NP_CurrentDir, IDOS->Lock("SYS:", SHARED_LOCK), TAG_DONE);
+}
+
 static const char *protection(uint32_t bits, char out[9])
 {
     for (int i = 0; i < 8; i++) {
@@ -361,6 +370,7 @@ int main(int argc, char **argv)
     if (!window) printf("steps %d\n", test_steps);
 #endif
     if (rd) IDOS->FreeArgs(rd);
+    if (shared && !restart_wanted) delete_home_later();
     if (restart_wanted) {
         restart_now(restart_wanted);
 #ifndef ALPACA_TEST

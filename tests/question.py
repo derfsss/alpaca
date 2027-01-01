@@ -50,17 +50,22 @@ def buttons():
     devhub('put', machine, f'{os.path.join(d, "p")}={AT}/p'); small(1024, 768)
     put('files', f'Echo >{X}/saves "s"\nMakeDir >NIL: ENVARC:AlpacaQuestion\nEcho >{OUTSIDE} "m"\nEcho >{X}/other "o"\n')
     # the places are those of AmigaOS's usual font. What should be there then: the program, its settings outside the drawer, the record
-    for name, x, y, want in (('keep', 308, 520, (0, 1, 0)), ('copy', 512, 520, (1, 1, 1)), ('remove', 716, 520, (0, 0, 0)), ('leave', 410, 556, (1, 1, 0)), ('cancel', 665, 556, (1, 1, 1))):
+    for name, x, y, want in (('keep', 308, 520, (0, 1, 0)), ('copy', 512, 520, (1, 1, 1)), ('copied', 512, 520, (0, 0, 0)), ('remove', 716, 520, (0, 0, 0)), ('leave', 410, 556, (1, 1, 0)), ('cancel', 665, 556, (1, 1, 1))):
         run(f'Delete {X} SYS:Alpaca ENVARC:AlpacaQuestion ALL FORCE QUIET'); run(f'{AT}/p TO {X} AGREE QUIET'); run(f'Execute {AT}/files')
         devhub('run', '--no-wait', machine, f'SYS:Alpaca/Alpaca UNINSTALL {ID} WINDOW'); devhub('wait-window', machine, 'Alpaca', '--limit', '15'); time.sleep(2)
         picture(name); click(x, y); picture(name + '-then')
         if name == 'copy': key('esc'); key('esc')                # no place for it, so the question comes again
+        if name == 'copied': click(302, 603); picture('copied-end')   # OK in the requester, which shows the drawer above
         if name == 'remove': key('return')                       # sure
         if name != 'cancel' and name != 'copy': key('return')
         out = ''.join(run(f'List {n} ALL LFORMAT "=%N="') for n in (X, 'ENVARC:AlpacaQuestion'))
         now = tuple(int(f'={n}=' in out) for n in ('prog', 'mine')) + (int(f'={ID}' in run('List SYS:Alpaca ALL LFORMAT "=%N="')),)
         check(f'{name}: the right things are left', now == want, f'{now} {out}'); check(f'{name}: Alpaca has ended', 'Alpaca/Alpaca' not in run('Status'))
+        if name == 'copied': out = run(f'List {AT} ALL FILES LFORMAT "=%N="'); check('copied: both are in the copy', '=mine=' in out and '=saves=' in out, out)
     close()
+    b = open(os.path.join(d, 'p'), 'rb').read(); open(os.path.join(d, 'broken'), 'wb').write(b[:-300])   # a message without a window behind it
+    devhub('put', machine, f'{os.path.join(d, "broken")}={AT}/broken'); devhub('run', '--no-wait', machine, f'WBRun {AT}/broken'); devhub('wait-window', machine, 'Alpaca', '--limit', '15'); time.sleep(1)
+    picture('broken'); there = 'broken' in run('Status'); key('enter'); check('a damaged installer says so, and Enter ends it', there and 'broken' not in run('Status'), there)
 
 if 'records' in run('List SYS:Alpaca ALL'): sys.exit('Something is installed with Alpaca on this machine.')
 run(f'MakeDir {AT}'); devhub('put', machine, *[f'{os.path.join(d, n)}={AT}/{n}' for n in ('question', 'smallscreen')])

@@ -33,6 +33,7 @@
 | `trace.txt` | What AlpacaTrace sees and what it can't | `AlpacaTrace`, `opens` and its `.so` files from `build/runtime` go to `Test:tr`; see the start of `runtime/tests/opens.c` |
 | `window.py` | Installing and uninstalling with mouse and keys | `window.py <machine> <installer of examples/weather> [<folder for pictures>]` |
 | `question.py` | Alpaca's question window on small screens: rows of buttons, keys, a long text, and each button of the question before uninstalling | `question.py <T>/question <alpaca.exe> <runtime> <machine>`; see its start for the two helper programs |
+| `lastone.py` | `SYS:Alpaca` goes with the last program that is uninstalled, from the Shell and from the window, and stays if anything is in it | `lastone.py <T>/last <alpaca.exe> <test runtime> <machine>`; it does everything itself |
 | `undo.py`, `crash.py` | A failure or crash at every step, and again while undoing | `undo.py make <T>/undo ...`, then `crash.py <T>/undo <machine>...` |
 | `cut.py` | Cutting the power | after `crash.py`, on a QEMU machine: see the start of the file |
 | `big.py`, `big.txt` | An installer over 2 GB | see the start of the file |
